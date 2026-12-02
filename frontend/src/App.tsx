@@ -10,6 +10,7 @@ import { MainLayout } from './components/layout/MainLayout';
 
 import { DashboardPage } from './pages/DashboardPage';
 import { ConnectionsPage } from './pages/ConnectionsPage';
+import { MediaPage } from './pages/MediaPage';
 import { SessionsPage } from './pages/SessionsPage';
 import { MessagesPage } from './pages/MessagesPage';
 import { WebhooksPage } from './pages/WebhooksPage';
@@ -125,6 +126,7 @@ const AppRoutes: React.FC = () => {
       >
         <Route path="/" element={<DashboardPage />} />
         <Route path="/connections" element={<ConnectionsPage />} />
+        <Route path="/media" element={<MediaPage />} />
         <Route path="/sessions" element={<Navigate to="/connections?tab=sessions" replace />} />
         <Route path="/api-keys" element={<Navigate to="/connections?tab=apikeys" replace />} />
         <Route path="/webhooks" element={<Navigate to="/connections?tab=webhooks" replace />} />

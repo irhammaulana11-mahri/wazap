@@ -80,6 +80,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
     if (pathname.startsWith('/chats')) return 'Pesan & Obrolan';
     if (pathname.startsWith('/contacts')) return 'Kontak WhatsApp';
     if (pathname.startsWith('/connections')) return 'Koneksi & API Gateway';
+    if (pathname.startsWith('/media')) return 'Pustaka Media';
     if (pathname.startsWith('/usage')) return 'Penggunaan & Kuota';
     if (pathname.startsWith('/team')) return 'Anggota Tim';
     if (pathname.startsWith('/settings')) return 'Pengaturan';

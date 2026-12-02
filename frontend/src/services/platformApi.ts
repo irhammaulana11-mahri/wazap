@@ -44,6 +44,7 @@ export interface PlatformWorkspaceLimits {
   max_api_keys: number;
   max_members: number;
   messages_per_minute: number;
+  max_storage_mb: number;
 }
 
 export interface PlatformWorkspaceUsed {
@@ -51,6 +52,8 @@ export interface PlatformWorkspaceUsed {
   sessions_connected: number;
   api_keys: number;
   members: number;
+  storage_bytes?: number;
+  storage_mb?: number;
 }
 
 export interface PlatformWorkspaceSummary {
@@ -140,6 +143,7 @@ export interface PatchQuotasPayload {
   max_api_keys?: number;
   max_members?: number;
   messages_per_minute?: number;
+  max_storage_mb?: number;
   reason: string;
   otp: string;
 }
@@ -315,6 +319,7 @@ export const platformApi = {
     if (payload.max_api_keys !== undefined) cleanBody.max_api_keys = payload.max_api_keys;
     if (payload.max_members !== undefined) cleanBody.max_members = payload.max_members;
     if (payload.messages_per_minute !== undefined) cleanBody.messages_per_minute = payload.messages_per_minute;
+    if (payload.max_storage_mb !== undefined) cleanBody.max_storage_mb = payload.max_storage_mb;
 
     const res = await requestPlatform<any>(
       `/api/v1/platform/workspaces/${encodeURIComponent(id)}/quotas`,
@@ -402,6 +407,7 @@ export const platformApi = {
     if (payload.max_api_keys !== undefined) cleanBody.max_api_keys = payload.max_api_keys;
     if (payload.max_members !== undefined) cleanBody.max_members = payload.max_members;
     if (payload.messages_per_minute !== undefined) cleanBody.messages_per_minute = payload.messages_per_minute;
+    if (payload.max_storage_mb !== undefined) cleanBody.max_storage_mb = payload.max_storage_mb;
 
     const res = await requestPlatform<PlatformDefaultsResult>('/api/v1/platform/defaults', {
       method: 'PATCH',

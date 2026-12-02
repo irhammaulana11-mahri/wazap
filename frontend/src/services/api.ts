@@ -42,6 +42,8 @@ import {
   AlertRuleItem,
   PutAlertRuleBody,
   AlertDeliveryItem,
+  MediaItem,
+  MediaListMeta,
 } from '../types';
 
 // RULE 2.2: Access token disimpan DI MEMORI (variabel modul), BUKAN localStorage/sessionStorage
@@ -111,12 +113,18 @@ async function request<T>(
   path: string,
   options?: RequestInit,
   isRetry = false,
-  retryCount503 = 0
+  retryCount503 = 0,
+  responseType: 'json' | 'blob' = 'json'
 ): Promise<T> {
   const token = tokenStore.get();
   const headers = new Headers(options?.headers || {});
 
-  if (!headers.has('Content-Type') && !(options?.body instanceof FormData)) {
+  if (
+    !headers.has('Content-Type') &&
+    !(options?.body instanceof FormData) &&
+    !(options?.body instanceof File) &&
+    !(options?.body instanceof Blob)
+  ) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -145,7 +153,7 @@ async function request<T>(
       const newToken = await refreshPromise;
       if (newToken) {
         // Ulangi permintaan asli satu kali dengan token baru
-        return request<T>(path, options, true, retryCount503);
+        return request<T>(path, options, true, retryCount503, responseType);
       }
     }
 
@@ -171,13 +179,17 @@ async function request<T>(
       const delayMs = Math.min(baseDelay * Math.pow(2, retryCount503), 8000);
 
       await new Promise((resolve) => setTimeout(resolve, delayMs));
-      return request<T>(path, options, isRetry, retryCount503 + 1);
+      return request<T>(path, options, isRetry, retryCount503 + 1, responseType);
     }
   }
 
   // Handle 204 No Content
   if (response.status === 204) {
     return null as unknown as T;
+  }
+
+  if (response.ok && responseType === 'blob') {
+    return (await response.blob()) as unknown as T;
   }
 
   const contentType = response.headers.get('content-type') || '';
@@ -992,6 +1004,55 @@ export const api = {
     const path = limit !== undefined ? `/api/v1/alerts/deliveries?limit=${limit}` : '/api/v1/alerts/deliveries';
     const res = await request<ApiResponse<AlertDeliveryItem[]>>(path);
     return res.data;
+  },
+
+  // ==========================================
+  // MEDIA LIBRARY (ADR-059)
+  // ==========================================
+  uploadMedia: async (file: File, filename?: string): Promise<MediaItem> => {
+    const res = await request<ApiResponse<MediaItem>>(
+      `/api/v1/media?filename=${encodeURIComponent(filename ?? file.name)}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+        },
+        body: file,
+      }
+    );
+    return res.data;
+  },
+
+  listMedia: async (page = 1, pageSize = 50): Promise<{ items: MediaItem[]; meta: MediaListMeta }> => {
+    const res = await request<ApiResponse<MediaItem[]>>(
+      `/api/v1/media?page=${page}&page_size=${pageSize}`
+    );
+    return {
+      items: res.data || [],
+      meta: res.meta as MediaListMeta,
+    };
+  },
+
+  deleteMedia: async (id: string): Promise<{ id: string }> => {
+    const res = await request<ApiResponse<{ id: string }>>(
+      `/api/v1/media/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      }
+    );
+    return res.data;
+  },
+
+  getMediaBlob: async (id: string): Promise<Blob> => {
+    return request<Blob>(
+      `/api/v1/media/${encodeURIComponent(id)}/content`,
+      {
+        method: 'GET',
+      },
+      false,
+      0,
+      'blob'
+    );
   },
 };
 

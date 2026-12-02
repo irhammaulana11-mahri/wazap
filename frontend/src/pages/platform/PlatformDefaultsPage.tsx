@@ -13,6 +13,7 @@ import {
   Clock,
   Sparkles,
   X,
+  HardDrive,
 } from 'lucide-react';
 
 export const PlatformDefaultsPage: React.FC = () => {
@@ -22,6 +23,7 @@ export const PlatformDefaultsPage: React.FC = () => {
   const [maxApiKeys, setMaxApiKeys] = useState<number | ''>('');
   const [maxMembers, setMaxMembers] = useState<number | ''>('');
   const [messagesPerMinute, setMessagesPerMinute] = useState<number | ''>('');
+  const [maxStorageMb, setMaxStorageMb] = useState<number | ''>('');
   const [reason, setReason] = useState('');
   const [otp, setOtp] = useState('');
   const [actionError, setActionError] = useState('');
@@ -38,6 +40,7 @@ export const PlatformDefaultsPage: React.FC = () => {
       setMaxApiKeys(defaults.limits.max_api_keys);
       setMaxMembers(defaults.limits.max_members);
       setMessagesPerMinute(defaults.limits.messages_per_minute);
+      setMaxStorageMb(defaults.limits.max_storage_mb ?? 100);
     }
     setReason('');
     setOtp('');
@@ -55,6 +58,7 @@ export const PlatformDefaultsPage: React.FC = () => {
       if (maxApiKeys !== '') payload.max_api_keys = Number(maxApiKeys);
       if (maxMembers !== '') payload.max_members = Number(maxMembers);
       if (messagesPerMinute !== '') payload.messages_per_minute = Number(messagesPerMinute);
+      if (maxStorageMb !== '') payload.max_storage_mb = Number(maxStorageMb);
       return platformApi.updateDefaults(payload);
     },
     onSuccess: () => {
@@ -125,7 +129,7 @@ export const PlatformDefaultsPage: React.FC = () => {
         </div>
       ) : defaults ? (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {/* Max Sessions */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3 shadow-xs">
               <div className="flex items-center justify-between">
@@ -198,6 +202,25 @@ export const PlatformDefaultsPage: React.FC = () => {
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                   Batas rentang: {defaults.minimums.messages_per_minute} - {defaults.ceilings.messages_per_minute}
+                </p>
+              </div>
+            </div>
+
+            {/* Max Storage MB */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Penyimpanan Media</span>
+                <div className="p-2 rounded-xl bg-purple-50 dark:bg-purple-600/20 text-purple-600 dark:text-purple-400">
+                  <HardDrive className="w-4 h-4" />
+                </div>
+              </div>
+              <div>
+                <div className="text-3xl font-bold font-mono text-slate-900 dark:text-white">
+                  {defaults.limits.max_storage_mb ?? 100}
+                  <span className="text-xs font-normal text-slate-400 ml-1">MB</span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Batas rentang: {defaults.minimums.max_storage_mb ?? 0} - {defaults.ceilings.max_storage_mb ?? 10240}
                 </p>
               </div>
             </div>
@@ -293,6 +316,12 @@ export const PlatformDefaultsPage: React.FC = () => {
                       {defaults.limits.messages_per_minute} → <span className="text-purple-600 dark:text-purple-400">{messagesPerMinute || defaults.limits.messages_per_minute}</span> msg/m
                     </span>
                   </div>
+                  <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-purple-100 dark:border-slate-800 space-y-0.5 col-span-2">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Penyimpanan Media:</span>
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      {defaults.limits.max_storage_mb ?? 100} → <span className="text-purple-600 dark:text-purple-400">{maxStorageMb !== '' ? maxStorageMb : (defaults.limits.max_storage_mb ?? 100)}</span> MB
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -356,6 +385,21 @@ export const PlatformDefaultsPage: React.FC = () => {
                     />
                     <span className="text-[10px] text-slate-400 dark:text-slate-500">
                       Batas: {defaults.minimums.messages_per_minute}–{defaults.ceilings.messages_per_minute}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1 col-span-2">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Batas Penyimpanan Media (MB)</label>
+                    <input
+                      type="number"
+                      value={maxStorageMb}
+                      onChange={(e) => setMaxStorageMb(e.target.value === '' ? '' : Number(e.target.value))}
+                      min={defaults.minimums.max_storage_mb ?? 0}
+                      max={defaults.ceilings.max_storage_mb ?? 10240}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                    />
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                      Batas: {defaults.minimums.max_storage_mb ?? 0}–{defaults.ceilings.max_storage_mb ?? 10240} MB
                     </span>
                   </div>
                 </div>

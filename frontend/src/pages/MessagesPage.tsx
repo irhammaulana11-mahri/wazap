@@ -28,6 +28,8 @@ import {
   Eye,
   Sparkles,
   X,
+  Download,
+  FileText,
 } from 'lucide-react';
 
 const STATUS_CONFIG: Record<
@@ -666,7 +668,10 @@ export const MessagesPage: React.FC = () => {
                     </div>
 
                     <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 text-xs text-slate-800 break-words whitespace-pre-wrap">
-                      {msg.message || (msg.media ? `[Media: ${msg.type}]` : '(Pesan kosong)')}
+                      {msg.message ||
+                        (msg.media
+                          ? `[Media: ${msg.media.filename || msg.type}${msg.media.mimetype ? ` (${msg.media.mimetype})` : ''}]`
+                          : '(Pesan kosong)')}
                     </div>
                   </div>
                 );
@@ -782,6 +787,64 @@ export const MessagesPage: React.FC = () => {
                   {selectedMessageDetail.message || '(Tidak ada konten teks)'}
                 </p>
               </div>
+
+              {selectedMessageDetail.media && (
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                  <span className="text-[11px] font-semibold text-slate-500 block">
+                    Lampiran Media:
+                  </span>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-800 truncate">
+                          {selectedMessageDetail.media.filename || `Media (${selectedMessageDetail.type})`}
+                        </div>
+                        {selectedMessageDetail.media.mimetype && (
+                          <div className="text-[11px] font-mono text-slate-500">
+                            {selectedMessageDetail.media.mimetype}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    {selectedMessageDetail.media.media_id ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const mid = selectedMessageDetail.media?.media_id;
+                          if (!mid) return;
+                          let objUrl: string | null = null;
+                          try {
+                            const blob = await api.getMediaBlob(mid);
+                            objUrl = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = objUrl;
+                            a.download = selectedMessageDetail.media?.filename || 'media';
+                            document.body.appendChild(a);
+                            a.click();
+                            document.body.removeChild(a);
+                          } catch (err: any) {
+                            alert(err?.status === 404 ? 'Berkas sudah dihapus' : (err?.message || 'Gagal mengunduh berkas.'));
+                          } finally {
+                            if (objUrl) {
+                              const toRevoke = objUrl;
+                              setTimeout(() => URL.revokeObjectURL(toRevoke), 1000);
+                            }
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold shrink-0 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Unduh</span>
+                      </button>
+                    ) : selectedMessageDetail.media.url ? (
+                      <a href={selectedMessageDetail.media.url || '#'} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-emerald-600 hover:underline shrink-0">
+                        Buka URL
+                      </a>
+                    ) : null}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">

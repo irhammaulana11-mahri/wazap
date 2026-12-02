@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -34,6 +34,7 @@ import {
   History,
   MessageSquare,
   Bell,
+  HardDrive,
 } from 'lucide-react';
 import { ExportType } from '../types';
 import { ExportDrawer } from '../components/export/ExportDrawer';
@@ -419,6 +420,64 @@ export const SettingsPage: React.FC = () => {
                     }}
                   />
                 </div>
+              </div>
+            </div>
+
+            {/* 5. Penyimpanan Media */}
+            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 shadow-xs space-y-4 hover:border-slate-300 dark:hover:border-slate-700 transition md:col-span-2">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 border border-teal-100 dark:border-teal-800">
+                    <HardDrive className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-slate-900 dark:text-white text-sm">Penyimpanan Media</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Kapasitas penyimpanan berkas Pustaka Media workspace
+                    </p>
+                  </div>
+                </div>
+                <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shrink-0">
+                  Dipakai: <strong className="text-teal-700 dark:text-teal-400">{used?.storage_mb ?? 0} MB</strong> / {limits?.max_storage_mb ?? 100} MB
+                </span>
+              </div>
+
+              {(() => {
+                const usedMb = used?.storage_mb ?? 0;
+                const maxMb = limits?.max_storage_mb ?? 100;
+                const pct = maxMb > 0 ? Math.round((usedMb / maxMb) * 100) : 0;
+                const clampedPct = Math.min(100, pct);
+                const storageBarColor =
+                  pct >= 100 ? 'bg-rose-500' : pct >= 80 ? 'bg-amber-500' : 'bg-teal-500';
+                return (
+                  <div className="space-y-1.5 pt-2">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                      <span>
+                        Terpakai saat ini: {usedMb} MB ({(used?.storage_bytes ?? 0).toLocaleString('id-ID')} byte) dari {maxMb} MB
+                      </span>
+                      <span>{pct}%</span>
+                    </div>
+                    <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${storageBarColor}`}
+                        style={{ width: `${clampedPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Batas kuota hanya dapat diubah oleh pemilik platform.
+                </span>
+                <Link
+                  to="/media"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                >
+                  <span>Kelola Pustaka Media</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
               </div>
             </div>
           </div>

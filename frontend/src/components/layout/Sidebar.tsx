@@ -11,6 +11,7 @@ import {
   Settings,
   ClipboardList,
   User,
+  FolderOpen,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -32,6 +33,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
   const integrationItems = [
     { to: '/connections', label: 'Koneksi & API', icon: <Network className="w-4 h-4" /> },
+    { to: '/media', label: 'Pustaka Media', icon: <FolderOpen className="w-4 h-4" /> },
     { to: '/usage', label: 'Penggunaan & Kuota', icon: <BarChart3 className="w-4 h-4" /> },
     ...(isOwner
       ? [{ to: '/team', label: 'Anggota Tim', icon: <ShieldCheck className="w-4 h-4" /> }]

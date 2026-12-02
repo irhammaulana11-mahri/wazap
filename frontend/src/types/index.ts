@@ -221,13 +221,38 @@ export type MessageStatus =
   | 'RECONCILIATION_REQUIRED'
   | 'CANCELLED';
 
+export interface MessageMedia {
+  url: string | null;
+  media_id: string | null;
+  filename: string | null;
+  mimetype: string | null;
+}
+
+export interface MediaItem {
+  id: string;
+  kind: 'image' | 'video' | 'audio' | 'document' | string;
+  mimetype: string;
+  filename: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export interface MediaListMeta {
+  page: number;
+  page_size: number;
+  total: number;
+  used_bytes: number;
+  limit_bytes: number | null;
+  max_upload_bytes: number;
+}
+
 export interface MessageItem {
   id: string;
   session_id: string;
   to: string;
   type: 'text' | 'image' | 'video' | 'audio' | 'document';
   message: string | null;
-  media?: any;
+  media?: MessageMedia | null;
   status: MessageStatus;
   priority: number;
   attempts: number;
@@ -383,13 +408,20 @@ export interface TenantSettingsLimits {
   max_api_keys: number;
   max_members: number;
   messages_per_minute: number;
+  max_storage_mb: number;
 }
 
 export interface TenantSettingsData {
   limits: TenantSettingsLimits;
   ceilings: TenantSettingsLimits;
   minimums: TenantSettingsLimits;
-  used: { sessions: number; api_keys: number; members: number };
+  used: {
+    sessions: number;
+    api_keys: number;
+    members: number;
+    storage_bytes?: number;
+    storage_mb?: number;
+  };
   editable?: boolean;
   managed_by?: string;
   updated_at: string;

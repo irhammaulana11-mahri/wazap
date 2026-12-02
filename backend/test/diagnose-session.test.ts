@@ -110,8 +110,8 @@ case "$1" in
   jlist) echo '[{"name":"wazap-api","pm2_env":{"status":"online","restart_time":0,"pm_uptime":${up}}},{"name":"wazap-engine","pm2_env":{"status":"online","restart_time":7,"pm_uptime":${up}}}]' ;;
   logs) cat <<'LOG'
 7|wazap-en | {"level":30,"proc":"worker","leasesExpired":0,"assigned":1,"msg":"tick"}
-7|wazap-en | {"level":50,"proc":"worker","err":{"message":"connect ECONNREFUSED 127.0.0.1:5432"},"msg":"gagal"}
-7|wazap-en | {"level":50,"proc":"worker","err":{"message":"connect ECONNREFUSED 127.0.0.1:5432"},"msg":"gagal"}
+7|wazap-en | {"level":50,"time":${Date.now() - 600_000},"proc":"worker","err":{"message":"connect ECONNREFUSED 127.0.0.1:5432"},"msg":"gagal"}
+7|wazap-en | {"level":50,"time":${Date.now() - 120_000},"proc":"worker","err":{"message":"connect ECONNREFUSED 127.0.0.1:5432"},"msg":"gagal"}
 Log in to WhatsApp Web for simple, reliable and private messaging on your desktop.
 7|wazap-en | {"level":40,"proc":"worker","msg":"peringatan untuk 6281234567890"}
 LOG
@@ -121,9 +121,28 @@ esac
   const r = run([id.connected!], { PATH: `${bindir}:${process.env.PATH}`, SKIP_PM2: '0', SKIP_LOGS: '0' });
   assert.match(r.out, /\[PM2\] wazap-engine sering restart \(7 kali\)/);
   assert.match(r.out, /OK\s+wazap-api online, restart 0/);
-  assert.match(r.out, /\[DB\] worker mencatat 2 kali ECONNREFUSED ke PostgreSQL/);
+  assert.match(r.out, /\[DB\] worker mencatat 2 kali ECONNREFUSED ke PostgreSQL.*TERAKHIR \d\d-\d\d \d\d:\d\d:\d\d UTC \(2 menit lalu, masih baru\)/);
+  assert.match(r.out, /\d\d-\d\d \d\d:\d\d:\d\d UTC 7\|wazap-en \| \{"level":50,"time":#/, 'baris log diberi waktu dibaca manusia dan epoch disamarkan');
   assert.doesNotMatch(r.out, /leasesExpired/, 'baris rutin penyapu tidak boleh tampil'); assert.doesNotMatch(r.out, /Log in to WhatsApp Web/, 'sisa halaman HTML tidak boleh tampil');
   assert.match(r.out, /peringatan untuk #/); assert.doesNotMatch(r.out, new RegExp(PHONE));
+  // kejadian lama (3 jam lalu): hanya INFO, bukan temuan; log tanpa kolom waktu: tetap peringatan
+  const old = Date.now() - 3 * 3600_000;
+  fs.writeFileSync(path.join(bindir, 'pm2'), `#!/bin/bash
+case "$1" in
+  jlist) echo '[{"name":"wazap-api","pm2_env":{"status":"online","restart_time":0,"pm_uptime":${up}}},{"name":"wazap-engine","pm2_env":{"status":"online","restart_time":0,"pm_uptime":${up}}}]' ;;
+  logs) echo '7|wazap-en | {"level":50,"time":${old},"err":{"message":"connect ECONNREFUSED 127.0.0.1:5432"}}' ;;
+esac
+`, { mode: 0o755 });
+  const o2 = run([id.connected!], { PATH: `${bindir}:${process.env.PATH}`, SKIP_PM2: '0', SKIP_LOGS: '0' });
+  assert.equal(o2.code, 0, o2.out); assert.match(o2.out, /INFO\s+\[DB\] 1 kali ECONNREFUSED.*\(18\d menit lalu\), tidak terjadi lagi sejak itu/); assert.doesNotMatch(o2.out, /PERHATIAN \[DB\]/);
+  fs.writeFileSync(path.join(bindir, 'pm2'), `#!/bin/bash
+case "$1" in
+  jlist) echo '[{"name":"wazap-api","pm2_env":{"status":"online","restart_time":0,"pm_uptime":${up}}},{"name":"wazap-engine","pm2_env":{"status":"online","restart_time":0,"pm_uptime":${up}}}]' ;;
+  logs) echo '7|wazap-en | {"level":50,"err":{"message":"connect ECONNREFUSED 127.0.0.1:5432"}}' ;;
+esac
+`, { mode: 0o755 });
+  const o3 = run([id.connected!], { PATH: `${bindir}:${process.env.PATH}`, SKIP_PM2: '0', SKIP_LOGS: '0' });
+  assert.match(o3.out, /PERHATIAN \[DB\].*waktu tidak terbaca/);
   // proses hilang (mis. dijalankan dengan sudo di PM2 milik root)
   fs.writeFileSync(path.join(bindir, 'pm2'), '#!/bin/bash\n[ "$1" = jlist ] && echo "[]"\n', { mode: 0o755 });
   const g = run([id.connected!], { PATH: `${bindir}:${process.env.PATH}`, SKIP_PM2: '0', SKIP_LOGS: '1' });

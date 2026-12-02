@@ -163,10 +163,20 @@ else inf "tidak ada catatan OOM yang terbaca (journalctl/dmesg mungkin butuh izi
 echo "== 8. Log worker (peringatan dan galat, maks 8 baris)"
 if [ "${SKIP_LOGS:-0}" = 1 ] || [ "${SKIP_PM2:-0}" = 1 ] || ! command -v pm2 >/dev/null 2>&1; then inf "dilewati"; else
   raw="$(pm2 logs "$PW" --lines 300 --nostream 2>/dev/null)"
-  dbn="$(printf '%s\n' "$raw" | grep -c -E 'ECONNREFUSED[^"]*:5432')"
-  [ "${dbn:-0}" -eq 0 ] || warn "[DB] worker mencatat $dbn kali ECONNREFUSED ke PostgreSQL (127.0.0.1:5432) pada 300 baris terakhir: PostgreSQL sempat mati/restart atau kehabisan koneksi (cek: systemctl status postgresql; max_connections)"
+  # waktu kejadian (UTC) dari kolom "time" (epoch ms) log JSON: baris lama dari sebelum restart tetap tersimpan di log PM2, jadi umur kejadian menentukan apakah masih berlangsung
+  ms_of() { sed -nE 's/.*"time":([0-9]{13}).*/\1/p' | head -1; }
+  hum() { while IFS= read -r l; do m="$(printf '%s' "$l" | ms_of)"; if [ -n "$m" ]; then printf '%s UTC %s\n' "$(date -u -d "@$((m/1000))" '+%m-%d %H:%M:%S' 2>/dev/null)" "$l"; else printf '%s\n' "$l"; fi; done; }
+  dbl="$(printf '%s\n' "$raw" | grep -E 'ECONNREFUSED[^"]*:5432')"; dbn="$(printf '%s' "$dbl" | grep -c .)"
+  if [ "${dbn:-0}" -gt 0 ]; then
+    lm="$(printf '%s\n' "$dbl" | tail -1 | ms_of)"
+    if [ -n "$lm" ]; then
+      age=$(( ($(date +%s) - lm/1000) / 60 )); lt="$(date -u -d "@$((lm/1000))" '+%m-%d %H:%M:%S' 2>/dev/null)"
+      if [ "$age" -le 30 ]; then warn "[DB] worker mencatat $dbn kali ECONNREFUSED ke PostgreSQL (127.0.0.1:5432); TERAKHIR $lt UTC (${age} menit lalu, masih baru): PostgreSQL sempat mati/restart atau kehabisan koneksi (cek: systemctl status postgresql; max_connections)"
+      else inf "[DB] $dbn kali ECONNREFUSED ke PostgreSQL pada log lama; terakhir $lt UTC (${age} menit lalu), tidak terjadi lagi sejak itu"; fi
+    else warn "[DB] worker mencatat $dbn kali ECONNREFUSED ke PostgreSQL (127.0.0.1:5432); waktu tidak terbaca dari log: PostgreSQL sempat mati/restart atau kehabisan koneksi"; fi
+  fi
   # hanya baris level peringatan/galat atau galat jaringan; baris rutin penyapu (leasesExpired) dan sisa halaman HTML tidak ditampilkan
-  lg="$(printf '%s\n' "$raw" | grep -E '"level":(40|50)|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET' | grep -v leasesExpired | tail -8 | mask | cut -c1-230)"
+  lg="$(printf '%s\n' "$raw" | grep -E '"level":(40|50)|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET' | grep -v leasesExpired | tail -8 | hum | mask | cut -c1-230)"
   [ -n "$lg" ] && printf '%s\n' "$lg" | sed 's/^/  /' || inf "tidak ada baris peringatan/galat di 300 baris terakhir"
 fi
 

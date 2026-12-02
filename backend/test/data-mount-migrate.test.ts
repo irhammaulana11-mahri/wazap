@@ -64,3 +64,11 @@ test('berkas yang tidak ada dilewati (tidak gagal); crontab yang masih memuat ja
   const s = sandbox(); fs.rmSync(s.me); fs.rmSync(s.worker);
   const r = s.run(); assert.equal(r.code, 0, r.out); assert.match(r.out, /lewati \(tidak ada\)/); assert.match(txt(s.api), new RegExp(s.nw));
 });
+
+test('semua skrip operasi di deploy/ dan scripts/ tercatat executable di git (skrip tanpa bit x gagal "Permission denied" di server)', () => {
+  const root = new URL('../../', import.meta.url).pathname;
+  const r = spawnSync('git', ['ls-files', '-s', '--', 'deploy', 'scripts', 'backend/scripts'], { cwd: root, encoding: 'utf8' });
+  if (r.status !== 0) return;                                                              // bukan checkout git (mis. arsip): tidak dapat diperiksa
+  const bad = r.stdout.split('\n').filter((l) => /\.sh$/.test(l) && !l.startsWith('100755')).map((l) => l.split('\t')[1]);
+  assert.deepEqual(bad, [], `skrip tanpa bit executable di git: ${bad.join(', ')}`);
+});

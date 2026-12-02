@@ -11,15 +11,27 @@ import type { UrlPolicy } from '../../security/ssrf.js';
  */
 export type Poster = (url: string, body: string, o: { timeoutMs: number; policy: UrlPolicy }) => Promise<PostResult>;
 export interface PlatformNotifyLog { warn(o: object, msg?: string): void; info?(o: object, msg?: string): void }
+/** Peristiwa keamanan konsol platform (ADR-060). Tidak pernah memuat kode TOTP/pemulihan, token, kata sandi, atau alasan internal. */
+export type PlatformEvent =
+  | { kind: 'login'; adminEmail: string; method: 'totp' | 'recovery'; recoveryRemaining: number; ip?: string }
+  | { kind: 'otp_failed'; adminEmail: string; purpose: string; consecutive: number; ip?: string }
+  | { kind: 'locked'; adminEmail: string; purpose: string; ip?: string }
+  | { kind: 'change'; adminEmail: string; action: 'approve' | 'reject' | 'suspend' | 'activate' | 'quota' | 'defaults'; workspaceName?: string; tenantId?: string; detail?: string; ip?: string };
 export interface PlatformNotifier {
   readonly enabled: boolean;
   /** Fire-and-forget; tidak pernah melempar dan tidak menunggu pengiriman. */
   registrationPending(i: { tenantId: string; tenantName: string; ownerEmail: string }): void;
+  /** Peristiwa keamanan konsol (login, kode salah, akun terkunci, perubahan penting); dapat dimatikan terpisah (`security: false`). */
+  platformEvent(e: PlatformEvent): void;
 }
 export interface NotifierOptions {
   token?: string; chatId?: string; dashboardBaseUrl?: string;
   maxPerHour?: number; timeoutMs?: number; retryDelaysMs?: number[];
   post?: Poster; now?: () => number; log?: PlatformNotifyLog;
+  /** Kirim pesan peristiwa keamanan konsol (bawaan true). Pendaftaran tidak terpengaruh. */
+  security?: boolean;
+  /** Batas pesan per jam per kategori keamanan (bawaan: login 30, otp_failed 10, locked 10, change 60). */
+  caps?: Partial<Record<'login' | 'otp_failed' | 'locked' | 'change', number>>;
 }
 
 const STRICT: UrlPolicy = { allowHttp: false, allowPrivate: false };
@@ -49,7 +61,34 @@ export function buildRegistrationText(i: { tenantId: string; tenantName: string;
   return lines.join('\n');
 }
 
-const NOOP: PlatformNotifier = { enabled: false, registrationPending() { /* dinonaktifkan: token/chat belum diisi */ } };
+const ACTION_LABEL: Record<Extract<PlatformEvent, { kind: 'change' }>['action'], string> = {
+  approve: 'Setujui pendaftaran', reject: 'Tolak pendaftaran', suspend: 'Tangguhkan workspace', activate: 'Aktifkan workspace', quota: 'Ubah kuota workspace', defaults: 'Ubah kuota bawaan',
+};
+const ts = (d: Date) => `${d.toISOString().replace('T', ' ').slice(0, 19)} UTC`;
+/** IP dari server (req.ip), bukan dari pengguna: hanya karakter alamat IP yang lolos (angka heksa, titik, titik dua), maksimal 45; tidak dinetralkan agar mudah dibaca. */
+const ipLine = (ip?: string) => { const v = (ip ?? '').replace(/[^0-9a-fA-F:.]/g, '').slice(0, 45); return v ? `IP: ${v}` : null; };
+const carryLine = (n?: number) => (n && n > 0 ? `Catatan: ${n} peristiwa sejenis pada jam sebelumnya tidak diberitahukan (batas pesan); lihat audit konsol.` : null);
+
+/** Teks pesan peristiwa keamanan: polos, surel admin tersamar, tanpa kode/token/alasan. Konsol memuat rincian lengkap di audit platform. */
+export function buildEventText(e: PlatformEvent, o: { at: Date; consoleBase?: string; suppressed?: number }): string {
+  const base = o.consoleBase?.replace(/\/+$/, '');
+  const lines: (string | null)[] = [];
+  if (e.kind === 'login') {
+    lines.push(e.method === 'recovery' ? `⚠️ Login konsol platform memakai KODE PEMULIHAN (sisa ${e.recoveryRemaining})` : '🔐 Login konsol platform', `Admin: ${maskEmail(e.adminEmail)}`, `Metode: ${e.method === 'recovery' ? 'kode pemulihan' : 'TOTP'}`, ipLine(e.ip), `Waktu: ${ts(o.at)}`);
+    if (e.method === 'recovery') lines.push('Jika bukan Anda, segera reset MFA admin ini lewat CLI di server (RUNBOOK P18).');
+  } else if (e.kind === 'otp_failed') {
+    lines.push(`⚠️ Kode TOTP salah di konsol platform (${e.consecutive}x beruntun)`, `Admin: ${maskEmail(e.adminEmail)}`, `Tujuan: ${neutralize(e.purpose, 30)}`, ipLine(e.ip), `Waktu: ${ts(o.at)}`, 'Jika bukan Anda, kata sandi admin mungkin diketahui orang lain.');
+  } else if (e.kind === 'locked') {
+    lines.push('🚨 Akun admin platform DIKUNCI sementara (kode salah berulang)', `Admin: ${maskEmail(e.adminEmail)}`, `Tujuan: ${neutralize(e.purpose, 30)}`, ipLine(e.ip), `Waktu: ${ts(o.at)}`, 'Jika bukan Anda: ganti kata sandi akun ini dan reset MFA (RUNBOOK P18).');
+  } else {
+    lines.push(`🛠 Perubahan konsol platform: ${ACTION_LABEL[e.action]}`, `Admin: ${maskEmail(e.adminEmail)}`, e.workspaceName ? `Workspace: ${neutralize(e.workspaceName)}` : null, e.detail ? `Rincian: ${neutralize(e.detail, 160)}` : null, ipLine(e.ip), `Waktu: ${ts(o.at)}`,
+      base && e.tenantId ? `Konsol: ${base}/platform/workspaces/${e.tenantId}` : null);
+  }
+  lines.push(carryLine(o.suppressed));
+  return lines.filter((x): x is string => !!x).join('\n');
+}
+
+const NOOP: PlatformNotifier = { enabled: false, registrationPending() { /* dinonaktifkan: token/chat belum diisi */ }, platformEvent() { /* dinonaktifkan */ } };
 
 export function createPlatformNotifier(o: NotifierOptions): PlatformNotifier {
   if (!o.token || !o.chatId) return NOOP;
@@ -57,9 +96,18 @@ export function createPlatformNotifier(o: NotifierOptions): PlatformNotifier {
   const now = o.now ?? Date.now;
   const cap = o.maxPerHour ?? 20, timeoutMs = o.timeoutMs ?? 8000, delays = o.retryDelaysMs ?? [0, 5_000, 30_000];
   const url = `https://${TELEGRAM_HOST}/bot${o.token}/sendMessage`;
-  let windowStart = now(), sent = 0, suppressed = 0;
+  const securityOn = o.security !== false;
+  const caps: Record<string, number> = { registration: cap, login: 30, otp_failed: 10, locked: 10, change: 60, ...(o.caps ?? {}) };
+  const wins = new Map<string, { start: number; sent: number; suppressed: number }>();
+  /** Pembatas per kategori per jam: kelebihan dihitung dan disebut pada pesan berikutnya di kategori yang sama. */
+  const gate = (cat: string): { ok: boolean; carry: number } => {
+    const t = now(); let w = wins.get(cat);
+    if (!w || t - w.start >= 3_600_000) { w = { start: t, sent: 0, suppressed: w?.suppressed ?? 0 }; wins.set(cat, w); }
+    if (w.sent >= (caps[cat] ?? 20)) { w.suppressed++; return { ok: false, carry: 0 }; }
+    w.sent++; const carry = w.suppressed; w.suppressed = 0; return { ok: true, carry };
+  };
 
-  async function deliver(text: string): Promise<void> {
+  async function deliver(text: string, kind: string): Promise<void> {
     let last: PostResult | undefined;
     for (let attempt = 0; attempt < delays.length; attempt++) {
       if (delays[attempt]) await new Promise<void>((r) => { const t = setTimeout(r, delays[attempt]); t.unref?.(); });
@@ -70,21 +118,25 @@ export function createPlatformNotifier(o: NotifierOptions): PlatformNotifier {
       if (sc !== undefined && PERMANENT.has(sc)) break;
     }
     // Log tanpa token, surel, nama workspace, atau isi pesan.
-    o.log?.warn({ event: 'platform_notify_failed', kind: 'registration_pending', statusCode: last?.statusCode ?? null, errorCode: last?.errorCode ?? null }, 'notifikasi pemilik platform gagal dikirim');
+    o.log?.warn({ event: 'platform_notify_failed', kind, statusCode: last?.statusCode ?? null, errorCode: last?.errorCode ?? null }, 'notifikasi pemilik platform gagal dikirim');
   }
 
   return {
     enabled: true,
     registrationPending(i) {
       try {
-        const t = now();
-        if (t - windowStart >= 3_600_000) { windowStart = t; sent = 0; }
-        if (sent >= cap) { suppressed++; return; }
-        sent++;
-        const carry = suppressed; suppressed = 0;
-        const text = buildRegistrationText({ ...i, at: new Date(t), consoleBase: o.dashboardBaseUrl, suppressed: carry });
-        void deliver(text).catch(() => { /* deliver tidak melempar; pengaman terakhir */ });
+        const g = gate('registration'); if (!g.ok) return;
+        const text = buildRegistrationText({ ...i, at: new Date(now()), consoleBase: o.dashboardBaseUrl, suppressed: g.carry });
+        void deliver(text, 'registration_pending').catch(() => { /* deliver tidak melempar; pengaman terakhir */ });
       } catch { /* tidak boleh menggagalkan pendaftaran */ }
+    },
+    platformEvent(e) {
+      try {
+        if (!securityOn || !e) return;
+        const g = gate(e.kind); if (!g.ok) return;
+        const text = buildEventText(e, { at: new Date(now()), consoleBase: o.dashboardBaseUrl, suppressed: g.carry });
+        void deliver(text, `platform_${e.kind}`).catch(() => { /* pengaman terakhir */ });
+      } catch { /* notifikasi tidak boleh menggagalkan login atau perubahan */ }
     },
   };
 }

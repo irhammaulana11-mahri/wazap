@@ -116,6 +116,8 @@ const baseSchema = z.object({
   PLATFORM_TELEGRAM_BOT_TOKEN: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().regex(/^\d{5,15}:[A-Za-z0-9_-]{30,64}$/, 'format token bot tidak valid').optional()),
   PLATFORM_TELEGRAM_CHAT_ID: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().regex(/^(-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/, 'harus angka atau @namakanal').optional()),
   PLATFORM_NOTIFY_MAX_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(20),
+  // Pesan Telegram peristiwa keamanan konsol (login, kode salah, akun terkunci, perubahan penting; ADR-060). Hanya berlaku bila token/chat terisi; pesan pendaftaran tidak terpengaruh.
+  PLATFORM_NOTIFY_SECURITY: z.enum(['true', 'false']).default('true'),
   // Versi klien WhatsApp Web untuk Baileys (ADR-057): `auto` mengambil dari web.whatsapp.com (cache), `builtin` memakai versi pustaka, atau `x.y.z` (mis. 2.3000.1056900488) mematok.
   // Versi bawaan pustaka membusuk dan ditolak WhatsApp dengan kode 405 (QR tidak pernah muncul).
   WA_WEB_VERSION: z.string().trim().regex(/^(auto|builtin|\d{1,4}\.\d{1,6}\.\d{1,12})$/i, 'harus auto, builtin, atau x.y.z').default('auto'),

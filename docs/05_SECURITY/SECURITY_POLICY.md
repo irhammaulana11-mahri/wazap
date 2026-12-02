@@ -194,3 +194,8 @@ Penangguhan oleh platform ditegakkan di SEMUA jalur, bukan hanya di pintu masuk:
 -   Jenis berkas diperiksa dari ISI dengan daftar putih sempit; HTML/SVG/skrip/program/zip polos/APK/JAR ditolak walau berkedok ekstensi atau Content-Type lain (mencegah XSS/penyebaran berkas berbahaya lewat pustaka). Unduhan disajikan `attachment` + `nosniff` + CSP bawaan API.
 -   Kuota penyimpanan per workspace diperiksa di dalam kunci serialisasi (tidak dapat dilampaui dengan unggahan serentak). Pemilik platform hanya melihat agregat byte (dijaga tes pemindai sumber: platform tidak membaca baris, nama, atau jenis berkas).
 -   **Risiko tersisa:** isi berkas tidak dipindai malware (hanya jenis); media dan cadangan satu drive fisik dan media tidak ikut cadangan database; berkas yang sudah dikirim ke WhatsApp berada di luar kendali kita; kuota bukan jaminan ruang disk; satu host.
+
+### Notifikasi keamanan konsol platform (ADR-060)
+
+-   Login konsol, kode TOTP salah, penguncian akun admin, dan perubahan penting (setujui/tolak, tangguhkan/aktifkan, kuota) diberitahukan ke pemilik platform lewat Telegram agar aktivitas asing cepat terlihat. Pesan memuat surel admin tersamar dan IP (disaring ke karakter alamat IP), tidak pernah kode TOTP/pemulihan, token, kata sandi, atau alasan internal. Pembatas per kategori menahan banjir. Diuji tidak menunda atau menggagalkan login/perubahan dan tidak terkirim bila operasi gagal.
+-   **Risiko tersisa:** kata sandi salah pada langkah 1 dan aksi CLI tidak diberitahukan; pesan dapat hilang (restart API, Telegram tidak terjangkau; audit platform tetap sumber kebenaran); siapa pun yang membaca obrolan notifikasi melihat IP login dan nama workspace; penyerang yang menguasai server dapat mematikan pesan.

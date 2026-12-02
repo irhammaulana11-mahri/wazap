@@ -8,6 +8,7 @@ import { LIMIT_KEYS, LIMIT_SPEC, readLimits, type LimitKey } from '../tenant/set
 import { transitionSession } from '../sessions/lifecycle.js';
 import { auditPlatform } from './platform.audit.js';
 import type { PlatformAdmin, RequestMeta } from './platform.service.js';
+import type { PlatformEvent, PlatformNotifier } from './platform.notifier.js';
 
 /**
  * Operasi workspace untuk konsol platform (ADR-054). BATAS KUASA: hanya metadata dan agregat. Setiap kueri di sini memilih kolom satu per satu dan TIDAK PERNAH menyentuh
@@ -53,7 +54,10 @@ const BackupStatus = z.object({
   offsite_ok_at: z.string().max(40).nullable().optional(),
 });
 
-export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: PlatformAdmin, otp: string, action: string, meta: RequestMeta) => Promise<void> }) {
+export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: PlatformAdmin, otp: string, action: string, meta: RequestMeta) => Promise<void>; notifier?: PlatformNotifier }) {
+  /** Peristiwa perubahan ke pemilik platform (ADR-060): hanya SETELAH commit berhasil; fire-and-forget; tidak pernah melempar. Alasan internal tidak dikirim. */
+  const emit = (e: PlatformEvent) => { try { deps.notifier?.platformEvent(e); } catch { /* tidak boleh menggagalkan perubahan yang sudah tersimpan */ } };
+  const fmt = (changes: Record<string, { from: number; to: number }>) => Object.entries(changes).map(([k, v]) => `${k} ${v.from}->${v.to}`).join(', ');
   /**
    * Rencana perubahan kuota satu workspace: HANYA field yang berbeda dari nilai sekarang yang diperiksa (bilangan bulat dalam [minimum, batas mutlak env] dan tidak di bawah
    * pemakaian); nilai yang sama dilewati agar formulir yang mengirim semua kolom tidak ditolak bila env diturunkan. Dipakai DUA kali: sebagai pra-periksa SEBELUM kode TOTP
@@ -147,9 +151,10 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
       if (!UUID_RE.test(tenantId)) throw notFound();
       await db.tx({ platform: true }, (c) => planTenant(c, tenantId, patch));
       await deps.requireOtp(admin, otp, 'quota_change', meta);
-      return db.tx({ platform: true }, async (c) => {
-        await c.query(`SELECT 1 FROM tenants WHERE id = $1 FOR UPDATE`, [tenantId]);
-        const changes = await planTenant(c, tenantId, patch);
+      let wsName = '', detail = '';
+      const out = await db.tx({ platform: true }, async (c) => {
+        wsName = ((await c.query(`SELECT name FROM tenants WHERE id = $1 FOR UPDATE`, [tenantId])).rows[0]?.name as string | undefined) ?? '';
+        const changes = await planTenant(c, tenantId, patch); detail = fmt(changes);
         await c.query(
           `UPDATE tenant_settings SET max_sessions = COALESCE($2, max_sessions), max_api_keys = COALESCE($3, max_api_keys),
              max_members = COALESCE($4, max_members), messages_per_minute = COALESCE($5, messages_per_minute), max_storage_mb = COALESCE($6, max_storage_mb) WHERE tenant_id = $1`,
@@ -161,6 +166,8 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
            VALUES ($1::uuid, NULL, 'platform', NULL, 'tenant.quota_changed', 'tenant', $1::text, $2::jsonb, NULL, $3)`, [tenantId, JSON.stringify({ changes, source: 'platform' }), meta.requestId?.slice(0, 64) ?? null]);
         return readLimits(c, tenantId);
       });
+      emit({ kind: 'change', action: 'quota', adminEmail: admin.email, workspaceName: wsName, tenantId, detail, ip: meta.ip });
+      return out;
     },
 
     /**
@@ -177,9 +184,10 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
       };
       await db.tx({ platform: true }, (c) => check(c, false));
       await deps.requireOtp(admin, otp, 'suspend', meta);
-      return db.tx({ platform: true }, async (c) => {
+      let wsName = '';
+      const out = await db.tx({ platform: true }, async (c) => {
         await check(c, true);
-        const row = (await c.query(`UPDATE tenants SET status = 'SUSPENDED', suspended_at = now() WHERE id = $1 RETURNING id, status, suspended_at`, [tenantId])).rows[0];
+        const row = (await c.query(`UPDATE tenants SET status = 'SUSPENDED', suspended_at = now() WHERE id = $1 RETURNING id, status, suspended_at, name`, [tenantId])).rows[0]; wsName = row.name;
         const sessions = (await c.query(`SELECT id, status, desired_state FROM wa_sessions WHERE tenant_id = $1 AND status NOT IN ('DELETING','DELETED') ORDER BY id FOR UPDATE`, [tenantId])).rows as { id: string; status: string; desired_state: string }[];
         let stopped = 0, marked = 0;
         for (const s of sessions) {
@@ -197,6 +205,8 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
            VALUES ($1::uuid, NULL, 'platform', NULL, 'tenant.suspended', 'tenant', $1::text, $2::jsonb, NULL, $3)`, [tenantId, JSON.stringify({ source: 'platform' }), meta.requestId?.slice(0, 64) ?? null]);
         return { id: row.id as string, status: row.status as string, suspended_at: row.suspended_at as Date | null, sessions_affected: stopped };
       });
+      emit({ kind: 'change', action: 'suspend', adminEmail: admin.email, workspaceName: wsName, tenantId, ip: meta.ip });
+      return out;
     },
 
     /** Aktifkan kembali workspace ditangguhkan: akses pulih seketika; sesi yang berniat tersambung disambungkan lagi (yang sengaja diputus pengguna tidak ikut). */
@@ -209,9 +219,10 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
       };
       await db.tx({ platform: true }, (c) => check(c, false));
       await deps.requireOtp(admin, otp, 'activate', meta);
-      return db.tx({ platform: true }, async (c) => {
+      let wsName = '';
+      const out = await db.tx({ platform: true }, async (c) => {
         await check(c, true);
-        const row = (await c.query(`UPDATE tenants SET status = 'ACTIVE', suspended_at = NULL WHERE id = $1 RETURNING id, status, suspended_at`, [tenantId])).rows[0];
+        const row = (await c.query(`UPDATE tenants SET status = 'ACTIVE', suspended_at = NULL WHERE id = $1 RETURNING id, status, suspended_at, name`, [tenantId])).rows[0]; wsName = row.name;
         const sessions = (await c.query(`SELECT id, status FROM wa_sessions WHERE tenant_id = $1 AND resume_connect ORDER BY id FOR UPDATE`, [tenantId])).rows as { id: string; status: string }[];
         let resumed = 0;
         for (const s of sessions) {
@@ -230,6 +241,8 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
            VALUES ($1::uuid, NULL, 'platform', NULL, 'tenant.reactivated', 'tenant', $1::text, $2::jsonb, NULL, $3)`, [tenantId, JSON.stringify({ source: 'platform' }), meta.requestId?.slice(0, 64) ?? null]);
         return { id: row.id as string, status: row.status as string, suspended_at: row.suspended_at as Date | null, sessions_affected: resumed };
       });
+      emit({ kind: 'change', action: 'activate', adminEmail: admin.email, workspaceName: wsName, tenantId, ip: meta.ip });
+      return out;
     },
 
     /**
@@ -246,15 +259,18 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
       };
       await db.tx({ platform: true }, (c) => check(c, false));
       await deps.requireOtp(admin, otp, 'approve', meta);
-      return db.tx({ platform: true }, async (c) => {
+      let wsName = '';
+      const out = await db.tx({ platform: true }, async (c) => {
         const previous = await check(c, true);
-        const row = (await c.query(`UPDATE tenants SET status = 'ACTIVE', decided_at = now() WHERE id = $1 RETURNING id, status, decided_at`, [tenantId])).rows[0];
+        const row = (await c.query(`UPDATE tenants SET status = 'ACTIVE', decided_at = now() WHERE id = $1 RETURNING id, status, decided_at, name`, [tenantId])).rows[0]; wsName = row.name;
         await auditPlatform(c, { adminUserId: admin.userId, adminEmail: admin.email, action: 'tenant.approved', tenantId, details: { previous_status: previous }, reason: reason ?? null, ...meta });
         await c.query(
           `INSERT INTO audit_logs (tenant_id, actor_user_id, actor_email, actor_role, action, target_type, target_id, details, ip, request_id)
            VALUES ($1::uuid, NULL, 'platform', NULL, 'tenant.approved', 'tenant', $1::text, $2::jsonb, NULL, $3)`, [tenantId, JSON.stringify({ source: 'platform' }), meta.requestId?.slice(0, 64) ?? null]);
         return { id: row.id as string, status: row.status as string, decided_at: row.decided_at as Date };
       });
+      emit({ kind: 'change', action: 'approve', adminEmail: admin.email, workspaceName: wsName, tenantId, ip: meta.ip });
+      return out;
     },
 
     /** Tolak pendaftaran (hanya PENDING): status REJECTED. Pendaftar yang masuk menerima 403 REGISTRATION_REJECTED; dapat disetujui kemudian. Alasan wajib (hanya di audit platform). */
@@ -267,12 +283,15 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
       };
       await db.tx({ platform: true }, (c) => check(c, false));
       await deps.requireOtp(admin, otp, 'reject', meta);
-      return db.tx({ platform: true }, async (c) => {
+      let wsName = '';
+      const out = await db.tx({ platform: true }, async (c) => {
         await check(c, true);
-        const row = (await c.query(`UPDATE tenants SET status = 'REJECTED', decided_at = now() WHERE id = $1 RETURNING id, status, decided_at`, [tenantId])).rows[0];
+        const row = (await c.query(`UPDATE tenants SET status = 'REJECTED', decided_at = now() WHERE id = $1 RETURNING id, status, decided_at, name`, [tenantId])).rows[0]; wsName = row.name;
         await auditPlatform(c, { adminUserId: admin.userId, adminEmail: admin.email, action: 'tenant.rejected', tenantId, details: {}, reason, ...meta });
         return { id: row.id as string, status: row.status as string, decided_at: row.decided_at as Date };
       });
+      emit({ kind: 'change', action: 'reject', adminEmail: admin.email, workspaceName: wsName, tenantId, ip: meta.ip });
+      return out;
     },
 
     getDefaults,
@@ -281,14 +300,16 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
     async updateDefaults(admin: PlatformAdmin, patch: Patch, reason: string, otp: string, meta: RequestMeta = {}) {
       await db.tx({ platform: true }, (c) => planDefaults(c, patch, false));
       await deps.requireOtp(admin, otp, 'defaults_change', meta);
+      let detail = '';
       await db.tx({ platform: true }, async (c) => {
-        const changes = await planDefaults(c, patch, true);
+        const changes = await planDefaults(c, patch, true); detail = fmt(changes);
         await c.query(
           `UPDATE platform_defaults SET max_sessions = COALESCE($1, max_sessions), max_api_keys = COALESCE($2, max_api_keys), max_members = COALESCE($3, max_members),
              messages_per_minute = COALESCE($4, messages_per_minute), max_storage_mb = COALESCE($5, max_storage_mb), updated_by = $6, updated_at = now()`,
           [changes.max_sessions?.to ?? null, changes.max_api_keys?.to ?? null, changes.max_members?.to ?? null, changes.messages_per_minute?.to ?? null, changes.max_storage_mb?.to ?? null, admin.userId]);
         await auditPlatform(c, { adminUserId: admin.userId, adminEmail: admin.email, action: 'platform.defaults_changed', details: { changes }, reason, ...meta });
       });
+      emit({ kind: 'change', action: 'defaults', adminEmail: admin.email, detail, ip: meta.ip });
       return getDefaults();
     },
 

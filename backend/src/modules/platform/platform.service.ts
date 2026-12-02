@@ -7,6 +7,7 @@ import { generateRecoveryCodes, generateTotpSecret, base32Encode, hashRecovery, 
 import { verifyPassword } from '../identity/password.js';
 import { auditPlatform, type PlatformAuditEntry } from './platform.audit.js';
 import { createWorkspaceOps } from './platform.workspaces.js';
+import type { PlatformNotifier } from './platform.notifier.js';
 import { signMfaToken, signPlatformToken, verifyMfaToken, verifyPlatformToken } from './platform-token.js';
 
 /**
@@ -22,7 +23,10 @@ const invalidCreds = () => new AppError('INVALID_CREDENTIALS', 401, 'Email atau 
 const invalidMfa = () => new AppError('INVALID_MFA_TOKEN', 401, 'Sesi verifikasi tidak valid atau kedaluwarsa; masuk ulang');
 const locked = (until: Date) => new AppError('ACCOUNT_LOCKED', 429, 'Terlalu banyak percobaan; akun dikunci sementara', [], { 'Retry-After': String(Math.max(1, Math.ceil((until.getTime() - Date.now()) / 1000))) });
 
-export function createPlatformService(db: GatewayDb, deps: { crypto?: CredentialCrypto; /** Jam (detik epoch) yang dapat disuntikkan untuk uji langkah TOTP; bawaan Date.now. */ now?: () => number }) {
+export function createPlatformService(db: GatewayDb, deps: { crypto?: CredentialCrypto; /** Jam (detik epoch) yang dapat disuntikkan untuk uji langkah TOTP; bawaan Date.now. */ now?: () => number;
+  /** Notifikasi keamanan konsol ke pemilik platform (ADR-060); opsional, fire-and-forget, tidak pernah menggagalkan login/perubahan. */
+  notifier?: PlatformNotifier }) {
+  const emit = (e: Parameters<PlatformNotifier['platformEvent']>[0]) => { try { deps.notifier?.platformEvent(e); } catch { /* notifikasi tidak boleh menggagalkan autentikasi */ } };
   const cryptoOf = () => { if (!deps.crypto) throw new AppError('NOT_CONFIGURED', 503, 'Kunci enkripsi kredensial belum dikonfigurasi'); return deps.crypto; };
 
   interface AdminRow { user_id: string; status: string; totp_cipher: Buffer; totp_last_step: string; recovery_hashes: string[]; failed_attempts: number; locked_until: Date | null; email: string; ustatus: string; token_version: number }
@@ -55,14 +59,17 @@ export function createPlatformService(db: GatewayDb, deps: { crypto?: Credential
         await c.query(`UPDATE platform_admins SET failed_attempts = $2, locked_until = CASE WHEN $3 THEN now() + make_interval(mins => $4::int) ELSE locked_until END WHERE user_id = $1`,
           [userId, lock ? 0 : failed, lock, config.PLATFORM_LOCK_MINUTES]);
         await auditPlatform(c, { adminUserId: userId, adminEmail: a.email, action: lock ? 'platform_admin.locked' : 'platform_admin.otp_failed', details: { purpose: o.action, consecutive: failed }, ...meta });
-        return { kind: 'bad' as const };
+        return { kind: 'bad' as const, email: a.email, consecutive: failed, lock };
       }
       await c.query(`UPDATE platform_admins SET failed_attempts = 0, locked_until = NULL${step !== null ? ', totp_last_step = $2' : ''} WHERE user_id = $1`, step !== null ? [userId, step] : [userId]);
       return { kind: 'ok' as const, email: a.email, method, recoveryRemaining: remaining, tokenVersion: a.token_version };
     });
     if (res.kind === 'denied') throw invalidMfa();
     if (res.kind === 'locked') throw locked(res.until);
-    if (res.kind === 'bad') throw new AppError('INVALID_OTP', 401, 'Kode verifikasi salah atau sudah dipakai');
+    if (res.kind === 'bad') {
+      emit(res.lock ? { kind: 'locked', adminEmail: res.email, purpose: o.action, ip: meta.ip } : { kind: 'otp_failed', adminEmail: res.email, purpose: o.action, consecutive: res.consecutive, ip: meta.ip });
+      throw new AppError('INVALID_OTP', 401, 'Kode verifikasi salah atau sudah dipakai');
+    }
     return { email: res.email, method: res.method, recoveryRemaining: res.recoveryRemaining, tokenVersion: res.tokenVersion };
   }
 
@@ -100,6 +107,7 @@ export function createPlatformService(db: GatewayDb, deps: { crypto?: Credential
         await c.query('UPDATE platform_admins SET last_login_at = now() WHERE user_id = $1', [claims.sub]);
         await auditPlatform(c, { adminUserId: claims.sub, adminEmail: r.email, action: 'platform_admin.login', details: { method: r.method, recovery_remaining: r.recoveryRemaining }, ...meta });
       });
+      emit({ kind: 'login', adminEmail: r.email, method: r.method, recoveryRemaining: r.recoveryRemaining, ip: meta.ip });
       return { access_token: signPlatformToken(claims.sub, r.tokenVersion), expires_in: config.PLATFORM_TOKEN_TTL_SECONDS, admin: { user_id: claims.sub, email: r.email }, recovery_remaining: r.recoveryRemaining };
     },
 
@@ -172,7 +180,7 @@ export function createPlatformService(db: GatewayDb, deps: { crypto?: Credential
       return out as { user_id: string; email: string | null; status: string; last_login_at: Date | null; locked_until: Date | null; failed_attempts: number; recovery_remaining: number; created_at: Date }[];
     },
   };
-  return { ...api, ...createWorkspaceOps(db, { requireOtp: api.requireOtp }) };
+  return { ...api, ...createWorkspaceOps(db, { requireOtp: api.requireOtp, notifier: deps.notifier }) };
 }
 
 export type PlatformService = ReturnType<typeof createPlatformService>;

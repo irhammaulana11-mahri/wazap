@@ -44,7 +44,7 @@ echo "api.env diperbarui (0600); cadangan: $BK (berisi isi lama; hapus bila tida
 
 if [ "${SEND_TEST:-1}" = 1 ] && [ -x "$NOTIFY" ]; then
   T="$(mktemp)"; chmod 600 "$T"; printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\n' "$TOKEN" "$CHAT" > "$T"
-  if MON_ENV_FILE="$T" "$NOTIFY" INFO "Notifikasi pemilik platform WAZAP aktif" "Pesan uji dari platform-notify-setup.sh. Mulai sekarang pendaftaran workspace baru yang menunggu persetujuan diberitahukan ke obrolan ini."; then
+  if MON_ENV_FILE="$T" "$NOTIFY" INFO "Notifikasi pemilik platform WAZAP aktif" "Pesan uji dari platform-notify-setup.sh. Mulai sekarang pendaftaran workspace baru yang menunggu persetujuan dan peristiwa keamanan konsol platform (login, kode salah, akun terkunci, perubahan penting) diberitahukan ke obrolan ini."; then
     echo "Pesan uji dikirim: periksa Telegram. Bila TIDAK masuk, periksa token/ID dan bahwa bot sudah dimulai (/start) atau ditambahkan ke grup." >&2
   else echo "PERINGATAN: pengiriman pesan uji GAGAL (api.env tetap diperbarui); periksa token/ID dan bot." >&2; fi
   rm -f "$T"

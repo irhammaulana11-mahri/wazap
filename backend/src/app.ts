@@ -159,8 +159,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   const settings = deps.settings ?? createSettingsService(getGatewayDb());
   const dataExport = deps.exports ?? createExportService(getGatewayDb());
   const alerts = deps.alerts ?? createAlertService(getGatewayDb(), { crypto: tryGetCredentialCrypto(config) });
-  const notifier = deps.platformNotifier ?? createPlatformNotifier({ token: config.PLATFORM_TELEGRAM_BOT_TOKEN, chatId: config.PLATFORM_TELEGRAM_CHAT_ID, dashboardBaseUrl: config.DASHBOARD_BASE_URL, maxPerHour: config.PLATFORM_NOTIFY_MAX_PER_HOUR, log: app.log });
-  const platform = deps.platform ?? createPlatformService(getGatewayDb(), { crypto: tryGetCredentialCrypto(config) });
+  const notifier = deps.platformNotifier ?? createPlatformNotifier({ token: config.PLATFORM_TELEGRAM_BOT_TOKEN, chatId: config.PLATFORM_TELEGRAM_CHAT_ID, dashboardBaseUrl: config.DASHBOARD_BASE_URL, maxPerHour: config.PLATFORM_NOTIFY_MAX_PER_HOUR, security: config.PLATFORM_NOTIFY_SECURITY === 'true', log: app.log });
+  const platform = deps.platform ?? createPlatformService(getGatewayDb(), { crypto: tryGetCredentialCrypto(config), notifier });
   const sessions = deps.sessions ?? createSessionService(getGatewayDb(), { crypto: tryGetCredentialCrypto(config) });
 
   // Health (publik, tanpa detail internal)

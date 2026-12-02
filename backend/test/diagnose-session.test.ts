@@ -38,7 +38,7 @@ const PHONE = '6281234567890'; const QRSECRET = 'RAHASIAQRXYZ';
 const uuid = () => crypto.randomUUID();
 const T_OK = uuid(), T_SUS = uuid(); const id: Record<string, string> = {};
 const run = (args: string[] = [], env: Record<string, string> = {}) => {
-  const r = spawnSync('bash', [SCRIPT, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: dir, SKIP_PM2: '1', SKIP_HEALTH: '1', SKIP_NET: '1', SKIP_OOM: '1', SKIP_LOGS: '1',
+  const r = spawnSync('bash', [SCRIPT, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: dir, SKIP_PM2: '1', SKIP_HEALTH: '1', SKIP_NET: '1', SKIP_OOM: '1', SKIP_LOGS: '1', MAX_SESSIONS: '50',
     PSQL_CMD: `psql -h ${sock} -p ${port} -U postgres -d diag`, ...env } });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 };
@@ -62,8 +62,10 @@ test('persiapan data: tenant, engine sehat, dan sesi pada tiap kondisi', { skip 
   await mk('loggedout', T_OK, 'LOGGED_OUT', { desired: 'DISCONNECTED' });
   await mk('connected', T_OK, 'CONNECTED', { phone: PHONE });
   await mk('suspended', T_SUS, 'DISCONNECTED', { reason: 'tenant_suspended', desired: 'DISCONNECTED' });
+  await mk('v405', T_OK, 'RECONNECTING', { reason: 'connection_lost', ageSec: 30 });
   const qr = (sid: string, tenant: string, secs: number) => pool!.query(`INSERT INTO gateway.session_qr (session_id, tenant_id, ciphertext, encryption_key_version, expires_at) VALUES ($1,$2,$3,1, now() + make_interval(secs => $4))`, [sid, tenant, Buffer.from(QRSECRET), secs]);
   await qr(id.qrok!, T_OK, 45); await qr(id.qrexp!, T_OK, -30);
+  await pool!.query(`INSERT INTO gateway.wa_session_events (tenant_id, session_id, event_type, from_status, to_status, actor, payload) VALUES ($1,$2,'session.status_changed','INITIALIZING','RECONNECTING','ENGINE','{"code":405,"kind":"connection_lost","reason":"connection_lost"}')`, [T_OK, id.v405]);
   await pool!.query(`INSERT INTO gateway.wa_session_events (tenant_id, session_id, event_type, from_status, to_status, actor, payload) VALUES
     ($1,$2,'status_changed','INITIALIZING','QR_REQUIRED','ENGINE','{"reason":"qr_generated"}'), ($1,$2,'status_changed','QR_REQUIRED','ERROR','ENGINE','{"reason":"qr_timeout","kind":"connection_lost","note":"hubungi 6281234567890"}')`, [T_OK, id.timeout]);
 });
@@ -71,11 +73,15 @@ test('persiapan data: tenant, engine sehat, dan sesi pada tiap kondisi', { skip 
 test('semua sesi: setiap kondisi dikenali dengan label yang benar; keluar 1 (ada masalah berat)', { skip }, () => {
   const { code, out } = run();
   assert.equal(code, 1, out);
-  for (const tag of ['[PENEMPATAN]', '[INISIALISASI]', '[QR-KEDALUWARSA]', '[QR-HILANG]', '[QR-TIMEOUT]', '[RECONNECT]', '[LOGGED_OUT]', '[WORKSPACE]']) assert.ok(out.includes(tag), `label ${tag} tidak muncul:\n${out}`);
+  for (const tag of ['[PENEMPATAN]', '[INISIALISASI]', '[QR-KEDALUWARSA]', '[QR-HILANG]', '[QR-TIMEOUT]', '[RECONNECT]', '[LOGGED_OUT]', '[WORKSPACE]', '[VERSI-WA]']) assert.ok(out.includes(tag), `label ${tag} tidak muncul:\n${out}`);
   assert.match(out, /QR tersedia \(berlaku \d+s lagi\)/, 'sesi dengan QR sah dilaporkan OK');
   assert.match(out, /sesi-connected\s+CONNECTED/); assert.match(out, /OK\s+sesi [0-9a-f]{8} terhubung/);
   assert.match(out, /engine-uji-1: HEALTHY, heartbeat \d+s lalu, sesi 0\/5/);
   assert.match(out, /Total: \d+ masalah, \d+ perhatian/);
+  const v = id.v405!.slice(0, 8);
+  assert.ok(out.includes(`[VERSI-WA] sesi ${v}`), 'kode 405 harus dikenali sebagai versi klien WhatsApp kedaluwarsa');
+  assert.ok(!out.includes(`[RECONNECT] sesi ${v}`), 'sesi berkode 405 tidak boleh hanya dilabeli RECONNECT umum');
+  assert.match(out, /WA_WEB_VERSION=auto/, 'perbaikan disebut');
 });
 
 test('satu sesi qr_timeout: hanya peringatan (keluar 0), penjelasan "tidak dipindai", riwayat transisi tampil dan nomor dalam payload disamarkan', { skip }, () => {
@@ -96,6 +102,34 @@ test('HANYA MEMBACA: menjalankan skrip berkali-kali tidak mengubah satu baris pu
   assert.deepEqual(after_, before);
 });
 
+test('PM2 dan log (pm2 palsu): restart berulang, ECONNREFUSED ke PostgreSQL terdeteksi; baris rutin dan sisa HTML tidak ditampilkan; nomor disamarkan', { skip }, () => {
+  const bindir = path.join(dir, 'fakebin'); fs.mkdirSync(bindir, { recursive: true });
+  const up = Date.now() - 1_000_000;
+  fs.writeFileSync(path.join(bindir, 'pm2'), `#!/bin/bash
+case "$1" in
+  jlist) echo '[{"name":"wazap-api","pm2_env":{"status":"online","restart_time":0,"pm_uptime":${up}}},{"name":"wazap-engine","pm2_env":{"status":"online","restart_time":7,"pm_uptime":${up}}}]' ;;
+  logs) cat <<'LOG'
+7|wazap-en | {"level":30,"proc":"worker","leasesExpired":0,"assigned":1,"msg":"tick"}
+7|wazap-en | {"level":50,"proc":"worker","err":{"message":"connect ECONNREFUSED 127.0.0.1:5432"},"msg":"gagal"}
+7|wazap-en | {"level":50,"proc":"worker","err":{"message":"connect ECONNREFUSED 127.0.0.1:5432"},"msg":"gagal"}
+Log in to WhatsApp Web for simple, reliable and private messaging on your desktop.
+7|wazap-en | {"level":40,"proc":"worker","msg":"peringatan untuk 6281234567890"}
+LOG
+  ;;
+esac
+`, { mode: 0o755 });
+  const r = run([id.connected!], { PATH: `${bindir}:${process.env.PATH}`, SKIP_PM2: '0', SKIP_LOGS: '0' });
+  assert.match(r.out, /\[PM2\] wazap-engine sering restart \(7 kali\)/);
+  assert.match(r.out, /OK\s+wazap-api online, restart 0/);
+  assert.match(r.out, /\[DB\] worker mencatat 2 kali ECONNREFUSED ke PostgreSQL/);
+  assert.doesNotMatch(r.out, /leasesExpired/, 'baris rutin penyapu tidak boleh tampil'); assert.doesNotMatch(r.out, /Log in to WhatsApp Web/, 'sisa halaman HTML tidak boleh tampil');
+  assert.match(r.out, /peringatan untuk #/); assert.doesNotMatch(r.out, new RegExp(PHONE));
+  // proses hilang (mis. dijalankan dengan sudo di PM2 milik root)
+  fs.writeFileSync(path.join(bindir, 'pm2'), '#!/bin/bash\n[ "$1" = jlist ] && echo "[]"\n', { mode: 0o755 });
+  const g = run([id.connected!], { PATH: `${bindir}:${process.env.PATH}`, SKIP_PM2: '0', SKIP_LOGS: '1' });
+  assert.equal(g.code, 1, g.out); assert.match(g.out, /\[PM2\] wazap-api tidak ada di PM2 pengguna ini/);
+});
+
 test('engine: tanpa engine, atau heartbeat basi/UNHEALTHY -> [ENGINE] masalah berat; kapasitas penuh -> peringatan', { skip }, async () => {
   await pool!.query(`UPDATE gateway.engine_nodes SET heartbeat_at = now() - interval '1 hour'`);
   let r = run([id.connected!]); assert.equal(r.code, 1, r.out); assert.match(r.out, /\[ENGINE\] engine-uji-1: status HEALTHY, heartbeat \d+s lalu/); assert.match(r.out, /\[ENGINE\] tidak ada engine sehat/);
@@ -111,6 +145,7 @@ test('engine: tanpa engine, atau heartbeat basi/UNHEALTHY -> [ENGINE] masalah be
 
 test('salah konfigurasi: ID sesi bukan UUID dan basis data tidak terjangkau -> keluar 2 dengan pesan jelas', { skip }, () => {
   const a = run(['bukan-uuid']); assert.equal(a.code, 2, a.out); assert.match(a.out, /ID sesi harus UUID/);
+  const m = run([], { MAX_SESSIONS: '0' }); assert.equal(m.code, 2, m.out); assert.match(m.out, /MAX_SESSIONS harus 1-200/);
   const b = run([], { PSQL_CMD: `psql -h ${sock} -p ${port + 1} -U postgres -d diag` }); assert.equal(b.code, 2, b.out); assert.match(b.out, /Tidak dapat terhubung ke basis data/);
   const c = run([], { PSQL_CMD: '', BACKUP_ENV: path.join(dir, 'tidak-ada.env') }); assert.equal(c.code, 2, c.out); assert.match(c.out, /Tidak ada akses basis data/);
 });

@@ -2,7 +2,7 @@ import os from 'os';
 import type { GatewayDb } from '../database/gateway.js';
 import { config } from '../config/env.js';
 import type { AdapterFactory } from '../modules/whatsapp/adapter.js';
-import { baileysAdapterFactory } from '../modules/whatsapp/baileys-adapter.js';
+import { createBaileysAdapterFactory } from '../modules/whatsapp/baileys-adapter.js';
 import { createEngineService } from '../modules/engine/engine.service.js';
 import { createControlPlane, startControlPlaneLoop } from '../modules/engine/control-plane.js';
 import { createLeaseService } from '../modules/engine/lease.service.js';
@@ -81,7 +81,7 @@ export async function startWorkers(o: StartWorkersOptions): Promise<{ engine?: E
     const leases = createLeaseService(db);
     const runtime = createEngineRuntime({
       db, engines: createEngineService(db), leases, authStore: createAuthStore({ db, leases, crypto }),
-      qrStore: createQrStore({ db, leases, crypto }), queue: createMessageQueue(db, leases), adapters: o.adapters ?? baileysAdapterFactory, log,
+      qrStore: createQrStore({ db, leases, crypto }), queue: createMessageQueue(db, leases), adapters: o.adapters ?? createBaileysAdapterFactory({ log }), log,
       opts: {
         nodeName, version: APP_VERSION,
         capacity: { maxSessions: config.ENGINE_MAX_SESSIONS, weight: config.ENGINE_WEIGHT, minFreeMemMb: config.ENGINE_MIN_FREE_MEM_MB },

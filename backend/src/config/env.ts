@@ -112,6 +112,10 @@ const baseSchema = z.object({
   // Hari setelah workspace dihapus (status DELETED): barisnya dan seluruh datanya dihapus permanen (cascade).
   RETENTION_TENANT_DAYS: z.coerce.number().int().min(7).default(30),
   RETENTION_JOIN_REQUEST_DAYS: z.coerce.number().int().min(7).default(90),
+  // Versi klien WhatsApp Web untuk Baileys (ADR-057): `auto` mengambil dari web.whatsapp.com (cache), `builtin` memakai versi pustaka, atau `x.y.z` (mis. 2.3000.1056900488) mematok.
+  // Versi bawaan pustaka membusuk dan ditolak WhatsApp dengan kode 405 (QR tidak pernah muncul).
+  WA_WEB_VERSION: z.string().trim().regex(/^(auto|builtin|\d{1,4}\.\d{1,6}\.\d{1,12})$/i, 'harus auto, builtin, atau x.y.z').default('auto'),
+  WA_WEB_VERSION_TTL_MINUTES: z.coerce.number().int().min(1).max(10080).default(360),
   // Persetujuan pendaftaran workspace baru (ADR-056). `open` (bawaan, perilaku lama): pendaftar langsung aktif. `required`: pendaftar menunggu persetujuan pemilik platform (konsol platform).
   REGISTRATION_APPROVAL: z.enum(['open', 'required']).default('open'),
   // Hari setelah dicabut: baris API key dihapus permanen (hash, nama, scope). Kunci yang dicabut sudah tidak berlaku dan disembunyikan dari daftar; tidak ada pemulihan.

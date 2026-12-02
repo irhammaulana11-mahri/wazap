@@ -1,3 +1,5 @@
+import { config } from '../../config/env.js';
+import { createWaVersionResolver, type WaVersionLog, type WaVersionResolver } from './wa-version.js';
 import makeWASocket, { Browsers, DisconnectReason, normalizeMessageContent, type proto, type WASocket } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import { SendError, type AdapterContext, type AdapterFactory, type DisconnectKind, type IncomingMessage, type IncomingType, type MediaPayload, type ReceiptUpdate, type SendOptions, type SessionAdapter } from './adapter.js';
@@ -71,11 +73,14 @@ class BaileysSession implements SessionAdapter {
   private sock?: WASocket;
   private closed = false;
   private opened = false;
-  constructor(private readonly ctx: AdapterContext) {}
+  constructor(private readonly ctx: AdapterContext, private readonly versions: WaVersionResolver) {}
 
   async connect(): Promise<void> {
     const { auth, handlers } = this.ctx;
+    const version = await this.versions.get();   // undefined = versi bawaan pustaka; versi lama ditolak WhatsApp (405)
+    if (this.closed) return;                      // dimatikan selama menunggu versi
     const sock = makeWASocket({
+      ...(version ? { version } : {}),
       auth: auth.state,
       browser: Browsers.ubuntu('Chrome'),
       syncFullHistory: false,
@@ -182,8 +187,8 @@ class BaileysSession implements SessionAdapter {
   }
 }
 
-export const baileysAdapterFactory: AdapterFactory = {
-  name: 'baileys',
-  version: '7.0.0-rc14',
-  create: (ctx) => new BaileysSession(ctx),
-};
+export function createBaileysAdapterFactory(o: { log?: WaVersionLog; resolver?: WaVersionResolver } = {}): AdapterFactory {
+  const versions = o.resolver ?? createWaVersionResolver({ mode: config.WA_WEB_VERSION, ttlMs: config.WA_WEB_VERSION_TTL_MINUTES * 60_000, log: o.log });
+  return { name: 'baileys', version: '7.0.0-rc14', create: (ctx) => new BaileysSession(ctx, versions) };
+}
+export const baileysAdapterFactory: AdapterFactory = createBaileysAdapterFactory();

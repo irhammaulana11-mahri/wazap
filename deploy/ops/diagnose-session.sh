@@ -3,16 +3,17 @@
 # Memeriksa berurutan: proses PM2, kesehatan API/worker, engine (heartbeat dan kapasitas), status tiap sesi beserta penjelasan, riwayat transisi, baris QR, jaringan keluar ke WhatsApp
 # (termasuk IPv4 vs IPv6), catatan OOM, dan baris penting log worker. Tiap temuan berlabel [TAG] dan ada penjelasan tindakan. Playbook: docs/07_DEPLOYMENT/RUNBOOK.md P21.
 #
-# Pemakaian:   deploy/ops/diagnose-session.sh [ID_SESI]        (tanpa ID: semua sesi yang belum dihapus, 10 terbaru)
+# Pemakaian:   deploy/ops/diagnose-session.sh [ID_SESI]        (tanpa ID: semua sesi yang belum dihapus, MAX_SESSIONS terbaru)
 # Jalankan sebagai pengguna yang menjalankan PM2 (jangan sudo). Akses basis data: role cadangan read-only (~/.config/wazap-backup/backup.env, dibuat backup-setup.sh);
 # bila tidak ada, set PSQL_CMD, mis. PSQL_CMD="sudo -u postgres psql -d wazap_prod".
-# Env: SCHEMA(gateway) PM2_API(wazap-api) PM2_WORKER(wazap-engine) API_PORT(3000) WORKER_HEALTH_PORT(8101) BACKUP_ENV PSQL_CMD NET_TARGET(web.whatsapp.com)
+# Env: MAX_SESSIONS(10; 1-200, jumlah sesi terbaru yang diperiksa) SCHEMA(gateway) PM2_API(wazap-api) PM2_WORKER(wazap-engine) API_PORT(3000) WORKER_HEALTH_PORT(8101) BACKUP_ENV PSQL_CMD NET_TARGET(web.whatsapp.com)
 #      SKIP_PM2=1 SKIP_HEALTH=1 SKIP_NET=1 SKIP_OOM=1 SKIP_LOGS=1 (melewati bagian itu; untuk uji atau lingkungan terbatas)
 # Kode keluar: 0 = tidak ada temuan berat (mungkin ada peringatan); 1 = ada temuan berat; 2 = salah konfigurasi (mis. basis data tidak terjangkau).
 set -uo pipefail
 SID="${1:-}"; S="${SCHEMA:-gateway}"; PA="${PM2_API:-wazap-api}"; PW="${PM2_WORKER:-wazap-engine}"; AP="${API_PORT:-3000}"; WP="${WORKER_HEALTH_PORT:-8101}"
 NET="${NET_TARGET:-web.whatsapp.com}"; BENV="${BACKUP_ENV:-$HOME/.config/wazap-backup/backup.env}"
 [[ "$S" =~ ^[a-z_][a-z0-9_]*$ ]] || { echo "SCHEMA tidak valid" >&2; exit 2; }
+MAXS="${MAX_SESSIONS:-10}"; [[ "$MAXS" =~ ^[0-9]+$ ]] && [ "$MAXS" -ge 1 ] && [ "$MAXS" -le 200 ] || { echo "MAX_SESSIONS harus 1-200" >&2; exit 2; }
 [ -z "$SID" ] || [[ "$SID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] || { echo "ID sesi harus UUID" >&2; exit 2; }
 BAD=0; WARN=0; FINDINGS=()
 ok()  { printf '  OK        %s\n' "$1"; }
@@ -78,16 +79,29 @@ fi
 echo "== 4. Sesi"
 where="s.status <> 'DELETED'"; [ -z "$SID" ] || where="$where AND s.id = '$SID'"
 rows="$(q "SELECT s.id, left(s.session_name,24), s.status, COALESCE(s.status_reason,''), s.desired_state, (s.engine_id IS NOT NULL), EXTRACT(epoch FROM now()-s.updated_at)::int, t.status,
-           COALESCE((SELECT EXTRACT(epoch FROM q.expires_at-now())::int FROM $S.session_qr q WHERE q.session_id = s.id),-99999)
-           FROM $S.wa_sessions s JOIN $S.tenants t ON t.id = s.tenant_id WHERE $where ORDER BY s.updated_at DESC LIMIT 10" 2>&1)" || { bad "[DB] gagal membaca sesi: $(printf '%s' "$rows" | head -1)"; rows=""; }
+           COALESCE((SELECT EXTRACT(epoch FROM q.expires_at-now())::int FROM $S.session_qr q WHERE q.session_id = s.id),-99999),
+           COALESCE((SELECT e.payload->>'code' FROM $S.wa_session_events e WHERE e.session_id = s.id AND e.payload ? 'code' ORDER BY e.id DESC LIMIT 1),'')
+           FROM $S.wa_sessions s JOIN $S.tenants t ON t.id = s.tenant_id WHERE $where ORDER BY s.updated_at DESC LIMIT $MAXS" 2>&1)" || { bad "[DB] gagal membaca sesi: $(printf '%s' "$rows" | head -1)"; rows=""; }
 FIRST_PROBLEM=""
 if [ -z "$rows" ]; then inf "tidak ada sesi${SID:+ dengan ID itu} (sudah dihapus atau salah basis data)"; else
-  while IFS='|' read -r id name st reason desired hasen secs tst qttl; do
+  while IFS='|' read -r id name st reason desired hasen secs tst qttl lcode; do
     [ -n "$id" ] || continue
     printf '  %s  %-24s %-18s alasan=%-22s niat=%s  %ss di status ini\n' "${id:0:8}" "$name" "$st" "${reason:--}" "$desired" "$secs"
     p=0
     if [ "$tst" != ACTIVE ]; then bad "[WORKSPACE] sesi ${id:0:8}: workspace berstatus $tst (PENDING/REJECTED/SUSPENDED/DELETED): semua akses ditolak sampai diaktifkan di konsol platform"; p=1; fi
-    case "$st" in
+    handled=0
+    if [ "${lcode:-}" = 405 ] && [[ "$st" =~ ^(RECONNECTING|ERROR|INITIALIZING|PENDING_ASSIGNMENT)$ ]]; then
+      bad "[VERSI-WA] sesi ${id:0:8}: WhatsApp menolak koneksi dengan kode 405 (QR tidak pernah dibuat). Penyebab: versi klien WhatsApp Web yang dipakai Baileys sudah kedaluwarsa. Perbaikan: pasang rilis backend dengan WA_WEB_VERSION=auto (ADR-057), atau patok WA_WEB_VERSION=x.y.z lalu restart worker; setelah itu tekan Hubungkan"
+      p=1; handled=1
+    elif [ -n "${lcode:-}" ] && [[ "$st" =~ ^(RECONNECTING|ERROR)$ ]]; then
+      case "$lcode" in
+        403) inf "kode putus terakhir sesi ${id:0:8}: 403 (WhatsApp melarang akses: akun atau IP dibatasi)" ;;
+        408) inf "kode putus terakhir sesi ${id:0:8}: 408 (waktu habis: jaringan lambat)" ;;
+        428) inf "kode putus terakhir sesi ${id:0:8}: 428 (koneksi tertutup)" ;;
+        *) inf "kode putus terakhir sesi ${id:0:8}: $lcode" ;;
+      esac
+    fi
+    [ "$handled" = 1 ] || case "$st" in
       CONNECTED) ok "sesi ${id:0:8} terhubung" ;;
       CREATED|DISCONNECTED) [ "$desired" = CONNECTED ] && { warn "[PENEMPATAN] sesi ${id:0:8} berniat tersambung tetapi berstatus $st: tekan Hubungkan"; p=1; } || inf "sesi ${id:0:8} tidak diminta tersambung (tekan Hubungkan untuk mendapat QR)" ;;
       PENDING_ASSIGNMENT) if [ "$secs" -gt 60 ]; then bad "[PENEMPATAN] sesi ${id:0:8} menunggu penempatan ${secs}s: engine mati, heartbeat basi, atau kapasitas penuh (lihat bagian 3)"; p=1; else inf "sesi ${id:0:8} baru menunggu penempatan (${secs}s)"; fi ;;
@@ -146,10 +160,14 @@ elif [ -n "$oom" ]; then warn "[OOM] kernel pernah mematikan proses karena memor
 else inf "tidak ada catatan OOM yang terbaca (journalctl/dmesg mungkin butuh izin; tidak membuktikan tidak ada)"; fi
 
 # ---- 8. log worker ----
-echo "== 8. Baris penting log worker (15 terakhir)"
+echo "== 8. Log worker (peringatan dan galat, maks 8 baris)"
 if [ "${SKIP_LOGS:-0}" = 1 ] || [ "${SKIP_PM2:-0}" = 1 ] || ! command -v pm2 >/dev/null 2>&1; then inf "dilewati"; else
-  lg="$(pm2 logs "$PW" --lines 300 --nostream 2>/dev/null | grep -i -E 'error|warn|qr|timeout|lease|fence|ENOTFOUND|ETIMEDOUT|ECONN' | tail -15 | mask | cut -c1-230)"
-  [ -n "$lg" ] && printf '%s\n' "$lg" | sed 's/^/  /' || inf "tidak ada baris error/qr/timeout di 300 baris terakhir"
+  raw="$(pm2 logs "$PW" --lines 300 --nostream 2>/dev/null)"
+  dbn="$(printf '%s\n' "$raw" | grep -c -E 'ECONNREFUSED[^"]*:5432')"
+  [ "${dbn:-0}" -eq 0 ] || warn "[DB] worker mencatat $dbn kali ECONNREFUSED ke PostgreSQL (127.0.0.1:5432) pada 300 baris terakhir: PostgreSQL sempat mati/restart atau kehabisan koneksi (cek: systemctl status postgresql; max_connections)"
+  # hanya baris level peringatan/galat atau galat jaringan; baris rutin penyapu (leasesExpired) dan sisa halaman HTML tidak ditampilkan
+  lg="$(printf '%s\n' "$raw" | grep -E '"level":(40|50)|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET' | grep -v leasesExpired | tail -8 | mask | cut -c1-230)"
+  [ -n "$lg" ] && printf '%s\n' "$lg" | sed 's/^/  /' || inf "tidak ada baris peringatan/galat di 300 baris terakhir"
 fi
 
 echo "== Kesimpulan"

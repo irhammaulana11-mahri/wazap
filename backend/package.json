@@ -21,7 +21,8 @@
     "test": "node --import tsx --test test/*.test.ts",
     "test:contract": "WAZAP_CONTRACT_CHECK=1 node --import tsx --test test/*.test.ts",
     "test:perf": "node --import tsx --test --test-timeout=900000 test/perf/*.perf.ts",
-    "test:live": "WA_LIVE_PROBE=1 node --import tsx --test test/live/wa-live-probe.test.ts"
+    "test:live": "WA_LIVE_PROBE=1 node --import tsx --test test/live/wa-live-probe.test.ts",
+    "test:accept:webhooks": "node --import tsx --test test/pending/frontend-webhooks.test.ts"
   },
   "keywords": [],
   "author": "",

@@ -107,7 +107,7 @@ export const OPERATIONS: Record<string, Operation> = {
   'POST /webhooks/:webhookId/rotate-secret': O('Webhook', 'Putar secret (secret baru tampil sekali)', { 200: ok(S.WebhookWithSecret) }),
   'POST /webhooks/:webhookId/test': O('Webhook', 'Kirim event webhook.test', { 202: ok(S.WebhookDelivery) }),
   'GET /webhooks/:webhookId/deliveries': O('Webhook', 'Riwayat pengiriman', { 200: list(S.WebhookDelivery) }),
-  'GET /webhooks/:webhookId/deliveries/:deliveryId': O('Webhook', 'Detail pengiriman', { 200: ok(S.WebhookDelivery) }),
+  'GET /webhooks/:webhookId/deliveries/:deliveryId': O('Webhook', 'Detail pengiriman beserta riwayat percobaan', { 200: ok(S.WebhookDeliveryDetail) }),
   'POST /webhooks/:webhookId/deliveries/:deliveryId/replay': O('Webhook', 'Kirim ulang event (event_id sama)', { 202: ok(S.WebhookDelivery) }, { errors: [409] }),
 
   // ---- Tim ----

@@ -88,6 +88,9 @@ export const WebhookDelivery = named('WebhookDelivery', z.looseObject({
   next_attempt_at: nl(Dt), delivered_at: nl(Dt), last_status_code: nl(int), last_error_code: nl(str), last_duration_ms: nl(int), created_at: Dt,
 }));
 
+export const WebhookDeliveryDetail = named('WebhookDeliveryDetail', WebhookDelivery.extend({
+  attempt_history: z.array(z.looseObject({ attempt_number: int, started_at: Dt, duration_ms: nl(int), status_code: nl(int), error_code: nl(str), outcome: nl(str) })),
+}));
 export const Member = named('Member', z.looseObject({ user_id: Uuid, email: str, role: Role, status: z.enum(['ACTIVE', 'SUSPENDED']), joined_at: Dt, is_me: bool }));
 export const Invitation = named('Invitation', z.looseObject({
   id: Uuid, email: str, role: Role, status: z.enum(['PENDING', 'ACCEPTED', 'EXPIRED', 'REVOKED']), expires_at: Dt, created_at: Dt, accepted_at: nl(Dt),

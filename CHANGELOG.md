@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased --- Backend: prompt frontend riwayat webhook dan perbaikan OpenAPI (2026-12-02)
+
+-   Perbaikan dokumentasi kontrak: `GET /webhooks/:id/deliveries/:deliveryId` sudah mengembalikan `attempt_history` tetapi OpenAPI tidak mendokumentasikannya; kini skema `WebhookDeliveryDetail` (OpenAPI diregenerasi).
+-   Baru: `docs/08_AI_AGENTS/FRONTEND_WEBHOOKS_AGENT_PROMPT.md` (riwayat pengiriman, detail percobaan, kirim ulang, endpoint nonaktif otomatis, tautan `/docs`) dan tes penerimaan `backend/test/pending/frontend-webhooks.test.ts` (`npm run test:accept:webhooks`). Tes sengaja di luar glob `npm test` karena frontend belum mengerjakannya (CI menggagalkan tes gagal/dilewati); dipindah ke `test/` setelah lulus. Terbukti: 5 dari 6 gagal pada frontend sekarang, 6/6 lulus pada fixture yang memenuhi syarat.
+
 ## Unreleased --- Backend: dokumentasi pemakaian di web (2026-12-02)
 
 -   Baru: `GET /docs` (publik) menyajikan dokumentasi pemakaian WAZAP: mulai cepat, API key dan scope, sesi, kirim teks/massal/media (pustaka media dan URL), status pesan, webhook (event, header, retry, urutan tidak dijamin), verifikasi tanda tangan (Node, PHP, Python), riwayat dan kirim ulang pengiriman webhook, kode galat, batas, dan praktik baik. HTML statis tanpa skrip (ADR-063). Nginx meneruskan `/docs` di host API dan dashboard.

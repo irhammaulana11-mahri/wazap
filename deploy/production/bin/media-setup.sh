@@ -3,7 +3,7 @@
 # (API menyimpan unggahan; worker/engine membaca saat mengirim dan menyapu berkas yatim). Kedua berkas diperiksa dulu: bila salah satunya bermasalah TIDAK ADA yang diubah.
 # Cadangan api.env.bak-<waktu> dan worker.env.bak-<waktu> (0600) dibuat sebelum menulis. Tidak menimpa nilai berbeda yang sudah ada.
 #
-# Pemakaian:   MEDIA_DIR=/srv/backup-data/wazap/media DRY_RUN=1 deploy/production/bin/media-setup.sh   lalu tanpa DRY_RUN
+# Pemakaian:   MEDIA_DIR=/srv/data/wazap/media DRY_RUN=1 deploy/production/bin/media-setup.sh   lalu tanpa DRY_RUN
 # Env: MEDIA_DIR(/var/lib/wazap/media; jalur absolut) MEDIA_MOUNTPOINT(bila diisi, drive HARUS ter-mount) WAZAP_ENV_DIR(/var/lib/wazap/env) MIN_FREE_MB(1024; peringatan bila ruang bebas lebih kecil)
 # Setelah berhasil: pm2 restart wazap-api wazap-engine --update-env   (restart worker memutus sesi WhatsApp 10-15 dtk; kembali sendiri tanpa QR; lakukan di jam sepi).
 set -euo pipefail

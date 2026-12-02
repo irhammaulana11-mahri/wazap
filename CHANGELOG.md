@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased --- Ops: titik mount drive data `/srv/data` (2026-12-02)
+
+-   Keputusan (ADR-064): titik mount `/srv/backup-data` diganti `/srv/data`, satu folder per aplikasi (`wazap`, `distriva`, `bimbel-reng-kraksaan`); WAZAP: `/srv/data/wazap/{media,backups}`. Contoh di `.env.example`, `env.ts`, `media-setup.sh`, README, DEPLOYMENT_GUIDE, dan RUNBOOK diubah.
+-   Baru: `deploy/production/bin/data-mount-migrate.sh` (DRY_RUN) mengubah jalur di `api.env`, `worker.env`, `backup.env`, `monitor.env` setelah drive di-mount ulang; RUNBOOK P26 memuat urutan dan pembatalan. Terbukti: 5 tes perilaku (`data-mount-migrate.test.ts`) dan 4 mutasi terdeteksi. Penggantian nama mount (umount/fstab) tetap manual.
+
 ## Unreleased --- Frontend: riwayat webhook diterima (2026-12-02)
 
 -   Frontend riwayat pengiriman webhook, detail percobaan, kirim ulang, dan tautan `/docs` selesai (commit `241e40e`). Tes penerimaan `frontend-webhooks.test.ts` 6/6 lulus, build frontend hijau, dan tes dipindah dari `test/pending/` ke `test/` (aktif permanen). Suite penuh mode kontrak: 536 tes, 536 lulus, 0 dilewati.

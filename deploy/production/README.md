@@ -12,6 +12,7 @@ Tanpa rahasia di folder ini. Rahasia dibuat di server, `/var/lib/wazap/env/` (06
 |---|---|
 | `bin/db-setup.sh` | membuat database dan role (migrator/app) dengan kata sandi acak; menolak bila sudah ada |
 | `bin/backup-setup.sh`, `bin/backup-run.sh` | role cadangan terbatas ke schema WAZAP (aman di server bersama), cadangan harian + salinan luar host + alarm Telegram |
+| `bin/backup-flashdisk.sh` | salinan cadangan database + media ke flashdisk TERENKRIPSI (gpg AES256), diverifikasi dengan dekripsi ulang, set atomik, pemangkasan hanya set sendiri, flashdisk wajib perangkat lain (RUNBOOK P24; alarm pengingat A28 opt-in) |
 | `bin/media-setup.sh` | siapkan penyimpanan pustaka media tanpa sudo: folder khusus (0700), cek ruang dan mount, tulis `MEDIA_STORAGE_DIR` ke `api.env` dan `worker.env` secara atomik dengan cadangan (RUNBOOK P23) |
 | `bin/platform-notify-setup.sh` | aktifkan notifikasi Telegram untuk pemilik platform saat ada pendaftaran workspace baru (tanpa sudo; salin dari `monitor.env` atau input tersembunyi; token tidak dicetak; RUNBOOK P22) |
 | `bin/monitor-setup.sh` | pasang pemantau + alarm Telegram tanpa sudo: token lewat input tersembunyi, `monitor.env` 0600, pesan uji, cron tiap menit (idempoten, tidak menimpa) |

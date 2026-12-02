@@ -62,6 +62,7 @@ Keparahan: **PAGE** = bangunkan orang (layanan terhenti atau data berisiko); **W
 | A25 | CI merah di `main` | workflow gagal | langsung | WARN | (lihat bagian 7) |
 | A26 | Pemantau sendiri diam | heartbeat luar tidak diterima | 5 mnt | PAGE | bagian 5 |
 | A27 | URL publik tidak terjangkau (Cloudflare, tunnel, Nginx) | `GET $MON_PUBLIC_URL/health/live` bukan 200 *(sementara)*; hanya aktif bila `MON_PUBLIC_URL` diisi (mode tunnel) | 3 mnt | PAGE | P17 |
+| A28 | Salinan flashdisk terlalu lama atau belum pernah dibuat | berkas status `backup-flashdisk.sh` lebih tua dari `MON_FLASHDISK_MAX_AGE_D` hari, atau tidak ada; hanya aktif bila `MON_FLASHDISK_MAX_AGE_D` diisi (opt-in) | 0 (pengingat tiap 24 jam) | WARN | RUNBOOK P24 |
 
 Aturan pengurangan bising: satu alarm yang sama tidak dikirim ulang lebih sering dari tiap 30 mnt (PAGE: tiap 15 mnt); kirim pesan "pulih" saat kondisi bersih; A24 mengelompokkan per IP.
 

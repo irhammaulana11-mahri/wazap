@@ -3,6 +3,7 @@
 # Env (semua opsional kecuali yang bertanda *):
 #   MON_API_URL(http://127.0.0.1:3000)  MON_WORKER_URL(kosong=lewati)  MON_PM2_API MON_PM2_WORKER (nama proses PM2; kosong=lewati)
 #   MON_BACKUP_DIR(kosong=lewati) MON_BACKUP_MAX_AGE_H(26)  MON_DISK_PATHS("/")  MON_TLS_HOST(host:port, kosong=lewati)
+#   MON_FLASHDISK_MAX_AGE_D(hari; kosong=nonaktif) MON_FLASHDISK_STATE(berkas status backup-flashdisk.sh)
 #   MON_PUBLIC_URL(URL publik, mis. https://wazap.bolinggo.org; kosong=lewati)  MON_LOG_FILES(berkas log dipisah spasi)  MON_HEARTBEAT_URL(ping dead-man's switch)  MON_STATE_DIR  NOTIFY(path notify.sh)
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; NOTIFY="${NOTIFY:-$HERE/notify.sh}"
@@ -88,6 +89,14 @@ if [ -n "${MON_TLS_HOST:-}" ] && [ ! -f "$S/tls.checked" -o "$(find "$S/tls.chec
   if [ -z "$end" ]; then alarm A22 WARN 1 0 "Sertifikat TLS $MON_TLS_HOST tidak terbaca" "Playbook P13"
   else d=$(( ($(date -d "$end" +%s)-NOW)/86400 )); sv=WARN; [ "$d" -lt 7 ] && sv=PAGE
     alarm A22 "$sv" $([ "$d" -lt 21 ] && echo 1 || echo 0) 0 "Sertifikat TLS $MON_TLS_HOST kedaluwarsa ${d} hari lagi" "Playbook P13" 86400; fi
+fi
+
+# A28 salinan flashdisk (OPT-IN: aktif hanya bila MON_FLASHDISK_MAX_AGE_D diisi). Berkas status ditulis backup-flashdisk.sh HANYA saat salinan terenkripsi terbukti utuh;
+# umur diukur dari waktu ubah berkas itu. WARN (bukan PAGE): kebiasaan operasional, bukan kegagalan sistem. Pengingat tiap 24 jam.
+if [ -n "${MON_FLASHDISK_MAX_AGE_D:-}" ]; then
+  fdf="${MON_FLASHDISK_STATE:-$HOME/.local/state/wazap-backup/flashdisk.last}"
+  if [ ! -f "$fdf" ]; then alarm A28 WARN 1 0 "Salinan flashdisk belum pernah dibuat" "RUNBOOK P24" 86400
+  else fdd=$(( (NOW-$(stat -c %Y "$fdf"))/86400 )); alarm A28 WARN $([ "$fdd" -gt "$MON_FLASHDISK_MAX_AGE_D" ] && echo 1 || echo 0) 0 "Salinan flashdisk terakhir ${fdd} hari lalu (batas ${MON_FLASHDISK_MAX_AGE_D})" "RUNBOOK P24" 86400; fi
 fi
 
 # A26 heartbeat luar: dikirim HANYA bila pemeriksaan di atas selesai (pemantau hidup). Layanan luar yang mengalarm bila ping berhenti.

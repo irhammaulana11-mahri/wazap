@@ -44,8 +44,9 @@ async function viaFactory(mode: string): Promise<string> {
     void adapter.connect();
   });
 }
-test('pabrik adaptor produksi: mode auto mendapat QR; mode builtin (perilaku lama) ditolak dengan kode 405', { skip, timeout: 90_000 }, async () => {
+test('pabrik adaptor produksi: mode auto HARUS mendapat QR; mode builtin (versi tertanam pustaka) mendapat QR atau 405 (405 = versi tertanam sudah membusuk, itulah alasan resolver)', { skip, timeout: 90_000 }, async () => {
   assert.equal(await viaFactory('auto'), 'qr', 'jalur produksi dengan resolver harus mendapat QR');
   const old = await viaFactory('builtin');
-  assert.match(old, /^close:connection_lost:405$|^qr$/, `perilaku lama: ${old}`); // bila WhatsApp kelak menerima versi bawaan, tes ini tetap hijau (qr)
+  // Dengan Baileys 7.0.0 versi tertanam (2.3000.1056491763) masih diterima (qr); rc14 (2.3000.1043857760) ditolak 405. Hasil builtin hanya informasi; yang WAJIB: auto selalu qr.
+  assert.match(old, /^close:connection_lost:405$|^qr$/, `mode builtin: ${old}`);
 });

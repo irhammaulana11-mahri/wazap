@@ -189,6 +189,6 @@ class BaileysSession implements SessionAdapter {
 
 export function createBaileysAdapterFactory(o: { log?: WaVersionLog; resolver?: WaVersionResolver } = {}): AdapterFactory {
   const versions = o.resolver ?? createWaVersionResolver({ mode: config.WA_WEB_VERSION, ttlMs: config.WA_WEB_VERSION_TTL_MINUTES * 60_000, log: o.log });
-  return { name: 'baileys', version: '7.0.0-rc14', create: (ctx) => new BaileysSession(ctx, versions) };
+  return { name: 'baileys', version: '7.0.0', create: (ctx) => new BaileysSession(ctx, versions) };
 }
 export const baileysAdapterFactory: AdapterFactory = createBaileysAdapterFactory();

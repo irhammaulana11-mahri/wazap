@@ -606,3 +606,5 @@ Migrasi 0020, API `/alerts/*`, evaluator dan pengirim di worker, rotasi kunci da
 **Notifikasi keamanan konsol (ADR-060, 2026-12-03):** pesan Telegram untuk login (TOTP/kode pemulihan), kode TOTP salah, akun terkunci, dan perubahan penting; pembatas per kategori; `PLATFORM_NOTIFY_SECURITY`. 7 tes baru (`platform-security-notify.test.ts`; enam mutasi tertangkap); satu bug nyata ditemukan tes dan diperbaiki (IP ikut dinetralkan menjadi `203[.]0[.]113[.]7`).
 
 **Salinan flashdisk terenkripsi (ADR-061, 2026-12-03):** `backup-flashdisk.sh` (database + media, gpg AES256, verifikasi dekripsi ulang, set atomik, retensi aman, flashdisk wajib perangkat lain), alarm A28 opt-in, RUNBOOK P24. 7 tes perilaku dengan gpg sungguhan (`backup-flashdisk.test.ts`; tujuh mutasi tertangkap).
+
+**Baileys 7.0.0 stabil (ADR-062, 2026-12-04):** naik dari 7.0.0-rc14 setelah diff kode (4 berkas, tidak ada perubahan pada jalur yang kita pakai), suite hijau, dan uji langsung QR; verifikasi kirim/terima nyata menunggu rilis (RUNBOOK P25).

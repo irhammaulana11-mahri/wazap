@@ -2,7 +2,7 @@ import { fetchLatestWaWebVersion } from '@whiskeysockets/baileys';
 
 /**
  * Versi klien WhatsApp Web yang dikirim Baileys saat menyambung. WhatsApp MENOLAK versi lama dengan kode 405 (tanpa QR); versi bawaan pustaka membusuk seiring waktu
- * (rc14: 2.3000.1043857760 sudah ditolak, 2.3000.1056900488 diterima; diuji langsung). Maka versi diambil dari web.whatsapp.com (cache), dengan cadangan berlapis:
+ * (rc14: 2.3000.1043857760 sudah ditolak, 2.3000.1056900488 diterima; diuji langsung; 7.0.0 membawa 2.3000.1056491763). Maka versi diambil dari web.whatsapp.com (cache), dengan cadangan berlapis:
  * versi sukses terakhir (walau basi), lalu versi bawaan pustaka (undefined). Mode lewat env WA_WEB_VERSION: `auto` (bawaan), `builtin` (versi pustaka), atau `x.y.z` (dipatok).
  */
 export type WaVersion = [number, number, number];

@@ -187,3 +187,10 @@ Penangguhan oleh platform ditegakkan di SEMUA jalur, bukan hanya di pintu masuk:
 
 -   Pesan pendaftaran melewati Telegram (pihak ketiga): hanya nama workspace (dibersihkan), surel pemilik **tersamar**, waktu, dan tautan konsol; tanpa IP, kata sandi, atau kode pemulihan. Teks pengguna dinetralkan agar tidak menjadi tautan phishing di obrolan operator. Token bot hanya di `api.env` (0600) dan tidak pernah dicatat; kegagalan dicatat tanpa PII.
 -   Pengiriman tidak pernah menggagalkan atau menunda pendaftaran. **Risiko tersisa:** pesan dapat hilang bila API restart atau Telegram tidak terjangkau (konsol tetap menampilkan pendaftaran); siapa pun yang membaca obrolan notifikasi melihat nama workspace dan surel tersamar; token bot yang bocor memungkinkan mengirim pesan atas nama bot (cabut lewat @BotFather).
+
+### Pustaka media (ADR-059)
+
+-   Berkas pelanggan disimpan di luar webroot, `<root>/<tenant_id>/<media_id>` (UUID), 0700/0600, hanya keluar lewat API terautentikasi dengan tenant context (RLS) dan verifikasi sha256; tidak ada URL publik. Nama berkas dari pengguna tidak pernah masuk jalur disk (dibersihkan untuk tampilan saja).
+-   Jenis berkas diperiksa dari ISI dengan daftar putih sempit; HTML/SVG/skrip/program/zip polos/APK/JAR ditolak walau berkedok ekstensi atau Content-Type lain (mencegah XSS/penyebaran berkas berbahaya lewat pustaka). Unduhan disajikan `attachment` + `nosniff` + CSP bawaan API.
+-   Kuota penyimpanan per workspace diperiksa di dalam kunci serialisasi (tidak dapat dilampaui dengan unggahan serentak). Pemilik platform hanya melihat agregat byte (dijaga tes pemindai sumber: platform tidak membaca baris, nama, atau jenis berkas).
+-   **Risiko tersisa:** isi berkas tidak dipindai malware (hanya jenis); media dan cadangan satu drive fisik dan media tidak ikut cadangan database; berkas yang sudah dikirim ke WhatsApp berada di luar kendali kita; kuota bukan jaminan ruang disk; satu host.

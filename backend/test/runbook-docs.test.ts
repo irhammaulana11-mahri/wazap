@@ -31,11 +31,17 @@ test('berkas skrip/SQL yang dirujuk dokumen operasi ada di repo', () => {
   assert.deepEqual(missing, [], `berkas dirujuk tetapi tidak ada: ${missing.join('; ')}`);
 });
 
-test('nama variabel env di RUNBOOK/BACKUP_RESTORE adalah variabel konfigurasi yang nyata', () => {
+test('nama variabel env di RUNBOOK/BACKUP_RESTORE adalah variabel konfigurasi yang nyata', async () => {
   // dari definisi skema (variabel opsional tidak muncul di objek config bila tidak diisi)
   const known = new Set([...read('backend/src/config/env.ts').matchAll(/^\s+([A-Z][A-Z0-9_]+):\s*z\./gm)].map((m) => m[1]!));
   assert.ok(known.size > 80 && known.has('ENGINE_NODE_NAME') && known.has('CREDENTIAL_ACTIVE_KEY_VERSION'), 'pembacaan skema env gagal');
   const prefixes = /^(DB_|WORKER_|ENGINE_|WEBHOOK_|EXPORT_|RETENTION_|CREDENTIAL_|ENABLE_|JWT_|API_|TRUST_|SHUTDOWN_|QUEUE_|MEDIA_|JOIN_|DASHBOARD_|AUTO_MIGRATE|ACCESS_TOKEN_|REFRESH_TOKEN_)/;
+  // Selain variabel konfigurasi aplikasi, dua kelompok lain sah disebut di runbook: (1) variabel yang dibaca skrip deploy/ops (mis. MEDIA_DIR milik media-setup.sh), dan
+  // (2) kode galat yang dikembalikan API/engine (mis. MEDIA_FILE_MISSING). Keduanya diambil dari sumbernya, bukan ditulis tangan di sini.
+  const fs = await import('node:fs'), pth = await import('node:path');
+  for (const d of ['deploy/production/bin', 'deploy/ops']) for (const f of fs.readdirSync(pth.join(ROOT, d)).filter((x) => x.endsWith('.sh'))) for (const m of read(`${d}/${f}`).matchAll(/\b([A-Z][A-Z0-9_]{3,})\b/g)) known.add(m[1]!);
+  const walk = (dir: string): string[] => fs.readdirSync(pth.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : /\.ts$/.test(e.name) ? [`${dir}/${e.name}`] : []));
+  for (const f of walk('backend/src')) for (const m of read(f).matchAll(/(?:AppError|MediaError|SendError)\(\s*'([A-Z][A-Z0-9_]{3,})'/g)) known.add(m[1]!);
   const bad: string[] = [];
   for (const f of ['docs/07_DEPLOYMENT/RUNBOOK.md', 'docs/07_DEPLOYMENT/BACKUP_RESTORE.md']) {
     for (const m of read(f).matchAll(/`([A-Z][A-Z0-9_]{3,})(?:=[^`]*)?`/g)) {

@@ -111,7 +111,7 @@ test('persetujuan: kode TOTP salah atau hilang tidak mengubah apa pun; menyetuju
   // kuota awal = kuota bawaan platform
   const lim = (await call(appReq, 'GET', '/tenant/settings', l.body.data.access_token)).body.data.limits;
   const def = (await P('GET', '/defaults')).body.data.limits;
-  assert.deepEqual([lim.max_sessions, lim.max_api_keys, lim.max_members, lim.messages_per_minute], [def.max_sessions, def.max_api_keys, def.max_members, def.messages_per_minute]);
+  assert.deepEqual([lim.max_sessions, lim.max_api_keys, lim.max_members, lim.messages_per_minute, lim.max_storage_mb], [def.max_sessions, def.max_api_keys, def.max_members, def.messages_per_minute, def.max_storage_mb]);
   // jejak: audit platform (dengan alasan) dan audit workspace (tanpa alasan dan identitas operator)
   const pa = (await P('GET', `/audit?tenant_id=${s.tenantId}&action=tenant.approved`)).body.data; assert.equal(pa.length, 1); assert.equal(pa[0].reason, 'pelanggan sah'); assert.equal(pa[0].details.previous_status, 'PENDING');
   const ta = await tq(s.tenantId, `SELECT actor_email, details FROM audit_logs WHERE action = 'tenant.approved'`);

@@ -13,8 +13,8 @@ const VerifyBody = z.strictObject({ mfa_token: z.string().min(10).max(2048), cod
 
 const Reason = z.string().trim().min(3).max(500);
 const Otp = z.string().trim().min(6).max(10);
-const QuotaFields = { max_sessions: z.number().int().optional(), max_api_keys: z.number().int().optional(), max_members: z.number().int().optional(), messages_per_minute: z.number().int().optional() };
-const hasQuota = (b: Record<string, unknown>) => ['max_sessions', 'max_api_keys', 'max_members', 'messages_per_minute'].some((k) => b[k] !== undefined);
+const QuotaFields = { max_sessions: z.number().int().optional(), max_api_keys: z.number().int().optional(), max_members: z.number().int().optional(), messages_per_minute: z.number().int().optional(), max_storage_mb: z.number().int().optional() };
+const hasQuota = (b: Record<string, unknown>) => ['max_sessions', 'max_api_keys', 'max_members', 'messages_per_minute', 'max_storage_mb'].some((k) => b[k] !== undefined);
 const PatchQuotasBody = z.strictObject({ ...QuotaFields, reason: Reason, otp: Otp }).refine(hasQuota, { message: 'minimal satu kuota' });
 const PatchDefaultsBody = z.strictObject({ ...QuotaFields, reason: Reason, otp: Otp }).refine(hasQuota, { message: 'minimal satu kuota' });
 const ReasonOtpBody = z.strictObject({ reason: Reason, otp: Otp });
@@ -57,7 +57,7 @@ export async function platformRoutes(app: FastifyInstance, { platform, limiter }
 
   /** Perubahan: satu admin paling banyak 30 perubahan per menit (sebelum kode TOTP dikonsumsi). */
   const mutateLimit = (req: FastifyRequest) => limit(`platform-mutate:${req.platformAdmin!.userId}`, 30, 60_000);
-  const quotaOf = (b: { max_sessions?: number; max_api_keys?: number; max_members?: number; messages_per_minute?: number }) => ({ max_sessions: b.max_sessions, max_api_keys: b.max_api_keys, max_members: b.max_members, messages_per_minute: b.messages_per_minute });
+  const quotaOf = (b: { max_sessions?: number; max_api_keys?: number; max_members?: number; messages_per_minute?: number; max_storage_mb?: number }) => ({ max_sessions: b.max_sessions, max_api_keys: b.max_api_keys, max_members: b.max_members, messages_per_minute: b.messages_per_minute, max_storage_mb: b.max_storage_mb });
   const pageMeta = (q: { page: number; page_size: number }, total: number) => ({ page: q.page, page_size: q.page_size, total });
 
   app.get('/platform/workspaces', { preHandler: [authenticate] }, async (req) => {

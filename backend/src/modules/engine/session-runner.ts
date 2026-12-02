@@ -28,6 +28,8 @@ export interface RunnerDeps {
   inbox: Inbox;
   /** Unduh media klien (anti-SSRF, berbatas). Dipanggil SEBELUM pengiriman: galat di sini aman diulang/ditolak. */
   fetchMedia: (url: string, kind: MediaKind, hintMime?: string) => Promise<FetchedMedia>;
+  /** Baca berkas pustaka media (ADR-059) milik tenant sesi ini; sha256 diverifikasi. Galat seperti fetchMedia: sebelum pengiriman. */
+  readMedia: (tenantId: string, mediaId: string) => Promise<FetchedMedia>;
   send: { intervalMs: number; pollMs: number; timeoutMs: number; verifyRecipient: boolean; random?: () => number };
   /** Dipanggil sekali saat runner berhenti total (apa pun sebabnya). */
   onStopped: (runner: SessionRunner) => void;
@@ -294,7 +296,7 @@ export class SessionRunner {
         else {
           const kind = job.type as MediaKind;
           let fetched: FetchedMedia;
-          try { fetched = await this.d.fetchMedia(job.media.url, kind, job.media.mimetype); }
+          try { fetched = job.media.mediaId ? await this.d.readMedia(this.tenantId, job.media.mediaId) : await this.d.fetchMedia(job.media.url!, kind, job.media.mimetype); }
           catch (err) {
             const me = err instanceof MediaError ? err : new MediaError('MEDIA_FETCH_FAILED', true);
             throw new SendError(me.retryable ? 'transient' : 'permanent', me.code);

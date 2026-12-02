@@ -7,17 +7,18 @@ import type { Principal } from '../identity/principal.js';
 import { actorOf } from '../sessions/sessions.service.js';
 import { assertPublicHost, BlockedTargetError, parseWebhookUrl, type Resolver, type UrlPolicy } from '../../security/ssrf.js';
 
+import { mediaLock } from '../media/media-lock.js';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Sesi yang boleh menerima antrean: sedang/akan tersambung. Lainnya ditolak cepat (409) daripada kedaluwarsa diam-diam. */
 const SENDABLE = ['PENDING_ASSIGNMENT', 'INITIALIZING', 'CONNECTING', 'CONNECTED', 'RECONNECTING'];
 const COLS = `id, session_id, recipient, message_type, COALESCE(payload->>'text', payload->>'caption') AS text,
-  payload->>'url' AS media_url, payload->>'filename' AS media_filename, payload->>'mimetype' AS media_mimetype, status, priority, attempts, max_attempts,
+  payload->>'url' AS media_url, payload->>'media_id' AS media_id, payload->>'filename' AS media_filename, payload->>'mimetype' AS media_mimetype, status, priority, attempts, max_attempts,
   provider_message_id, last_error_code, scheduled_at, completed_at, content_purged_at, created_at, updated_at`;
 const notFound = () => new AppError('NOT_FOUND', 404, 'Pesan tidak ditemukan');
 
 const view = (r: any) => ({
   id: r.id, session_id: r.session_id, to: r.recipient, type: r.message_type, message: r.content_purged_at ? null : r.text,
-  media: r.media_url && !r.content_purged_at ? { url: r.media_url, filename: r.media_filename, mimetype: r.media_mimetype } : null, status: r.status,
+  media: (r.media_url || r.media_id) && !r.content_purged_at ? { url: r.media_url ?? null, media_id: r.media_id ?? null, filename: r.media_filename, mimetype: r.media_mimetype } : null, status: r.status,
   priority: r.priority, attempts: r.attempts, max_attempts: r.max_attempts, provider_message_id: r.provider_message_id,
   last_error_code: r.last_error_code, scheduled_at: r.scheduled_at, completed_at: r.completed_at, content_purged: r.content_purged_at != null,
   created_at: r.created_at, updated_at: r.updated_at,
@@ -36,7 +37,9 @@ export interface SendMediaInput {
   sessionId: string;
   to: string;
   type: 'image' | 'video' | 'audio' | 'document';
-  url: string;
+  /** Tepat satu dari url (diunduh engine saat kirim) atau mediaId (berkas pustaka media, ADR-059). */
+  url?: string;
+  mediaId?: string;
   caption?: string;
   filename?: string;
   mimetype?: string;
@@ -62,7 +65,9 @@ export interface MessageServiceOpts {
 /** Layanan pesan jalur tenant. tenantId selalu dari principal; semua query memakai konteks RLS tenant. */
 export function createMessageService(db: GatewayDb, svcOpts: MessageServiceOpts = {}) {
   const mediaPolicy = (): UrlPolicy => svcOpts.mediaPolicy ?? { allowHttp: config.MEDIA_ALLOW_HTTP === 'true', allowPrivate: config.MEDIA_ALLOW_PRIVATE_TARGETS === 'true' };
-  interface EnqueueArgs { sessionId: string; to: string; type: string; payload: Record<string, string>; priority: number; scheduledAt?: Date; idempotencyKey?: string }
+  interface EnqueueArgs { sessionId: string; to: string; type: string; payload: Record<string, string>; priority: number; scheduledAt?: Date; idempotencyKey?: string;
+    /** Dijalankan di DALAM transaksi pengantrean (setelah cek replay): memeriksa rujukan dan boleh melengkapi payload. */
+    prepare?: (c: pg.PoolClient, payload: Record<string, string>) => Promise<void> }
   async function enqueueOne(p: Principal, i: EnqueueArgs, hash: string): Promise<{ job_id: string; status: string; replay: boolean }> {
     const tenantId = p.tenantId;
     return db.tx({ tenantId }, async (c) => {
@@ -73,6 +78,7 @@ export function createMessageService(db: GatewayDb, svcOpts: MessageServiceOpts 
         return { job_id: ex.id as string, status: ex.status as string, replay: true };
       };
       if (i.idempotencyKey) { const r = await replayOf(); if (r) return r; }
+      if (i.prepare) await i.prepare(c, i.payload);
       await assertSendable(c, tenantId, i.sessionId);
       await assertQueueRoom(c, tenantId, 1);
       const ins = (
@@ -128,6 +134,23 @@ export function createMessageService(db: GatewayDb, svcOpts: MessageServiceOpts 
      * dengan perlindungan SSRF, batas ukuran, dan validasi tipe. Kegagalan unduh terjadi sebelum kirim (aman).
      */
     async sendMedia(p: Principal, i: SendMediaInput): Promise<{ job_id: string; status: string; replay: boolean }> {
+      if (i.mediaId) {
+        // Berkas pustaka media: diverifikasi DI DALAM transaksi pengantrean di bawah kunci media tenant, sehingga penghapusan serentak tidak dapat mendahului (hapus memeriksa rujukan di bawah kunci yang sama).
+        const mediaId = i.mediaId.toLowerCase();
+        const payload: Record<string, string> = { media_id: mediaId };
+        if (i.caption) payload.caption = i.caption;
+        if (i.filename) payload.filename = i.filename;
+        const hash = crypto.createHash('sha256').update(JSON.stringify([i.sessionId, i.to, i.type, 'media', mediaId, i.caption ?? null, i.filename ?? null, i.priority, i.scheduledAt?.toISOString() ?? null])).digest('hex');
+        return enqueueOne(p, { sessionId: i.sessionId, to: i.to, type: i.type, payload, priority: i.priority, scheduledAt: i.scheduledAt, idempotencyKey: i.idempotencyKey,
+          prepare: async (c, pl) => {
+            await mediaLock(c, p.tenantId);
+            const m = (await c.query('SELECT kind, filename FROM media_files WHERE id = $1 AND tenant_id = $2', [mediaId, p.tenantId])).rows[0];
+            if (!m) throw new AppError('MEDIA_NOT_FOUND', 422, 'media_id tidak ditemukan di pustaka media workspace ini');
+            if (m.kind !== i.type) throw new AppError('MEDIA_TYPE_MISMATCH', 422, `Berkas ini berjenis ${m.kind}, bukan ${i.type}`);
+            if (i.type === 'document' && !pl.filename) pl.filename = m.filename;
+          } }, hash);
+      }
+      if (!i.url) throw new AppError('VALIDATION_ERROR', 400, 'isi tepat satu dari url atau media_id');
       let url: string;
       try {
         const u = parseWebhookUrl(i.url, mediaPolicy());

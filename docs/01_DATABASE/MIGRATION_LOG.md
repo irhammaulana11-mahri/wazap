@@ -189,3 +189,7 @@ Kebijakan `api_keys_platform_delete_revoked`: konteks platform (penyapu retensi)
 ## 0024_registration_approval (2026-11-22)
 
 `tenants.status` CHECK diperluas menjadi `PENDING|ACTIVE|SUSPENDED|DELETED|REJECTED` (constraint `tenants_status_check` diganti); kolom `tenants.decided_at` (waktu keputusan setuju/tolak terakhir); indeks parsial `idx_tenants_pending`. Kebijakan RLS tidak berubah (platform sudah boleh SELECT/UPDATE `tenants`). Backward-compatible: baris lama tidak berubah.
+
+## 0025_media_library (2026-12-03)
+
+Tabel `media_files` (metadata berkas pustaka media: `kind`, `mimetype`, `filename`, `size_bytes`, `sha256`, pembuat; RLS ENABLE+FORCE; kebijakan tenant SELECT/INSERT/DELETE, tanpa UPDATE; platform SELECT hanya untuk agregat pemakaian), kolom kuota `tenant_settings.max_storage_mb` dan `platform_defaults.max_storage_mb` (bawaan 100), dan CHECK `message_queue_payload_shape` diperluas: pesan media boleh memuat `url` ATAU `media_id`. Isi berkas ada di sistem berkas (`MEDIA_STORAGE_DIR`), bukan di basis data sehingga TIDAK ikut cadangan database. Backward-compatible.

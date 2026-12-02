@@ -138,6 +138,10 @@ const baseSchema = z.object({
   LIMIT_CEIL_API_KEYS: z.coerce.number().int().min(1).default(50),
   LIMIT_CEIL_MEMBERS: z.coerce.number().int().min(1).default(50),
   LIMIT_CEIL_MESSAGES_PER_MINUTE: z.coerce.number().int().min(1).default(120),
+  LIMIT_CEIL_STORAGE_MB: z.coerce.number().int().min(1).default(10240),
+  // Pustaka media (ADR-059): folder penyimpanan berkas pelanggan (di luar webroot; produksi: /srv/backup-data/wazap/media), batas satu unggahan.
+  MEDIA_STORAGE_DIR: z.string().trim().min(1).default('./data/media'),
+  MEDIA_UPLOAD_MAX_BYTES: z.coerce.number().int().min(1024).max(100 * 1024 * 1024).default(2 * 1024 * 1024),
   CORS_ORIGINS: z.string().default(''),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
   // Proses pekerja terpisah (src/worker.ts). Peran: engine, control-plane, webhook, retention (pisah koma).

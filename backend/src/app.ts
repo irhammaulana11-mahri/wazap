@@ -4,6 +4,9 @@ import { config } from './config/env.js';
 import { sessionRoutes } from './modules/sessions/sessions.routes.js';
 import { createSessionService, type SessionService } from './modules/sessions/sessions.service.js';
 import { messageRoutes } from './modules/messaging/messages.routes.js';
+import { mediaRoutes } from './modules/media/media.routes.js';
+import { createMediaService, type MediaService } from './modules/media/media.service.js';
+import { createMediaStorage } from './modules/media/storage.js';
 import { createMessageService, type MessageService } from './modules/messaging/messages.service.js';
 import { webhookRoutes } from './modules/webhooks/webhooks.routes.js';
 import { createWebhookService, type WebhookService } from './modules/webhooks/webhooks.service.js';
@@ -70,6 +73,8 @@ export interface AppDeps {
   platform?: PlatformService;
   /** Notifikasi pemilik platform (ADR-058); bawaan dari env PLATFORM_TELEGRAM_*. */
   platformNotifier?: PlatformNotifier;
+  /** Pustaka media (ADR-059); bawaan: penyimpanan di MEDIA_STORAGE_DIR. */
+  media?: MediaService;
   limiter?: RateLimiter;
   /** Pembatas laju API umum (IP + tenant). Default: instans baru dengan batas dari env. */
   apiLimiter?: RateLimiter;
@@ -142,6 +147,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   // identity dibuat lazy agar tes health tidak memerlukan koneksi gateway DB
   const identity = deps.identity ?? createIdentityService(getGatewayDb());
   const authenticate = createAuthenticate(identity, { limiter: apiLimiter, perMinute: limits.tenantPerMinute });
+  const media = deps.media ?? createMediaService(getGatewayDb(), { storage: createMediaStorage(config.MEDIA_STORAGE_DIR) });
   const messages = deps.messages ?? createMessageService(getGatewayDb());
   const webhooks = deps.webhooks ?? createWebhookService(getGatewayDb(), { crypto: tryGetCredentialCrypto(config) });
   const chats = deps.chats ?? createChatService(getGatewayDb());
@@ -173,6 +179,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       await scope.register(identityRoutes, { identity, authenticate, limiter: deps.limiter, notifier });
       await scope.register(sessionRoutes, { sessions, authenticate });
       await scope.register(messageRoutes, { messages, authenticate });
+      await scope.register(mediaRoutes, { media, authenticate });
       await scope.register(webhookRoutes, { webhooks, authenticate });
       await scope.register(chatRoutes, { chats, authenticate });
       await scope.register(teamRoutes, { team, authenticate });

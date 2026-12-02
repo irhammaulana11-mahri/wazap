@@ -10,7 +10,8 @@ export interface ClaimedJob {
   type: 'text' | 'image' | 'video' | 'audio' | 'document';
   /** Teks (type=text) atau caption (media). */
   text: string;
-  media?: { url: string; filename?: string; mimetype?: string };
+  /** Tepat satu dari url (diunduh) atau mediaId (berkas pustaka media, ADR-059). */
+  media?: { url?: string; mediaId?: string; filename?: string; mimetype?: string };
 }
 export type ClaimResult = { kind: 'job'; job: ClaimedJob } | { kind: 'wait'; waitMs: number } | { kind: 'none' };
 
@@ -76,13 +77,13 @@ export function createMessageQueue(db: GatewayDb, leases: LeaseService, o: Queue
                processing_expires_at = now() + make_interval(secs => $2), processing_engine_id = $3
              WHERE id = $1 AND status = 'PENDING'
              RETURNING id, attempts, max_attempts, recipient, message_type AS type, COALESCE(payload->>'text', payload->>'caption') AS text,
-               payload->>'url' AS url, payload->>'filename' AS filename, payload->>'mimetype' AS mimetype`,
+               payload->>'url' AS url, payload->>'media_id' AS media_id, payload->>'filename' AS filename, payload->>'mimetype' AS mimetype`,
             [cand.id, timeoutSec(), lease.engineId]
           )
         ).rows[0];
         await c.query('INSERT INTO message_attempts (tenant_id, job_id, attempt_number, engine_id) VALUES ($1,$2,$3,$4)', [tenantId, job.id, job.attempts, lease.engineId]);
         return { kind: 'job', job: { id: job.id, attemptNumber: job.attempts, maxAttempts: job.max_attempts, recipient: job.recipient, type: job.type, text: job.text,
-          ...(job.url ? { media: { url: job.url, filename: job.filename ?? undefined, mimetype: job.mimetype ?? undefined } } : {}) } };
+          ...(job.url || job.media_id ? { media: { url: job.url ?? undefined, mediaId: job.media_id ?? undefined, filename: job.filename ?? undefined, mimetype: job.mimetype ?? undefined } } : {}) } };
       });
     },
 

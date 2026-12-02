@@ -15,13 +15,14 @@ const read = (f: string) => strip(fs.readFileSync(path.join(DIR, f), 'utf8'));
 /** Tabel yang boleh disentuh modul platform, dan MENGAPA (tiap tambahan harus keputusan sadar + pembaruan ADR). */
 const ALLOWED_TABLES = new Set([
   'tenants', 'tenant_settings', 'tenant_memberships', 'tenant_invitations', 'wa_sessions', 'api_keys',   // metadata dan hitungan agregat
+  'media_files',                                                                                           // HANYA agregat pemakaian: sum(size_bytes) (dijaga tes di bawah); isi, nama, dan jenis berkas tidak pernah dibaca
   'platform_admins', 'platform_defaults', 'platform_audit_logs', 'audit_logs',                           // milik platform; audit workspace hanya INSERT transparansi
   'users',                                                                                                // surel/status/versi token akun admin (login)
 ]);
 const FORBIDDEN = [
   'wa_messages', 'wa_chats', 'message_queue', 'session_auth_state', 'session_credentials', 'session_qr', 'alert_channels', 'alert_rules', 'alert_deliveries',
   'webhook_endpoints', 'webhook_deliveries', 'outbox_events', 'tenant_join_codes', 'tenant_join_requests', 'refresh_tokens', 'user_recovery_codes',
-  'key_hash', 'secret_ciphertext', 'target_ciphertext', 'ciphertext', 'token_hash', 'payload', 'session_name', 'contact_phone', 'recipient',
+  'filename', 'mimetype', 'sha256', 'storage_key', 'key_hash', 'secret_ciphertext', 'target_ciphertext', 'ciphertext', 'token_hash', 'payload', 'session_name', 'contact_phone', 'recipient',
 ];
 
 test('modul platform hanya menyentuh tabel daftar putih dan tidak pernah menyebut tabel/kolom sensitif', () => {
@@ -64,4 +65,16 @@ test('hanya modul platform yang menyebut tabel platform; modul lain tidak membac
   } };
   walk(root);
   assert.deepEqual(bad, [], 'tabel platform hanya boleh disentuh modul platform, CLI admin, dan rotasi kunci');
+});
+
+test('pustaka media: modul platform hanya membaca agregat pemakaian (sum(size_bytes)), tidak pernah baris berkas', () => {
+  for (const f of SQL_FILES) {
+    const src = read(f);
+    for (const m of src.matchAll(/FROM\s+media_files\b/gi)) {
+      const before = src.slice(Math.max(0, m.index! - 80), m.index!);
+      assert.match(before, /sum\(\s*[a-z]*\.?size_bytes\s*\)/i, `${f}: media_files hanya boleh dibaca lewat sum(size_bytes)`);
+    }
+    assert.doesNotMatch(src, /media_files[^;]*\bSELECT\s+\*|SELECT\s+\*\s+FROM\s+media_files/i, `${f}: SELECT * pada media_files dilarang`);
+    assert.doesNotMatch(src, /(DELETE\s+FROM|INSERT\s+INTO|UPDATE)\s+media_files/i, `${f}: platform tidak menulis media_files`);
+  }
 });

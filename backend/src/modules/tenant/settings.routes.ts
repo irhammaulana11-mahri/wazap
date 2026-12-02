@@ -10,6 +10,7 @@ const PatchSchema = z.strictObject({
   max_api_keys: z.number().int().optional(),
   max_members: z.number().int().optional(),
   messages_per_minute: z.number().int().optional(),
+  max_storage_mb: z.number().int().optional(),
 }).refine((v) => Object.values(v).some((x) => x !== undefined), 'minimal satu field');
 
 export interface SettingsRoutesOpts {

@@ -1,5 +1,7 @@
+import fs from 'node:fs/promises';
 import type { GatewayDb } from '../../database/gateway.js';
 import { config } from '../../config/env.js';
+import type { MediaStorage } from '../media/storage.js';
 
 export interface RetentionPolicy {
   /** Hari setelah status akhir: isi pesan dihapus & nomor penerima dimasker. */
@@ -32,6 +34,7 @@ export interface RetentionReport {
   joinRequestsDeleted: number;
   tenantsPurged: number;
   apiKeysDeleted: number;
+  mediaOrphansDeleted: number;
 }
 
 export const defaultPolicy = (): RetentionPolicy => ({
@@ -46,7 +49,38 @@ const MAX_ROUNDS = 40; // batas per penyapuan agar satu putaran tidak berjalan t
  * Penyapu retensi (konteks platform). Idempoten dan aman berjalan di banyak instans: tiap langkah memakai batch
  * `FOR UPDATE SKIP LOCKED` dan transaksi pendek. Hanya baris berstatus akhir yang disentuh (PENDING/PROCESSING tidak).
  */
-export function createRetention(db: GatewayDb, policy: () => RetentionPolicy = defaultPolicy) {
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export interface RetentionExtras {
+  /** Penyimpanan pustaka media (ADR-059): bila diisi, berkas tanpa baris (yatim) dibersihkan. Tanpa ini langkah itu dilewati. */
+  storage?: MediaStorage;
+  /** Berkas yang lebih muda dari ini tidak disentuh (unggahan yang transaksinya belum selesai). Bawaan 1 jam. */
+  orphanGraceMs?: number;
+  /** Batas penghapusan per penyapuan (sisanya putaran berikutnya). */
+  orphanMax?: number;
+}
+
+export function createRetention(db: GatewayDb, policy: () => RetentionPolicy = defaultPolicy, extras: RetentionExtras = {}) {
+  /** Berkas media tanpa baris: sisa unggahan yang gagal commit, hapus yang gagal menghapus berkas, atau workspace yang sudah dibersihkan (cascade menghapus baris, bukan berkas). */
+  async function sweepMediaOrphans(storage: MediaStorage): Promise<number> {
+    const grace = extras.orphanGraceMs ?? 3_600_000, max = extras.orphanMax ?? 500;
+    const old = (await storage.list()).filter((f) => f.ageMs >= grace);
+    let deleted = 0; const touched = new Set<string>();
+    const byTenant = new Map<string, typeof old>(); for (const f of old) byTenant.set(f.tenantId, [...(byTenant.get(f.tenantId) ?? []), f]);
+    for (const [tenantId, files] of byTenant) {
+      const ids = files.filter((f) => UUID_RE.test(f.id)).map((f) => f.id.toLowerCase());
+      const known = ids.length ? new Set<string>((await db.tx({ platform: true }, async (c) => (await c.query('SELECT id FROM media_files WHERE tenant_id = $1 AND id = ANY($2::uuid[])', [tenantId, ids])).rows)).map((r: { id: string }) => r.id)) : new Set<string>();
+      for (const f of files) {
+        if (deleted >= max) return deleted;
+        const isTmp = /^[0-9a-f-]{36}\.tmp-[0-9a-f]+$/i.test(f.id);             // sisa penulisan yang terputus
+        const orphan = isTmp || (UUID_RE.test(f.id) && !known.has(f.id.toLowerCase()));
+        if (!orphan) continue;                                                     // nama lain (bukan buatan kita) tidak disentuh
+        await fs.rm(f.path, { force: true }); deleted++; touched.add(tenantId);
+      }
+    }
+    for (const t of touched) await storage.removeTenantDirIfEmpty(t);
+    return deleted;
+  }
+
   async function sweep(sql: string, params: unknown[], batch: number): Promise<number> {
     let total = 0;
     for (let i = 0; i < MAX_ROUNDS; i++) {
@@ -130,7 +164,10 @@ export function createRetention(db: GatewayDb, policy: () => RetentionPolicy = d
         `DELETE FROM api_keys WHERE id IN (SELECT id FROM api_keys WHERE revoked_at IS NOT NULL AND revoked_at < now() - make_interval(days => $1) ORDER BY revoked_at LIMIT $2)`,
         [d(p.apiKeyDays ?? config.RETENTION_API_KEY_DAYS)], p.batch);
 
-      return { contentPurged, rowsDeleted, historyPurged, historyDeleted, chatsDeleted, outboxDeleted, deliveriesDeleted, auditDeleted, joinRequestsDeleted, tenantsPurged, apiKeysDeleted };
+      // 9) Berkas pustaka media yatim (ADR-059).
+      const mediaOrphansDeleted = extras.storage ? await sweepMediaOrphans(extras.storage) : 0;
+
+      return { contentPurged, rowsDeleted, historyPurged, historyDeleted, chatsDeleted, outboxDeleted, deliveriesDeleted, auditDeleted, joinRequestsDeleted, tenantsPurged, apiKeysDeleted, mediaOrphansDeleted };
     },
   };
 }

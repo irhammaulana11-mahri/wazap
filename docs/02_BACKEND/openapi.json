@@ -12,6 +12,9 @@
   ],
   "tags": [
     {
+      "name": "Pustaka media"
+    },
+    {
       "name": "Kesehatan"
     },
     {
@@ -55,6 +58,529 @@
     }
   ],
   "paths": {
+    "/api/v1/media": {
+      "post": {
+        "operationId": "post_media",
+        "tags": [
+          "Pustaka media"
+        ],
+        "summary": "Unggah berkas ke pustaka media (berkas mentah; mengembalikan media_id)",
+        "description": "Query `filename` wajib (nama tampilan, tanpa path). Didukung: gambar JPEG/PNG/WebP/GIF, video MP4/3GP/MOV, audio OGG/MP3/AAC/M4A/WAV/AMR, dokumen PDF/DOC/DOCX/XLS/XLSX/PPT/PPTX/TXT/CSV; selain itu 415. 409 QUOTA_EXCEEDED bila kuota penyimpanan workspace tercapai (diatur pemilik platform). Peran OWNER/MEMBER atau API key ber-scope messages:send.",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:send"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER"
+        ],
+        "x-required-scope": "messages:send",
+        "requestBody": {
+          "required": true,
+          "description": "Isi berkas mentah (bukan JSON/multipart), maksimal MEDIA_UPLOAD_MAX_BYTES (bawaan 2 MB). Jenis berkas ditentukan dari ISI, bukan header.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/gif": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "video/mp4": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "audio/mpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Dibuat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MediaFile"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "get": {
+        "operationId": "get_media",
+        "tags": [
+          "Pustaka media"
+        ],
+        "summary": "Daftar berkas pustaka media beserta pemakaian dan kuota penyimpanan",
+        "description": "`meta.used_bytes`, `meta.limit_bytes` (kuota penyimpanan workspace), dan `meta.max_upload_bytes` (batas satu unggahan). Semua peran; API key butuh scope messages:read.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:read"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER",
+          "VIEWER"
+        ],
+        "x-required-scope": "messages:read",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MediaFile"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "page_size": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "used_bytes": {
+                          "type": "number"
+                        },
+                        "limit_bytes": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "max_upload_bytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "page_size",
+                        "total",
+                        "used_bytes",
+                        "limit_bytes",
+                        "max_upload_bytes"
+                      ],
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/media/{id}": {
+      "get": {
+        "operationId": "get_media_id",
+        "tags": [
+          "Pustaka media"
+        ],
+        "summary": "Metadata satu berkas",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:read"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER",
+          "VIEWER"
+        ],
+        "x-required-scope": "messages:read",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MediaFile"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_media_id",
+        "tags": [
+          "Pustaka media"
+        ],
+        "summary": "Hapus berkas",
+        "description": "409 MEDIA_IN_USE bila masih dirujuk pesan yang belum selesai (PENDING/PROCESSING). Permanen; tidak ada pemulihan.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:send"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER"
+        ],
+        "x-required-scope": "messages:send",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/media/{id}/content": {
+      "get": {
+        "operationId": "get_media_id_content",
+        "tags": [
+          "Pustaka media"
+        ],
+        "summary": "Unduh isi berkas",
+        "description": "Isi diverifikasi terhadap sha256 sebelum disajikan. Hanya lewat permintaan terautentikasi; tidak ada URL publik.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:read"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER",
+          "VIEWER"
+        ],
+        "x-required-scope": "messages:read",
+        "responses": {
+          "200": {
+            "description": "Isi berkas; Content-Type = jenis hasil pemeriksaan isi saat unggah",
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; filename=\"<nama>\"; filename*=UTF-8''<nama>",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "get_health_live",
@@ -3479,6 +4005,10 @@
                     "type": "string",
                     "maxLength": 2048
                   },
+                  "media_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
                   "caption": {
                     "type": "string",
                     "maxLength": 1024
@@ -3507,8 +4037,7 @@
                 "required": [
                   "session_id",
                   "to",
-                  "type",
-                  "url"
+                  "type"
                 ],
                 "additionalProperties": false
               }
@@ -4034,7 +4563,21 @@
                               "type": "object",
                               "properties": {
                                 "url": {
-                                  "type": "string"
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "media_id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "filename": {
                                   "type": [
@@ -7886,13 +8429,19 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "max_storage_mb": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -7918,13 +8467,19 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "max_storage_mb": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -7950,13 +8505,19 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "max_storage_mb": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -7977,12 +8538,22 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "storage_bytes": {
+                              "type": "number"
+                            },
+                            "storage_mb": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
                             "sessions",
                             "api_keys",
-                            "members"
+                            "members",
+                            "storage_bytes",
+                            "storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -8074,6 +8645,11 @@
                     "maximum": 9007199254740991
                   },
                   "messages_per_minute": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "max_storage_mb": {
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
@@ -9135,13 +9711,20 @@
                                   "number",
                                   "null"
                                 ]
+                              },
+                              "max_storage_mb": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "max_sessions",
                               "max_api_keys",
                               "max_members",
-                              "messages_per_minute"
+                              "messages_per_minute",
+                              "max_storage_mb"
                             ],
                             "additionalProperties": {}
                           },
@@ -9167,13 +9750,23 @@
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
+                              },
+                              "storage_bytes": {
+                                "type": "number"
+                              },
+                              "storage_mb": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
                               }
                             },
                             "required": [
                               "sessions",
                               "sessions_connected",
                               "api_keys",
-                              "members"
+                              "members",
+                              "storage_bytes",
+                              "storage_mb"
                             ],
                             "additionalProperties": {}
                           },
@@ -9357,13 +9950,20 @@
                                 "number",
                                 "null"
                               ]
+                            },
+                            "max_storage_mb": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -9389,13 +9989,23 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "storage_bytes": {
+                              "type": "number"
+                            },
+                            "storage_mb": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
                             "sessions",
                             "sessions_connected",
                             "api_keys",
-                            "members"
+                            "members",
+                            "storage_bytes",
+                            "storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -9464,6 +10074,14 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "storage_bytes": {
+                              "type": "number"
+                            },
+                            "storage_mb": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
@@ -9499,13 +10117,20 @@
                                 "number",
                                 "null"
                               ]
+                            },
+                            "max_storage_mb": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -9535,13 +10160,20 @@
                                 "number",
                                 "null"
                               ]
+                            },
+                            "max_storage_mb": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -9695,6 +10327,11 @@
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
                   },
+                  "max_storage_mb": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
                   "reason": {
                     "type": "string",
                     "minLength": 3,
@@ -9752,13 +10389,19 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "max_storage_mb": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -9784,13 +10427,19 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "max_storage_mb": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -9816,13 +10465,19 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "max_storage_mb": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -9843,12 +10498,22 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "storage_bytes": {
+                              "type": "number"
+                            },
+                            "storage_mb": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
                             "sessions",
                             "api_keys",
-                            "members"
+                            "members",
+                            "storage_bytes",
+                            "storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -10485,13 +11150,19 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "max_storage_mb": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -10521,13 +11192,20 @@
                                 "number",
                                 "null"
                               ]
+                            },
+                            "max_storage_mb": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -10557,13 +11235,20 @@
                                 "number",
                                 "null"
                               ]
+                            },
+                            "max_storage_mb": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -10643,6 +11328,11 @@
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
                   },
+                  "max_storage_mb": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
                   "reason": {
                     "type": "string",
                     "minLength": 3,
@@ -10700,13 +11390,19 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "max_storage_mb": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -10736,13 +11432,20 @@
                                 "number",
                                 "null"
                               ]
+                            },
+                            "max_storage_mb": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -10772,13 +11475,20 @@
                                 "number",
                                 "null"
                               ]
+                            },
+                            "max_storage_mb": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "max_sessions",
                             "max_api_keys",
                             "max_members",
-                            "messages_per_minute"
+                            "messages_per_minute",
+                            "max_storage_mb"
                           ],
                           "additionalProperties": {}
                         },
@@ -13984,6 +14694,48 @@
         ],
         "additionalProperties": {}
       },
+      "MediaFile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video",
+              "audio",
+              "document"
+            ]
+          },
+          "mimetype": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "mimetype",
+          "filename",
+          "size_bytes",
+          "created_at"
+        ],
+        "additionalProperties": {}
+      },
       "Member": {
         "type": "object",
         "properties": {
@@ -14063,7 +14815,21 @@
                 "type": "object",
                 "properties": {
                   "url": {
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "media_id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "filename": {
                     "type": [
@@ -14598,6 +15364,16 @@
       },
       "Error413": {
         "description": "Body terlalu besar",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error415": {
+        "description": "Jenis berkas tidak didukung (UNSUPPORTED_MEDIA_TYPE)",
         "content": {
           "application/json": {
             "schema": {

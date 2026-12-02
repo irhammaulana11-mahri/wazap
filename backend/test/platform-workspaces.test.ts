@@ -88,7 +88,7 @@ test('daftar workspace: bawaan ACTIVE+SUSPENDED, filter status dan pencarian (na
   for (const q of ['page_size=0', 'page_size=101', 'page=0', 'status=APA', 'q=', 'x=1']) assert.equal((await P('GET', `/workspaces?${q}`)).status, 400, q);
   const item = (await P('GET', `/workspaces?q=${encodeURIComponent(a.name)}`)).body.data[0];
   assert.deepEqual(Object.keys(item).sort(), ['created_at', 'decided_at', 'id', 'limits', 'name', 'owners', 'slug', 'status', 'suspended_at', 'used'], 'bentuk tetap (daftar putih kolom)');
-  assert.deepEqual(item.limits, { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60 });
+  assert.deepEqual(item.limits, { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60, max_storage_mb: 100 });
   assert.deepEqual(item.owners, [a.email]);
 });
 
@@ -100,11 +100,11 @@ test('pemakaian agregat dan detail: sesi, kunci API, anggota (+undangan tertunda
   await call('DELETE', `/api-keys/${k.id}`, o.tok);
   await call('POST', '/team/invitations', o.tok, { email: 'tertunda@x.test', role: 'VIEWER' });
   const d = (await P('GET', `/workspaces/${o.tenantId}`)).body.data;
-  assert.deepEqual(d.used, { sessions: 2, sessions_connected: 1, api_keys: 1, members: 3 });
-  assert.deepEqual(d.quota_used, { sessions: 2, api_keys: 1, members: 4 }, 'anggota kuota = anggota + undangan tertunda (definisi yang sama dengan penolakan pembuatan)');
+  assert.deepEqual(d.used, { sessions: 2, sessions_connected: 1, api_keys: 1, members: 3, storage_bytes: 0, storage_mb: 0 });
+  assert.deepEqual(d.quota_used, { sessions: 2, api_keys: 1, members: 4, storage_bytes: 0, storage_mb: 0 }, 'anggota kuota = anggota + undangan tertunda (definisi yang sama dengan penolakan pembuatan)');
   assert.deepEqual(d.members_by_role, { OWNER: 1, MEMBER: 1, VIEWER: 1 }); assert.equal(d.pending_invitations, 1);
   assert.deepEqual(d.owner_accounts.map((x: any) => [x.user_id, x.email, x.status]), [[o.userId, o.email, 'ACTIVE']]);
-  assert.deepEqual(d.minimums, { max_sessions: 1, max_api_keys: 0, max_members: 1, messages_per_minute: 1 }); assert.equal(d.ceilings.max_sessions, config.LIMIT_CEIL_SESSIONS);
+  assert.deepEqual(d.minimums, { max_sessions: 1, max_api_keys: 0, max_members: 1, messages_per_minute: 1, max_storage_mb: 0 }); assert.equal(d.ceilings.max_sessions, config.LIMIT_CEIL_SESSIONS);
   assert.ok(Array.isArray(d.history));
   assert.equal((await call('GET', '/tenant/settings', o.tok)).body.data.used.members, 4, 'angka yang dilihat OWNER sama dengan yang dilihat platform');
   void m;
@@ -137,7 +137,7 @@ test('kuota: perubahan berlaku seketika; di bawah pemakaian ditolak; tidak ada p
   assert.equal((await tq(o.tenantId, 'SELECT messages_per_minute n FROM tenant_settings WHERE tenant_id = $1', [o.tenantId]))[0].n, 5, 'nilai yang dibaca penegak klaim pesan ikut berubah');
   const same = await quota(o.tenantId, { messages_per_minute: 5 });
   assert.deepEqual([same.status, same.body.error.code], [409, 'NO_CHANGE']);
-  assert.deepEqual(await tenantLimits(other.tenantId), { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60 }, 'workspace lain tidak terpengaruh');
+  assert.deepEqual(await tenantLimits(other.tenantId), { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60, max_storage_mb: 100 }, 'workspace lain tidak terpengaruh');
 });
 
 test('kuota: rentang (di atas batas mutlak, di bawah minimum, bukan bilangan bulat, tipe salah, field asing, kosong) => 400; batas tepat diterima; satu nilai salah membatalkan semua', { skip }, async () => {
@@ -152,7 +152,7 @@ test('kuota: rentang (di atas batas mutlak, di bawah minimum, bukan bilangan bul
   await bad({ messages_per_minute: config.LIMIT_CEIL_MESSAGES_PER_MINUTE + 1 }, 'messages_per_minute'); await bad({ max_api_keys: config.LIMIT_CEIL_API_KEYS + 1 }, 'max_api_keys'); await bad({ max_members: config.LIMIT_CEIL_MEMBERS + 1 }, 'max_members');
   await bad({ max_sessions: 2.5 }); await bad({ max_sessions: '4' }); await bad({ max_sessions: null }); await bad({}); await bad({ max_sessions: 4, extra: 1 }); await bad({ tenant_id: crypto.randomUUID(), max_sessions: 4 });
   assert.equal((await quota(o.tenantId, { max_sessions: config.LIMIT_CEIL_SESSIONS, messages_per_minute: 1, max_api_keys: 0, max_members: config.LIMIT_CEIL_MEMBERS })).status, 200);
-  assert.deepEqual(await tenantLimits(o.tenantId), { max_sessions: config.LIMIT_CEIL_SESSIONS, max_api_keys: 0, max_members: config.LIMIT_CEIL_MEMBERS, messages_per_minute: 1 });
+  assert.deepEqual(await tenantLimits(o.tenantId), { max_sessions: config.LIMIT_CEIL_SESSIONS, max_api_keys: 0, max_members: config.LIMIT_CEIL_MEMBERS, messages_per_minute: 1, max_storage_mb: 100 });
   const mixed = await quota(o.tenantId, { max_sessions: 2, messages_per_minute: config.LIMIT_CEIL_MESSAGES_PER_MINUTE + 5 });
   assert.equal(mixed.status, 400); assert.equal((await tenantLimits(o.tenantId)).max_sessions, config.LIMIT_CEIL_SESSIONS, 'tidak ada perubahan sebagian');
 });
@@ -213,7 +213,7 @@ test('audit: platform mencatat perubahan (sebelum/sesudah, alasan, admin, ip, re
 
 test('kuota bawaan: dibaca, diubah dengan TOTP dan alasan, hanya workspace BARU yang memakainya, validasi, tanpa perubahan 409, tercatat di audit', { skip }, async () => {
   const d0 = (await P('GET', '/defaults')).body.data;
-  assert.deepEqual(d0.limits, { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60 }); assert.equal(d0.ceilings.max_sessions, config.LIMIT_CEIL_SESSIONS);
+  assert.deepEqual(d0.limits, { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60, max_storage_mb: 100 }); assert.equal(d0.ceilings.max_sessions, config.LIMIT_CEIL_SESSIONS);
   const old = await ws();
   clock += 30;
   assert.equal((await P('PATCH', '/defaults', { max_sessions: 6, reason: 'kebijakan paket baru', otp: ADMIN.code() })).body.data.limits.max_sessions, 6);

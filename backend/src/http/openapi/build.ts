@@ -18,9 +18,10 @@ import { routeContracts as settingsC } from '../../modules/tenant/settings.route
 import { routeContracts as exportC } from '../../modules/export/export.routes.js';
 import { routeContracts as alertsC } from '../../modules/alerts/alerts.routes.js';
 import { routeContracts as platformC } from '../../modules/platform/platform.routes.js';
+import { routeContracts as mediaC } from '../../modules/media/media.routes.js';
 
 export const CONTRACTS: Record<string, RouteContract> = {
-  ...identityC, ...sessionsC, ...messagesC, ...chatsC, ...webhooksC, ...teamC, ...joinC, ...usageC, ...auditC, ...tenantC, ...settingsC, ...exportC, ...alertsC, ...platformC,
+  ...identityC, ...sessionsC, ...messagesC, ...chatsC, ...webhooksC, ...teamC, ...joinC, ...usageC, ...auditC, ...tenantC, ...settingsC, ...exportC, ...alertsC, ...platformC, ...mediaC,
 };
 
 export interface CollectedRoute { key: string; method: string; url: string; guards: GuardMeta[] }
@@ -72,7 +73,7 @@ function objectParams(schema: z.ZodType, where: 'query' | 'path', defs: Json): J
 
 const ERR_TEXT: Record<number, string> = {
   400: 'Permintaan tidak valid (VALIDATION_ERROR)', 401: 'Kredensial tidak ada/tidak valid (UNAUTHENTICATED)', 403: 'Tidak berwenang (FORBIDDEN)',
-  404: 'Tidak ditemukan (NOT_FOUND)', 409: 'Konflik status/kuota/duplikat', 413: 'Body terlalu besar', 422: 'Tidak dapat diproses (mis. URL ditolak)',
+  404: 'Tidak ditemukan (NOT_FOUND)', 409: 'Konflik status/kuota/duplikat', 413: 'Body terlalu besar', 415: 'Jenis berkas tidak didukung (UNSUPPORTED_MEDIA_TYPE)', 422: 'Tidak dapat diproses (mis. URL ditolak)',
   429: 'Terlalu banyak permintaan (RATE_LIMITED); lihat header Retry-After', 503: 'Database sementara tidak tersedia (SERVICE_UNAVAILABLE); ulangi dengan backoff',
 };
 const STATUS_TEXT: Record<number, string> = { 200: 'Berhasil', 201: 'Dibuat', 202: 'Diterima (diproses asinkron)', 204: 'Berhasil tanpa isi' };
@@ -120,8 +121,8 @@ export function generateOpenApi(routes: CollectedRoute[]): Json {
     }
     if (op.stream) {
       responses['200'] = {
-        description: 'Berkas ekspor (streaming); isi mengikuti format yang diminta',
-        headers: {
+        description: op.stream.description ?? 'Berkas ekspor (streaming); isi mengikuti format yang diminta',
+        headers: op.stream.headers ?? {
           'Content-Disposition': { description: 'attachment; filename="wazap-<slug>-<jenis>-<tanggal>.<csv|ndjson>"', schema: { type: 'string' } },
           'X-Export-Rows': { description: 'Jumlah baris saat ekspor dimulai (tepat untuk jenis berentang waktu dan chats/members; perkiraan untuk contacts)', schema: { type: 'integer' } },
         },
@@ -142,6 +143,7 @@ export function generateOpenApi(routes: CollectedRoute[]): Json {
       tags: [op.tag], summary: op.summary, ...(op.description ? { description: op.description } : {}), ...(op.deprecated ? { deprecated: true } : {}),
       ...(parameters.length ? { parameters } : {}), security, ...extra,
     };
+    if (op.rawBody) operation.requestBody = { required: true, description: op.rawBody.description, content: Object.fromEntries(op.rawBody.contentTypes.map((ct) => [ct, { schema: { type: 'string', format: 'binary' } }])) };
     if (c.body) operation.requestBody = { required: !c.bodyOptional, content: { 'application/json': { schema: toSchema(c.body, 'input', defs) } } };
     operation.responses = responses;
     (paths[full] ??= {})[method.toLowerCase()] = operation;

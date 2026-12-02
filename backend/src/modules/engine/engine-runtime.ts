@@ -8,6 +8,8 @@ import { releaseLeaseIn, type Lease, type LeaseService } from './lease.service.j
 import type { QrStore } from './qr-store.js';
 import type { MessageQueue } from './message-queue.js';
 import { createInbox } from './inbox.js';
+import { createStoredMediaReader } from './media-reader.js';
+import { createMediaStorage } from '../media/storage.js';
 import { fetchMedia as realFetchMedia, type FetchedMedia, type MediaKind } from '../media/fetch.js';
 import { config } from '../../config/env.js';
 import { SessionRunner, type RunnerLog } from './session-runner.js';
@@ -42,6 +44,8 @@ export function createEngineRuntime(deps: {
   queue: MessageQueue;
   /** Opsional (tes). Default: unduh sungguhan dengan kebijakan dari env MEDIA_*. */
   fetchMedia?: (url: string, kind: MediaKind, hintMime?: string) => Promise<FetchedMedia>;
+  /** Opsional (tes). Default: baca dari MEDIA_STORAGE_DIR dengan verifikasi sha256. */
+  readMedia?: (tenantId: string, mediaId: string) => Promise<FetchedMedia>;
   adapters: AdapterFactory;
   log: RunnerLog;
   opts: EngineRuntimeOptions;
@@ -53,6 +57,7 @@ export function createEngineRuntime(deps: {
       maxBytes: config.MEDIA_MAX_BYTES, timeoutMs: config.MEDIA_FETCH_TIMEOUT_MS, hintMime,
       policy: { allowHttp: config.MEDIA_ALLOW_HTTP === 'true', allowPrivate: config.MEDIA_ALLOW_PRIVATE_TARGETS === 'true' },
     }));
+  const readMedia = deps.readMedia ?? createStoredMediaReader(db, createMediaStorage(config.MEDIA_STORAGE_DIR));
   const runners = new Map<string, SessionRunner>();
   let engineId = '';
   let timer: NodeJS.Timeout | undefined;
@@ -66,7 +71,7 @@ export function createEngineRuntime(deps: {
   };
   const mkRunner = (row: OwnedRow) => {
     const lease: Lease = { sessionId: row.session_id, engineId, fencingToken: Number(row.fencing_token) };
-    return new SessionRunner({ db, leases, authStore, qrStore, adapters, log, reconnect: opts.reconnect, queue, inbox, fetchMedia, send: opts.send, onStopped }, lease, row.tenant_id, row.status);
+    return new SessionRunner({ db, leases, authStore, qrStore, adapters, log, reconnect: opts.reconnect, queue, inbox, fetchMedia, readMedia, send: opts.send, onStopped }, lease, row.tenant_id, row.status);
   };
 
   const scan = () =>

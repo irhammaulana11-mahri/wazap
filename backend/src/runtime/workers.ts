@@ -11,6 +11,7 @@ import { createQrStore } from '../modules/engine/qr-store.js';
 import { createMessageQueue } from '../modules/engine/message-queue.js';
 import { createEngineRuntime, type EngineRuntime } from '../modules/engine/engine-runtime.js';
 import { createRetention } from '../modules/engine/retention.js';
+import { createMediaStorage } from '../modules/media/storage.js';
 import { createOutboxRelay } from '../modules/engine/outbox-relay.js';
 import { createWebhookDeliverer } from '../modules/engine/webhook-delivery.js';
 import { getCredentialCrypto, tryGetCredentialCrypto } from '../security/credential-crypto.js';
@@ -117,7 +118,7 @@ export async function startWorkers(o: StartWorkersOptions): Promise<{ engine?: E
   }
 
   if (roles.retention) {
-    const retention = createRetention(db);
+    const retention = createRetention(db, undefined, { storage: createMediaStorage(config.MEDIA_STORAGE_DIR) });
     const p3 = startPoller('retention', async () => {
       const r = await retention.runOnce();
       const total = Object.values(r).reduce((a, b) => a + b, 0);

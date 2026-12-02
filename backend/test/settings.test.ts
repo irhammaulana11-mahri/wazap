@@ -53,10 +53,10 @@ test('GET /tenant/settings: batas, batas atas (ceiling), minimum, pemakaian; sem
   const o = await reg(); const v = await join(o, 'VIEWER');
   const r = await get(o);
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.data.limits, { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60 });
-  assert.deepEqual(r.body.data.ceilings, { max_sessions: config.LIMIT_CEIL_SESSIONS, max_api_keys: config.LIMIT_CEIL_API_KEYS, max_members: config.LIMIT_CEIL_MEMBERS, messages_per_minute: config.LIMIT_CEIL_MESSAGES_PER_MINUTE });
-  assert.deepEqual(r.body.data.minimums, { max_sessions: 1, max_api_keys: 0, max_members: 1, messages_per_minute: 1 });
-  assert.deepEqual(r.body.data.used, { sessions: 0, api_keys: 0, members: 2 }, 'anggota = OWNER + VIEWER');
+  assert.deepEqual(r.body.data.limits, { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60, max_storage_mb: 100 });
+  assert.deepEqual(r.body.data.ceilings, { max_sessions: config.LIMIT_CEIL_SESSIONS, max_api_keys: config.LIMIT_CEIL_API_KEYS, max_members: config.LIMIT_CEIL_MEMBERS, messages_per_minute: config.LIMIT_CEIL_MESSAGES_PER_MINUTE, max_storage_mb: config.LIMIT_CEIL_STORAGE_MB });
+  assert.deepEqual(r.body.data.minimums, { max_sessions: 1, max_api_keys: 0, max_members: 1, messages_per_minute: 1, max_storage_mb: 0 });
+  assert.deepEqual(r.body.data.used, { sessions: 0, api_keys: 0, members: 2, storage_bytes: 0, storage_mb: 0 }, 'anggota = OWNER + VIEWER; penyimpanan 0');
   assert.deepEqual([r.body.data.editable, r.body.data.managed_by], [false, 'platform'], 'kuota hanya-baca bagi workspace (ADR-054)');
   assert.equal((await get(v)).status, 200, 'VIEWER boleh membaca');
   const mk = async (scopes: string[]) => (await call('POST', '/api-keys', o.tok, { name: 'kunci-' + ++n, scopes })).body.data.key as string;
@@ -76,18 +76,18 @@ test('PATCH /tenant/settings: OWNER pun DITOLAK (kuota diatur pemilik platform, 
   assert.equal((await call('PATCH', '/tenant/settings', undefined, { max_sessions: 4 })).status, 401);
   assert.equal((await patch(o, {})).status, 400, 'body tetap divalidasi (strict) sebelum ditolak');
   assert.equal((await patch(o, { max_sessions: 4, extra: 1 })).status, 400);
-  assert.deepEqual((await get(o)).body.data.limits, { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60 }, 'tidak ada yang berubah');
+  assert.deepEqual((await get(o)).body.data.limits, { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60, max_storage_mb: 100 }, 'tidak ada yang berubah');
 });
 
 test('kuota awal workspace baru berasal dari kuota bawaan platform (platform_defaults), bukan nilai tetap di kode', { skip }, async () => {
   const before = await reg();
-  assert.deepEqual((await get(before)).body.data.limits, { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60 });
-  await db.tx({ platform: true }, (c: any) => c.query(`UPDATE platform_defaults SET max_sessions = 7, max_api_keys = 9, max_members = 4, messages_per_minute = 33`));
+  assert.deepEqual((await get(before)).body.data.limits, { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60, max_storage_mb: 100 });
+  await db.tx({ platform: true }, (c: any) => c.query(`UPDATE platform_defaults SET max_sessions = 7, max_api_keys = 9, max_members = 4, messages_per_minute = 33, max_storage_mb = 250`));
   try {
     const after2 = await reg();
-    assert.deepEqual((await get(after2)).body.data.limits, { max_sessions: 7, max_api_keys: 9, max_members: 4, messages_per_minute: 33 }, 'workspace baru memakai bawaan platform');
-    assert.deepEqual((await get(before)).body.data.limits, { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60 }, 'workspace lama tidak berubah');
-  } finally { await db.tx({ platform: true }, (c: any) => c.query(`UPDATE platform_defaults SET max_sessions = 3, max_api_keys = 20, max_members = 10, messages_per_minute = 60`)); }
+    assert.deepEqual((await get(after2)).body.data.limits, { max_sessions: 7, max_api_keys: 9, max_members: 4, messages_per_minute: 33, max_storage_mb: 250 }, 'workspace baru memakai bawaan platform');
+    assert.deepEqual((await get(before)).body.data.limits, { max_sessions: 3, max_api_keys: 20, max_members: 10, messages_per_minute: 60, max_storage_mb: 100 }, 'workspace lama tidak berubah');
+  } finally { await db.tx({ platform: true }, (c: any) => c.query(`UPDATE platform_defaults SET max_sessions = 3, max_api_keys = 20, max_members = 10, messages_per_minute = 60, max_storage_mb = 100`)); }
 });
 
 test('peran dibaca ulang: OWNER yang baru diturunkan tidak berwenang dengan token lamanya (403 FORBIDDEN, bukan kode kuota)', { skip }, async () => {

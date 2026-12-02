@@ -51,7 +51,7 @@ export const SessionEvent = z.looseObject({
 });
 export const SessionQr = z.looseObject({ qr: str, qr_data_url: str, expires_at: Dt });
 
-const Media = z.looseObject({ url: str, filename: nl(str), mimetype: nl(str) });
+const Media = z.looseObject({ url: nl(str), media_id: nl(Uuid).optional(), filename: nl(str), mimetype: nl(str) });
 export const Message = named('Message', z.looseObject({
   id: Uuid, session_id: Uuid, to: str, type: MessageType, message: nl(str), media: nl(Media), status: MessageStatus, priority: int,
   attempts: int, max_attempts: int, provider_message_id: nl(str), last_error_code: nl(str), scheduled_at: Dt, completed_at: nl(Dt),
@@ -97,9 +97,9 @@ export const JoinRequest = named('JoinRequest', z.looseObject({
   id: Uuid, email: str, user_id: Uuid, status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED']), role: nl(Role), requested_at: Dt, expires_at: Dt, decided_at: nl(Dt), decided_by: nl(Uuid),
 }));
 
-const Limits = z.looseObject({ max_sessions: int, max_api_keys: int, max_members: int, messages_per_minute: int });
+const Limits = z.looseObject({ max_sessions: int, max_api_keys: int, max_members: int, messages_per_minute: int, max_storage_mb: int });
 export const TenantSettings = z.looseObject({
-  limits: Limits, ceilings: Limits, minimums: Limits, used: z.looseObject({ sessions: int, api_keys: int, members: int }), updated_at: Dt,
+  limits: Limits, ceilings: Limits, minimums: Limits, used: z.looseObject({ sessions: int, api_keys: int, members: int, storage_bytes: z.number(), storage_mb: int }), updated_at: Dt,
   /** Kuota diatur pemilik platform (ADR-054): OWNER hanya melihat. */
   editable: z.literal(false), managed_by: z.literal('platform'),
 });
@@ -181,8 +181,8 @@ export const PlatformSession = z.looseObject({
   recovery_remaining: z.number().int(),
 });
 export const PlatformMe = z.looseObject({ user_id: z.string(), email: z.string() });
-const PLimits = z.looseObject({ max_sessions: z.number().nullable(), max_api_keys: z.number().nullable(), max_members: z.number().nullable(), messages_per_minute: z.number().nullable() });
-const Used = z.looseObject({ sessions: z.number().int(), sessions_connected: z.number().int(), api_keys: z.number().int(), members: z.number().int() });
+const PLimits = z.looseObject({ max_sessions: z.number().nullable(), max_api_keys: z.number().nullable(), max_members: z.number().nullable(), messages_per_minute: z.number().nullable(), max_storage_mb: z.number().nullable() });
+const Used = z.looseObject({ sessions: z.number().int(), sessions_connected: z.number().int(), api_keys: z.number().int(), members: z.number().int(), storage_bytes: z.number(), storage_mb: z.number().int() });
 export const PlatformWorkspace = z.looseObject({
   id: z.string(), name: z.string(), slug: z.string(), status: z.enum(['PENDING', 'ACTIVE', 'SUSPENDED', 'DELETED', 'REJECTED']), created_at: z.string(), suspended_at: z.string().nullable(), decided_at: z.string().nullable().optional(),
   limits: PLimits, used: Used, owners: z.array(z.string()),
@@ -190,7 +190,7 @@ export const PlatformWorkspace = z.looseObject({
 export const PlatformWorkspaceDetail = PlatformWorkspace.extend({
   members_by_role: z.record(z.string(), z.number().int()), pending_invitations: z.number().int(),
   owner_accounts: z.array(z.looseObject({ user_id: z.string(), email: z.string().nullable(), status: z.string() })),
-  quota_used: z.looseObject({ sessions: z.number().int(), api_keys: z.number().int(), members: z.number().int() }),
+  quota_used: z.looseObject({ sessions: z.number().int(), api_keys: z.number().int(), members: z.number().int(), storage_bytes: z.number().optional(), storage_mb: z.number().int().optional() }),
   minimums: PLimits, ceilings: PLimits,
   history: z.array(z.looseObject({ id: z.union([z.number(), z.string()]), admin_email: z.string(), action: z.string(), details: z.record(z.string(), z.unknown()), reason: z.string().nullable(), created_at: z.string() })),
 });
@@ -206,6 +206,9 @@ export const PlatformBackupStatus = z.looseObject({
     last_file: z.string().nullable().optional(), last_size_bytes: z.number().nullable().optional(), location: z.enum(['offsite', 'separate_disk', 'same_disk']), offsite_ok_at: z.string().nullable().optional(),
   }).nullable(),
 });
+export const MediaFile = named('MediaFile', z.looseObject({ id: Uuid, kind: z.enum(['image', 'video', 'audio', 'document']), mimetype: str, filename: str, size_bytes: int, created_at: Dt }));
+export const MediaDeleted = z.looseObject({ id: Uuid });
+export const MediaListMeta = z.looseObject({ page: int, page_size: int, total: int, used_bytes: z.number(), limit_bytes: z.number().nullable(), max_upload_bytes: int });
 export const PlatformDecision = z.looseObject({ id: z.string(), status: z.enum(['ACTIVE', 'REJECTED']), decided_at: z.string() });
 export const RegistrationPending = named('RegistrationPending', z.looseObject({ status: z.literal('PENDING_APPROVAL'), user: z.looseObject({ id: Uuid, email: str }), tenant: z.looseObject({ id: Uuid, name: str, slug: str }), recovery_codes: z.array(str) }));
 export const PlatformSuspension = z.looseObject({ id: z.string(), status: z.enum(['ACTIVE', 'SUSPENDED']), suspended_at: z.string().nullable(), sessions_affected: z.number().int() });

@@ -24,7 +24,8 @@ const like = (q: string) => `%${q.replace(/[\\%_]/g, '\\$&')}%`;
 /** Daftar kolom ringkasan workspace: nama, slug, status, kuota, pemakaian agregat, dan surel OWNER aktif (salinan keanggotaan). Tanpa data pelanggan workspace. */
 const SUMMARY_SQL = `
   SELECT t.id, t.name, t.slug, t.status, t.created_at, t.suspended_at, t.decided_at,
-         s.max_sessions, s.max_api_keys, s.max_members, s.messages_per_minute,
+         s.max_sessions, s.max_api_keys, s.max_members, s.messages_per_minute, s.max_storage_mb,
+         (SELECT COALESCE(sum(f.size_bytes), 0) FROM media_files f WHERE f.tenant_id = t.id)::float8 AS storage_bytes,
          (SELECT count(*) FROM wa_sessions w WHERE w.tenant_id = t.id AND w.status NOT IN ('DELETING','DELETED'))::int AS sessions,
          (SELECT count(*) FROM wa_sessions w WHERE w.tenant_id = t.id AND w.status = 'CONNECTED')::int AS sessions_connected,
          (SELECT count(*) FROM api_keys k WHERE k.tenant_id = t.id AND k.revoked_at IS NULL)::int AS api_keys,
@@ -36,8 +37,8 @@ const SUMMARY_SQL = `
 const shape = (r: any) => ({
   id: r.id as string, name: r.name as string, slug: r.slug as string, status: r.status as string,
   created_at: r.created_at as Date, suspended_at: (r.suspended_at ?? null) as Date | null, decided_at: (r.decided_at ?? null) as Date | null,
-  limits: { max_sessions: r.max_sessions, max_api_keys: r.max_api_keys, max_members: r.max_members, messages_per_minute: r.messages_per_minute } as Record<LimitKey, number | null>,
-  used: { sessions: r.sessions as number, sessions_connected: r.sessions_connected as number, api_keys: r.api_keys as number, members: r.members as number },
+  limits: { max_sessions: r.max_sessions, max_api_keys: r.max_api_keys, max_members: r.max_members, messages_per_minute: r.messages_per_minute, max_storage_mb: r.max_storage_mb } as Record<LimitKey, number | null>,
+  used: { sessions: r.sessions as number, sessions_connected: r.sessions_connected as number, api_keys: r.api_keys as number, members: r.members as number, storage_bytes: r.storage_bytes as number, storage_mb: Math.ceil((r.storage_bytes as number) / 1_048_576) },
   owners: r.owners as string[],
 });
 
@@ -68,7 +69,7 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
       const v = patch[k]; if (v === undefined || v === cur.limits[k]) continue;
       const { min } = LIMIT_SPEC[k]; const ceil = LIMIT_SPEC[k].ceil();
       if (!Number.isInteger(v) || v < min || v > ceil) { problems.push({ path: k, message: `harus bilangan bulat ${min}..${ceil}` }); continue; }
-      const usedKey = k === 'max_sessions' ? 'sessions' : k === 'max_api_keys' ? 'api_keys' : k === 'max_members' ? 'members' : null;
+      const usedKey = k === 'max_sessions' ? 'sessions' : k === 'max_api_keys' ? 'api_keys' : k === 'max_members' ? 'members' : k === 'max_storage_mb' ? 'storage_mb' : null;
       if (usedKey && v < cur.used[usedKey]) throw new AppError('LIMIT_BELOW_USAGE', 409, `${k} tidak boleh di bawah pemakaian saat ini (${cur.used[usedKey]}); tangguhkan workspace atau minta pemilik mengurangi pemakaian`);
       changes[k] = { from: cur.limits[k], to: v };
     }
@@ -78,7 +79,7 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
   }
 
   async function planDefaults(c: pg.PoolClient, patch: Patch, lock: boolean) {
-    const cur = (await c.query(`SELECT max_sessions, max_api_keys, max_members, messages_per_minute FROM platform_defaults${lock ? ' FOR UPDATE' : ''}`)).rows[0] as Record<LimitKey, number>;
+    const cur = (await c.query(`SELECT max_sessions, max_api_keys, max_members, messages_per_minute, max_storage_mb FROM platform_defaults${lock ? ' FOR UPDATE' : ''}`)).rows[0] as Record<LimitKey, number>;
     const problems: { path: string; message: string }[] = [];
     const changes: Record<string, { from: number; to: number }> = {};
     for (const k of LIMIT_KEYS) {
@@ -94,9 +95,9 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
 
   async function getDefaults() {
     return db.tx({ platform: true }, async (c) => {
-      const d = (await c.query(`SELECT max_sessions, max_api_keys, max_members, messages_per_minute, updated_at FROM platform_defaults`)).rows[0];
+      const d = (await c.query(`SELECT max_sessions, max_api_keys, max_members, messages_per_minute, max_storage_mb, updated_at FROM platform_defaults`)).rows[0];
       return {
-        limits: { max_sessions: d.max_sessions, max_api_keys: d.max_api_keys, max_members: d.max_members, messages_per_minute: d.messages_per_minute } as Record<LimitKey, number>,
+        limits: { max_sessions: d.max_sessions, max_api_keys: d.max_api_keys, max_members: d.max_members, messages_per_minute: d.messages_per_minute, max_storage_mb: d.max_storage_mb } as Record<LimitKey, number>,
         minimums: Object.fromEntries(LIMIT_KEYS.map((k) => [k, LIMIT_SPEC[k].min])) as Record<LimitKey, number>,
         ceilings: Object.fromEntries(LIMIT_KEYS.map((k) => [k, LIMIT_SPEC[k].ceil()])) as Record<LimitKey, number>,
         updated_at: d.updated_at as Date,
@@ -151,8 +152,8 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
         const changes = await planTenant(c, tenantId, patch);
         await c.query(
           `UPDATE tenant_settings SET max_sessions = COALESCE($2, max_sessions), max_api_keys = COALESCE($3, max_api_keys),
-             max_members = COALESCE($4, max_members), messages_per_minute = COALESCE($5, messages_per_minute) WHERE tenant_id = $1`,
-          [tenantId, changes.max_sessions?.to ?? null, changes.max_api_keys?.to ?? null, changes.max_members?.to ?? null, changes.messages_per_minute?.to ?? null]);
+             max_members = COALESCE($4, max_members), messages_per_minute = COALESCE($5, messages_per_minute), max_storage_mb = COALESCE($6, max_storage_mb) WHERE tenant_id = $1`,
+          [tenantId, changes.max_sessions?.to ?? null, changes.max_api_keys?.to ?? null, changes.max_members?.to ?? null, changes.messages_per_minute?.to ?? null, changes.max_storage_mb?.to ?? null]);
         await auditPlatform(c, { adminUserId: admin.userId, adminEmail: admin.email, action: 'tenant.quota_changed', tenantId, details: { changes }, reason, ...meta });
         // Transparansi: OWNER melihat kuotanya berubah dan bahwa itu dari platform (tanpa alasan internal dan tanpa identitas operator pribadi).
         await c.query(
@@ -284,8 +285,8 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
         const changes = await planDefaults(c, patch, true);
         await c.query(
           `UPDATE platform_defaults SET max_sessions = COALESCE($1, max_sessions), max_api_keys = COALESCE($2, max_api_keys), max_members = COALESCE($3, max_members),
-             messages_per_minute = COALESCE($4, messages_per_minute), updated_by = $5, updated_at = now()`,
-          [changes.max_sessions?.to ?? null, changes.max_api_keys?.to ?? null, changes.max_members?.to ?? null, changes.messages_per_minute?.to ?? null, admin.userId]);
+             messages_per_minute = COALESCE($4, messages_per_minute), max_storage_mb = COALESCE($5, max_storage_mb), updated_by = $6, updated_at = now()`,
+          [changes.max_sessions?.to ?? null, changes.max_api_keys?.to ?? null, changes.max_members?.to ?? null, changes.messages_per_minute?.to ?? null, changes.max_storage_mb?.to ?? null, admin.userId]);
         await auditPlatform(c, { adminUserId: admin.userId, adminEmail: admin.email, action: 'platform.defaults_changed', details: { changes }, reason, ...meta });
       });
       return getDefaults();

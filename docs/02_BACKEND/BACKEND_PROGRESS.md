@@ -598,3 +598,5 @@ Migrasi 0020, API `/alerts/*`, evaluator dan pengirim di worker, rotasi kunci da
 **Diagnosa sesi (2026-12-02):** `deploy/ops/diagnose-session.sh` (read-only; PM2, kesehatan, engine, status sesi dengan label, riwayat transisi, jaringan IPv4/IPv6, OOM, log) dan RUNBOOK P21; 7 tes perilaku pada klaster PostgreSQL sementara (`diagnose-session.test.ts`; empat mutasi tertangkap).
 
 **Perbaikan QR tidak muncul (ADR-057, 2026-12-02):** akar masalah produksi = WhatsApp menolak versi klien tertanam Baileys rc14 (kode 405, terbukti uji langsung). Perbaikan: `wa-version.ts` (versi dinamis, cache, cadangan berlapis), env `WA_WEB_VERSION`; `diagnose-session.sh` mengenali 405 dan `ECONNREFUSED` ke PostgreSQL. 9 tes unit + 8 tes diagnosa + uji langsung opsional (tiga mutasi tertangkap per berkas).
+
+**Notifikasi pendaftaran ke pemilik platform (ADR-058, 2026-12-02):** `platform.notifier.ts` (Telegram, fire-and-forget, surel tersamar, teks pengguna dinetralkan, retry, pembatas per jam), env `PLATFORM_TELEGRAM_*`, `platform-notify-setup.sh`, RUNBOOK P22. 10 tes notifikasi dan 4 tes skrip (enam dan empat mutasi tertangkap).

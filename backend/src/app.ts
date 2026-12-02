@@ -34,6 +34,7 @@ import { createExportService, type ExportService } from './modules/export/export
 import { alertRoutes } from './modules/alerts/alerts.routes.js';
 import { createAlertService, type AlertService } from './modules/alerts/alerts.service.js';
 import { platformRoutes } from './modules/platform/platform.routes.js';
+import { createPlatformNotifier, type PlatformNotifier } from './modules/platform/platform.notifier.js';
 import { createPlatformService, type PlatformService } from './modules/platform/platform.service.js';
 import { exportRoutes } from './modules/export/export.routes.js';
 import { AppError, installErrorHandling } from './http/errors.js';
@@ -67,6 +68,8 @@ export interface AppDeps {
   exports?: ExportService;
   alerts?: AlertService;
   platform?: PlatformService;
+  /** Notifikasi pemilik platform (ADR-058); bawaan dari env PLATFORM_TELEGRAM_*. */
+  platformNotifier?: PlatformNotifier;
   limiter?: RateLimiter;
   /** Pembatas laju API umum (IP + tenant). Default: instans baru dengan batas dari env. */
   apiLimiter?: RateLimiter;
@@ -150,6 +153,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   const settings = deps.settings ?? createSettingsService(getGatewayDb());
   const dataExport = deps.exports ?? createExportService(getGatewayDb());
   const alerts = deps.alerts ?? createAlertService(getGatewayDb(), { crypto: tryGetCredentialCrypto(config) });
+  const notifier = deps.platformNotifier ?? createPlatformNotifier({ token: config.PLATFORM_TELEGRAM_BOT_TOKEN, chatId: config.PLATFORM_TELEGRAM_CHAT_ID, dashboardBaseUrl: config.DASHBOARD_BASE_URL, maxPerHour: config.PLATFORM_NOTIFY_MAX_PER_HOUR, log: app.log });
   const platform = deps.platform ?? createPlatformService(getGatewayDb(), { crypto: tryGetCredentialCrypto(config) });
   const sessions = deps.sessions ?? createSessionService(getGatewayDb(), { crypto: tryGetCredentialCrypto(config) });
 
@@ -166,7 +170,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   // Identity (register/login/refresh/logout/me + api-keys) -- kontrak baru
   app.register(
     async (scope) => {
-      await scope.register(identityRoutes, { identity, authenticate, limiter: deps.limiter });
+      await scope.register(identityRoutes, { identity, authenticate, limiter: deps.limiter, notifier });
       await scope.register(sessionRoutes, { sessions, authenticate });
       await scope.register(messageRoutes, { messages, authenticate });
       await scope.register(webhookRoutes, { webhooks, authenticate });

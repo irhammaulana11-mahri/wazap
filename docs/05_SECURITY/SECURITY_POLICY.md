@@ -182,3 +182,8 @@ Penangguhan oleh platform ditegakkan di SEMUA jalur, bukan hanya di pintu masuk:
 -   Mode `required` menutup celah "siapa pun mendapat workspace aktif": pendaftar berstatus PENDING tidak mendapat token apa pun; semua jalur autentikasi mensyaratkan tenant ACTIVE (diuji dengan token yang ditandatangani untuk tenant PENDING). Menyetujui dan menolak hanya lewat konsol platform dengan TOTP segar, tercatat di audit platform.
 -   Pesan status pendaftaran (`REGISTRATION_PENDING|REJECTED`) hanya diberikan setelah kata sandi benar, sehingga tidak membuka enumerasi akun.
 -   **Risiko tersisa:** akun pendaftar tetap ada di `users` walau ditolak (surel tidak dapat dipakai ulang; sengaja, mencegah pengulangan); tidak ada notifikasi otomatis ke pemilik platform (konsol harus dibuka) sampai P4; pendaftaran PENDING yang tidak ditindaklanjuti tidak kedaluwarsa otomatis.
+
+### Notifikasi pemilik platform (ADR-058)
+
+-   Pesan pendaftaran melewati Telegram (pihak ketiga): hanya nama workspace (dibersihkan), surel pemilik **tersamar**, waktu, dan tautan konsol; tanpa IP, kata sandi, atau kode pemulihan. Teks pengguna dinetralkan agar tidak menjadi tautan phishing di obrolan operator. Token bot hanya di `api.env` (0600) dan tidak pernah dicatat; kegagalan dicatat tanpa PII.
+-   Pengiriman tidak pernah menggagalkan atau menunda pendaftaran. **Risiko tersisa:** pesan dapat hilang bila API restart atau Telegram tidak terjangkau (konsol tetap menampilkan pendaftaran); siapa pun yang membaca obrolan notifikasi melihat nama workspace dan surel tersamar; token bot yang bocor memungkinkan mengirim pesan atas nama bot (cabut lewat @BotFather).

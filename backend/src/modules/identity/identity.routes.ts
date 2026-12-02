@@ -6,6 +6,7 @@ import { AppError, ok } from '../../http/errors.js';
 import type { IdentityService, AuthResult } from './identity.service.js';
 import { requireRole } from './guard.js';
 import { RateLimiter } from './rate-limit.js';
+import type { PlatformNotifier } from '../platform/platform.notifier.js';
 import { API_KEY_SCOPES } from './principal.js';
 
 import type { RouteContract } from '../../http/openapi/types.js';
@@ -45,6 +46,8 @@ export interface IdentityRoutesOpts {
   identity: IdentityService;
   authenticate: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
   limiter?: RateLimiter;
+  /** Notifikasi pemilik platform saat pendaftaran menunggu persetujuan (ADR-058); tidak pernah menggagalkan pendaftaran. */
+  notifier?: PlatformNotifier;
 }
 
 export async function identityRoutes(app: FastifyInstance, opts: IdentityRoutesOpts) {
@@ -89,6 +92,7 @@ export async function identityRoutes(app: FastifyInstance, opts: IdentityRoutesO
     if (identity.registrationMode === 'required') {
       // ADR-056: tanpa token dan tanpa cookie; workspace menunggu persetujuan pemilik platform.
       const p = await identity.registerPending({ email: b.email, password: b.password, tenantName: b.tenant_name });
+      try { opts.notifier?.registrationPending({ tenantId: p.tenant.id, tenantName: p.tenant.name, ownerEmail: p.user.email }); } catch { /* notifikasi tidak boleh menggagalkan pendaftaran */ }
       return reply.code(202).send(ok({ status: 'PENDING_APPROVAL', user: p.user, tenant: p.tenant, recovery_codes: p.recoveryCodes }));
     }
     const r = await identity.register({ email: b.email, password: b.password, tenantName: b.tenant_name });

@@ -112,6 +112,10 @@ const baseSchema = z.object({
   // Hari setelah workspace dihapus (status DELETED): barisnya dan seluruh datanya dihapus permanen (cascade).
   RETENTION_TENANT_DAYS: z.coerce.number().int().min(7).default(30),
   RETENTION_JOIN_REQUEST_DAYS: z.coerce.number().int().min(7).default(90),
+  // Notifikasi Telegram untuk PEMILIK PLATFORM saat pendaftaran workspace baru menunggu persetujuan (ADR-058). Keduanya harus diisi bersamaan; kosong = nonaktif.
+  PLATFORM_TELEGRAM_BOT_TOKEN: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().regex(/^\d{5,15}:[A-Za-z0-9_-]{30,64}$/, 'format token bot tidak valid').optional()),
+  PLATFORM_TELEGRAM_CHAT_ID: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().regex(/^(-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/, 'harus angka atau @namakanal').optional()),
+  PLATFORM_NOTIFY_MAX_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(20),
   // Versi klien WhatsApp Web untuk Baileys (ADR-057): `auto` mengambil dari web.whatsapp.com (cache), `builtin` memakai versi pustaka, atau `x.y.z` (mis. 2.3000.1056900488) mematok.
   // Versi bawaan pustaka membusuk dan ditolak WhatsApp dengan kode 405 (QR tidak pernah muncul).
   WA_WEB_VERSION: z.string().trim().regex(/^(auto|builtin|\d{1,4}\.\d{1,6}\.\d{1,12})$/i, 'harus auto, builtin, atau x.y.z').default('auto'),
@@ -174,6 +178,9 @@ const baseSchema = z.object({
 });
 
 const schema = baseSchema.superRefine((c, ctx) => {
+  if (!!c.PLATFORM_TELEGRAM_BOT_TOKEN !== !!c.PLATFORM_TELEGRAM_CHAT_ID) {
+    ctx.addIssue({ code: 'custom', path: [c.PLATFORM_TELEGRAM_BOT_TOKEN ? 'PLATFORM_TELEGRAM_CHAT_ID' : 'PLATFORM_TELEGRAM_BOT_TOKEN'], message: 'PLATFORM_TELEGRAM_BOT_TOKEN dan PLATFORM_TELEGRAM_CHAT_ID harus diisi bersamaan' });
+  }
   if (c.NODE_ENV === 'production' && c.DASHBOARD_BASE_URL && !c.DASHBOARD_BASE_URL.startsWith('https://')) {
     ctx.addIssue({ code: 'custom', path: ['DASHBOARD_BASE_URL'], message: 'wajib https di production (tautan undangan memuat token)' });
   }

@@ -1,5 +1,6 @@
 import { z, type ZodType } from 'zod';
 import * as S from './schemas.js';
+import { MEDIA_MIMETYPES } from '../../modules/media/sniff.js';
 
 export interface Operation {
   tag: string;
@@ -38,7 +39,7 @@ export const OPERATIONS: Record<string, Operation> = {
       description: 'Query `filename` wajib (nama tampilan, tanpa path). Didukung: gambar JPEG/PNG/WebP/GIF, video MP4/3GP/MOV, audio OGG/MP3/AAC/M4A/WAV/AMR, dokumen PDF/DOC/DOCX/XLS/XLSX/PPT/PPTX/TXT/CSV; selain itu 415. 409 QUOTA_EXCEEDED bila kuota penyimpanan workspace tercapai (diatur pemilik platform). Peran OWNER/MEMBER atau API key ber-scope messages:send.' }),
   'GET /media': O('Pustaka media', 'Daftar berkas pustaka media beserta pemakaian dan kuota penyimpanan', { 200: list(S.MediaFile, S.MediaListMeta) }, { description: '`meta.used_bytes`, `meta.limit_bytes` (kuota penyimpanan workspace), dan `meta.max_upload_bytes` (batas satu unggahan). Semua peran; API key butuh scope messages:read.' }),
   'GET /media/:id': O('Pustaka media', 'Metadata satu berkas', { 200: ok(S.MediaFile) }),
-  'GET /media/:id/content': O('Pustaka media', 'Unduh isi berkas', {}, { stream: { contentTypes: ['application/octet-stream'], description: 'Isi berkas; Content-Type = jenis hasil pemeriksaan isi saat unggah', headers: { 'Content-Disposition': { description: 'attachment; filename="<nama>"; filename*=UTF-8\'\'<nama>', schema: { type: 'string' } } } }, description: 'Isi diverifikasi terhadap sha256 sebelum disajikan. Hanya lewat permintaan terautentikasi; tidak ada URL publik.' }),
+  'GET /media/:id/content': O('Pustaka media', 'Unduh isi berkas', {}, { stream: { contentTypes: [...MEDIA_MIMETYPES], description: 'Isi berkas; Content-Type = jenis hasil pemeriksaan isi saat unggah (salah satu dari daftar jenis yang didukung)', headers: { 'Content-Disposition': { description: 'attachment; filename="<nama>"; filename*=UTF-8\'\'<nama>', schema: { type: 'string' } } } }, description: 'Isi diverifikasi terhadap sha256 sebelum disajikan. Hanya lewat permintaan terautentikasi; tidak ada URL publik.' }),
   'DELETE /media/:id': O('Pustaka media', 'Hapus berkas', { 200: ok(S.MediaDeleted) }, { errors: [409], description: '409 MEDIA_IN_USE bila masih dirujuk pesan yang belum selesai (PENDING/PROCESSING). Permanen; tidak ada pemulihan.' }),
 
   // ---- Kesehatan (di luar /api/v1, publik) ----

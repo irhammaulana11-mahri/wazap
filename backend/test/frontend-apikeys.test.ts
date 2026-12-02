@@ -5,12 +5,11 @@ import path from 'node:path';
 
 /**
  * Penerimaan frontend untuk ADR-055 (API key dicabut disembunyikan lalu dihapus permanen; audit pembuatan/pencabutan) dan perbaikan filter aksi audit.
- * TIDAK AKTIF secara bawaan agar CI tidak merah selama frontend belum diperbarui; aktifkan dengan FRONTEND_APIKEYS_CHECK=1
- * (docs/08_AI_AGENTS/FRONTEND_APIKEYS_AGENT_PROMPT.md). Setelah frontend selesai dan terverifikasi, hapus penjaga `skip`. FRONTEND_SRC mengarah ke salinan lain (uji mutasi).
+ * AKTIF PERMANEN (penjaga `skip` dihapus 2026-12-02 setelah frontend selesai dan terverifikasi): regresi frontend menggagalkan CI, dan CI menganggap tes yang dilewati sebagai gagal.md). FRONTEND_SRC mengarah ke salinan lain (uji mutasi).
  */
 const ROOT = new URL('../../', import.meta.url).pathname;
 const FE = process.env.FRONTEND_SRC ?? path.join(ROOT, 'frontend/src');
-const skip = (process.env.FRONTEND_APIKEYS_CHECK !== '1' && 'dinonaktifkan sampai frontend diperbarui (FRONTEND_APIKEYS_CHECK=1)') || (!fs.existsSync(FE) && 'frontend tidak ada');
+const skip = !fs.existsSync(FE) && 'frontend tidak ada';
 // komentar dibuang sebelum diperiksa: syarat tidak boleh dipenuhi hanya dengan menulis komentar
 const read = (p: string) => fs.readFileSync(path.join(FE, p), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 const BACKEND_ACTIONS = new Set([...fs.readFileSync(path.join(ROOT, 'backend/src/modules/audit/audit.ts'), 'utf8').split('export interface AuditEntry')[0].matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map((m) => m[1]!));

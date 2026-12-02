@@ -9,6 +9,7 @@ const skip = !(await dbAvailable()) && 'PostgreSQL tidak tersedia';
 const { buildApp } = await import('../src/app.js');
 const { createIdentityService } = await import('../src/modules/identity/identity.service.js');
 const { createSettingsService } = await import('../src/modules/tenant/settings.service.js');
+const { createSessionService } = await import('../src/modules/sessions/sessions.service.js');
 const { createAuditService } = await import('../src/modules/audit/audit.service.js');
 const { createPlatformService } = await import('../src/modules/platform/platform.service.js');
 const { signAccessToken } = await import('../src/modules/identity/tokens.js');
@@ -23,7 +24,7 @@ let clock = 1_900_000_000;
 const platform = skip ? (null as any) : createPlatformService(db, { crypto: cr, now: () => clock });
 const idOpen = skip ? (null as any) : createIdentityService(db, { registrationApproval: 'open' });
 const idReq = skip ? (null as any) : createIdentityService(db, { registrationApproval: 'required' });
-const common = { settings: skip ? null : createSettingsService(db), audit: skip ? null : createAuditService(db), platform, checkDb: async () => true, apiLimits: { ipPerMinute: 0, tenantPerMinute: 0 },
+const common = { sessions: skip ? null : createSessionService(db), settings: skip ? null : createSettingsService(db), audit: skip ? null : createAuditService(db), platform, checkDb: async () => true, apiLimits: { ipPerMinute: 0, tenantPerMinute: 0 },
   limiter: new (class extends RateLimiter { check() { return { allowed: true, retryAfterSec: 0 }; } })() } as any;
 const appReq = skip ? (null as any) : buildApp({ ...common, identity: idReq });     // persetujuan diwajibkan
 const appOpen = skip ? (null as any) : buildApp({ ...common, identity: idOpen });   // perilaku lama

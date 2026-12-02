@@ -17,7 +17,7 @@ process.env.JWT_SECRET ??= 'x'.repeat(40);
 process.env.LOG_LEVEL = 'silent';
 const ROOT = new URL('../../', import.meta.url).pathname;
 const FE = process.env.FRONTEND_SRC ?? path.join(ROOT, 'frontend/src');
-const skip = process.env.FRONTEND_PLATFORM_CHECK !== '1' && 'dinonaktifkan sampai frontend konsol platform selesai (FRONTEND_PLATFORM_CHECK=1)';
+const skip = false;   // AKTIF PERMANEN (penjaga dihapus 2026-12-02 setelah konsol platform selesai dan terverifikasi); CI menganggap tes yang dilewati sebagai gagal
 const apiFile = path.join(FE, 'services/api.ts'), pFile = path.join(FE, 'services/platformApi.ts');
 
 const { CONTRACTS } = await import('../src/http/openapi/build.js');

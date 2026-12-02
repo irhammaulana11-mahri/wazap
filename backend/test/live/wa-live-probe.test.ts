@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 /**
  * UJI LANGSUNG ke WhatsApp (opsional, TIDAK aktif secara bawaan: WA_LIVE_PROBE=1). Tanpa akun dan tanpa pairing: membuka soket Baileys dengan kredensial kosong hanya untuk
  * melihat apakah WhatsApp mengirim QR (versi klien diterima) atau menutup koneksi dengan kode 405 (versi ditolak). Jalankan sebelum/ sesudah menaikkan Baileys atau
- * bila produksi melaporkan QR tidak muncul dengan kode 405:  WA_LIVE_PROBE=1 node --import tsx --test test/wa-live-probe.test.ts
+ * bila produksi melaporkan QR tidak muncul dengan kode 405:  WA_LIVE_PROBE=1 npm run test:live
  */
 const skip = process.env.WA_LIVE_PROBE !== '1' && 'dinonaktifkan (WA_LIVE_PROBE=1 untuk menguji ke WhatsApp sungguhan)';
 process.env.JWT_SECRET ??= 'x'.repeat(40);
@@ -20,7 +20,7 @@ async function probe(version?: number[]): Promise<string> {
 }
 
 test('versi yang dipilih resolver (auto) mendapat QR dari WhatsApp (bukan 405)', { skip, timeout: 60_000 }, async () => {
-  const { createWaVersionResolver } = await import('../src/modules/whatsapp/wa-version.js');
+  const { createWaVersionResolver } = await import('../../src/modules/whatsapp/wa-version.js');
   const v = await createWaVersionResolver({ mode: 'auto', ttlMs: 60_000 }).get();
   assert.ok(v, 'resolver gagal mengambil versi dari web.whatsapp.com');
   assert.equal(await probe(v), 'qr', `WhatsApp tidak mengirim QR untuk versi ${v?.join('.')}`);
@@ -29,8 +29,8 @@ test('versi yang dipilih resolver (auto) mendapat QR dari WhatsApp (bukan 405)',
 /** Jalur PRODUKSI sungguhan: pabrik adaptor dengan resolver. `builtin` meniru produksi sebelum perbaikan (versi bawaan pustaka, ditolak 405). */
 async function viaFactory(mode: string): Promise<string> {
   const B: any = await import('@whiskeysockets/baileys');
-  const { createBaileysAdapterFactory } = await import('../src/modules/whatsapp/baileys-adapter.js');
-  const { createWaVersionResolver } = await import('../src/modules/whatsapp/wa-version.js');
+  const { createBaileysAdapterFactory } = await import('../../src/modules/whatsapp/baileys-adapter.js');
+  const { createWaVersionResolver } = await import('../../src/modules/whatsapp/wa-version.js');
   const factory = createBaileysAdapterFactory({ resolver: createWaVersionResolver({ mode, ttlMs: 60_000 }) });
   return new Promise((resolve) => {
     let adapter: any;

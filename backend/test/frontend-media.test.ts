@@ -4,13 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Penerimaan frontend untuk ADR-059 (Pustaka Media). TIDAK AKTIF secara bawaan agar CI tidak merah selama frontend belum diperbarui; aktifkan dengan FRONTEND_MEDIA_CHECK=1
- * (docs/08_AI_AGENTS/FRONTEND_MEDIA_AGENT_PROMPT.md). Setelah frontend selesai dan terverifikasi, hapus penjaga `skip`. FRONTEND_SRC mengarah ke salinan lain (uji mutasi).
+ * Penerimaan frontend untuk ADR-059 (Pustaka Media). AKTIF PERMANEN (penjaga `skip` dihapus 2026-12-02 setelah frontend selesai dan terverifikasi): regresi frontend menggagalkan CI, dan CI menganggap tes yang dilewati sebagai gagal.md). FRONTEND_SRC mengarah ke salinan lain (uji mutasi).
  * Pemindaian statis atas kode TANPA komentar: tidak membuktikan tampilan di browser (karena itu ada verifikasi manual).
  */
 const ROOT = new URL('../../', import.meta.url).pathname;
 const FE = process.env.FRONTEND_SRC ?? path.join(ROOT, 'frontend/src');
-const skip = (process.env.FRONTEND_MEDIA_CHECK !== '1' && 'dinonaktifkan sampai frontend diperbarui (FRONTEND_MEDIA_CHECK=1)') || (!fs.existsSync(FE) && 'frontend tidak ada');
+const skip = !fs.existsSync(FE) && 'frontend tidak ada';
 const exists = (p: string) => fs.existsSync(path.join(FE, p));
 const read = (p: string) => (exists(p) ? fs.readFileSync(path.join(FE, p), 'utf8') : '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 const block = (s: string, from: RegExp, len = 900) => { const m = from.exec(s); return m ? s.slice(m.index, m.index + len) : ''; };

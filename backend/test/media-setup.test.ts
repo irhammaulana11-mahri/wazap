@@ -15,7 +15,7 @@ const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(f)
 
 function sandbox(o: { api?: string | null; worker?: string | null } = {}) {
   const env = fs.mkdtempSync(path.join(os.tmpdir(), 'mset-env-')); const base = fs.mkdtempSync(path.join(SHM, 'mset-media-')); made.push(env, base);
-  const api = path.join(env, 'api.env'), worker = path.join(env, 'worker.env'); const L = 'JWT_SECRET=abcdefabcdefabcdefabcdefabcdefabcdef\nPORT=3000\n';
+  const api = path.join(env, 'api.env'), worker = path.join(env, 'worker.env'); const L = 'JWT_SECRET=uji-bukan-rahasia\nPORT=3000\n';
   if (o.api !== null) fs.writeFileSync(api, o.api ?? L, { mode: 0o600 }); if (o.worker !== null) fs.writeFileSync(worker, o.worker ?? L, { mode: 0o600 });
   const media = path.join(base, 'wazap', 'media');
   const run = (extra: Record<string, string> = {}) => { const r = spawnSync('bash', [SCRIPT], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: env, WAZAP_ENV_DIR: env, MEDIA_DIR: media, ...extra } }); return { code: r.status, out: `${r.stdout}${r.stderr}` }; };

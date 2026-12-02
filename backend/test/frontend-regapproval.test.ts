@@ -4,13 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Penerimaan frontend untuk ADR-056 (persetujuan pendaftaran workspace). TIDAK AKTIF secara bawaan agar CI tidak merah selama frontend belum diperbarui; aktifkan dengan
- * FRONTEND_REGAPPROVAL_CHECK=1 (docs/08_AI_AGENTS/FRONTEND_REGAPPROVAL_AGENT_PROMPT.md). Setelah frontend selesai dan terverifikasi, hapus penjaga `skip`.
+ * Penerimaan frontend untuk ADR-056 (persetujuan pendaftaran workspace). AKTIF PERMANEN (penjaga `skip` dihapus 2026-12-02 setelah frontend selesai dan terverifikasi): regresi frontend menggagalkan CI, dan CI menganggap tes yang dilewati sebagai gagal.md).
  * FRONTEND_SRC mengarah ke salinan lain (uji mutasi). Pemindaian statis atas kode TANPA komentar: tidak membuktikan tampilan di browser (karena itu ada verifikasi manual).
  */
 const ROOT = new URL('../../', import.meta.url).pathname;
 const FE = process.env.FRONTEND_SRC ?? path.join(ROOT, 'frontend/src');
-const skip = (process.env.FRONTEND_REGAPPROVAL_CHECK !== '1' && 'dinonaktifkan sampai frontend diperbarui (FRONTEND_REGAPPROVAL_CHECK=1)') || (!fs.existsSync(FE) && 'frontend tidak ada');
+const skip = !fs.existsSync(FE) && 'frontend tidak ada';
 const read = (p: string) => fs.readFileSync(path.join(FE, p), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 const between = (s: string, from: string, to: string) => { const i = s.indexOf(from); const j = s.indexOf(to, i + from.length); return i < 0 ? '' : s.slice(i, j < 0 ? undefined : j); };
 

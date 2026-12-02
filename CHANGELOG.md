@@ -1,5 +1,65 @@
 # Changelog
 
+## Unreleased --- CI dan tes: pemeriksaan kesiapan CI (2026-12-02)
+
+-   Perbaikan (CI **tidak akan berjalan sama sekali**): `.github/workflows/ci.yml` tidak valid YAML sejak 21 November (nama langkah "Vhost tunnel Cloudflare: perilaku ..." berisi `: ` tanpa tanda kutip; GitHub menolak seluruh workflow). Kini diberi tanda kutip dan divalidasi dengan parser YAML (5 job terbaca). SHA action yang dipatok (`actions/checkout`, `actions/setup-node`) diverifikasi ada di GitHub.
+-   Perbaikan: pelanggaran kontrak OpenAPI yang hanya terlihat di mode kontrak CI: `GET /media/:id/content` mendokumentasikan `Content-Type: application/octet-stream` padahal mengembalikan jenis hasil pemeriksaan isi (mis. `image/png`). Kini satu daftar `MEDIA_MIMETYPES` dipakai kode dan dokumentasi, dan tes menjaga kesamaannya.
+-   Perbaikan: dua tes tidak hermetik (`team.test.ts`, `registration-approval.test.ts`) memakai layanan sesi global sehingga lulus di mesin pengembangan (schema `gateway` sisa pemakaian lama ada) tetapi gagal 500 di database CI yang kosong. Layanan kini disuntikkan, dan `test/helpers.ts` mengarahkan schema global ke nama yang tidak ada agar kesalahan serupa gagal juga di mesin pengembangan.
+-   Perbaikan: job kebersihan repo akan gagal karena fixture tes (`JWT_SECRET=` palsu) cocok pola pemindai rahasia; fixture diganti nilai yang jelas bukan rahasia.
+-   Perubahan: tes penerimaan frontend (peran, konsol platform, API key, persetujuan pendaftaran, pustaka media) kini **aktif permanen** (penjaga `skip` dihapus): CI menganggap tes yang dilewati sebagai gagal, dan frontend sudah memenuhinya; regresi frontend kini menggagalkan CI. Uji langsung ke WhatsApp (opt-in) dipindah ke `test/live/` (tidak ikut `npm test`) dengan skrip `npm run test:live`.
+-   Baru: langkah CI "Alat untuk tes perilaku skrip" memastikan `initdb`, `gpg`, `mountpoint`, dan `/dev/shm` ada (tes perilaku skrip operasi dilewati, dan CI gagal, bila alatnya tidak ada); `MIN_TESTS` dinaikkan dari 300 menjadi 500.
+-   Bukti: runner CI asli (`scripts/ci-test.sh`, mode kontrak, `MIN_TESTS=500`) dijalankan lokal pada klaster PostgreSQL 18 kosong dengan role non-superuser seperti service CI: 528 tes, 528 lulus, 0 gagal, 0 dilewati. Pagar migrasi, typecheck, build, sintaks skrip, dan pemeriksaan kebersihan repo lulus. **Belum terbukti:** jalannya di GitHub Actions sungguhan (penagihan GitHub dan job `nginx -t` dengan `apt` hanya dapat diuji di sana).
+
+## Unreleased --- Backend: Baileys 7.0.0 stabil (2026-12-02)
+
+-   Dependensi: Baileys dinaikkan dari `7.0.0-rc14` ke rilis stabil `7.0.0` (dipatok exact; lockfile hanya berubah pada entri Baileys). Diff kode kedua versi: 4 berkas, dependensi identik, tidak ada ekspor yang hilang; perubahannya (versi WhatsApp Web tertanam, host unduhan media masuk, pemetaan platform Windows) tidak menyentuh jalur yang dipakai adaptor kita. Uji langsung ke WhatsApp tanpa akun: QR diterima. ADR-062, RUNBOOK P25 (prosedur upgrade dan pembatalan).
+-   Perlu verifikasi manual setelah rilis (tidak dapat diotomatiskan): kirim dan terima pesan nyata, sesi stabil sekitar satu jam.
+
+## Unreleased --- Ops: salinan cadangan ke flashdisk terenkripsi (2026-12-02)
+
+-   Baru: `deploy/production/bin/backup-flashdisk.sh`: salinan cadangan database terbaru dan folder media ke flashdisk, terenkripsi gpg AES256, **diverifikasi dengan dekripsi ulang** sebelum dianggap selesai, set ditulis atomik, retensi hanya set milik skrip (`KEEP_SETS`), flashdisk wajib titik mount aktif dan perangkat berbeda dari `/`, folder cadangan, dan folder media. Frasa sandi hanya dari berkas 0600 atau input tersembunyi.
+-   Baru: alarm pemantau **A28** (opt-in lewat `MON_FLASHDISK_MAX_AGE_D`): peringatan harian bila salinan flashdisk belum pernah dibuat atau terlalu lama.
+-   Catatan: kunci master `CREDENTIAL_ENCRYPTION_KEYS` tidak ikut tersalin (sengaja). ADR-061, RUNBOOK P24.
+
+## Unreleased --- Backend: notifikasi Telegram untuk pemilik platform (2026-12-02)
+
+-   Baru: pesan Telegram saat pendaftaran workspace baru menunggu persetujuan (ADR-058) dan untuk peristiwa keamanan konsol platform (ADR-060): login (TOTP atau kode pemulihan), kode TOTP salah, akun admin terkunci, dan perubahan penting (setujui/tolak, tangguhkan/aktifkan, kuota). Surel admin tersamar, IP disaring ketat, tidak pernah memuat kode, token, kata sandi, atau alasan internal; pembatas per jam per kategori; tidak pernah menunda atau menggagalkan pendaftaran, login, atau perubahan.
+-   Konfigurasi: env `PLATFORM_TELEGRAM_BOT_TOKEN`, `PLATFORM_TELEGRAM_CHAT_ID` (harus bersamaan; kosong = nonaktif), `PLATFORM_NOTIFY_MAX_PER_HOUR`, `PLATFORM_NOTIFY_SECURITY`. Skrip `platform-notify-setup.sh` mengaktifkan tanpa menempel rahasia ke chat. RUNBOOK P22.
+-   Tidak diberitahukan (batas diketahui): kata sandi salah pada langkah 1 dan aksi CLI admin di server (tercatat di audit platform).
+
+## Unreleased --- Backend: pustaka media dan kuota penyimpanan (2026-12-02)
+
+-   Baru (ADR-059, migrasi `0025`): unggah berkas ke pustaka media workspace, kirim lewat `media_id`. `POST /media?filename=` (berkas mentah), `GET /media` (+ `meta.used_bytes`, `limit_bytes`, `max_upload_bytes`), `GET /media/:id`, `GET /media/:id/content` (unduh terautentikasi, tanpa URL publik), `DELETE /media/:id`. Jenis berkas ditentukan dari ISI (daftar putih sempit; HTML, SVG, skrip, program, zip polos ditolak 415). Berkas di folder khusus (`MEDIA_STORAGE_DIR`, produksi `/srv/backup-data/wazap/media`), maksimal 2 MB (`MEDIA_UPLOAD_MAX_BYTES`), disimpan sampai dihapus pengguna; sha256 diverifikasi saat diunduh dan dikirim.
+-   Baru: kuota penyimpanan `max_storage_mb` (bawaan 100 MB per workspace; diatur pemilik platform; batas mutlak `LIMIT_CEIL_STORAGE_MB`); diperiksa dalam kunci serialisasi sehingga unggahan serentak tidak melampauinya. Konsol platform hanya melihat agregat byte.
+-   Perubahan kontrak: `POST /messages/send-media` menerima `media_id` XOR `url`; `DELETE /media/:id` ditolak 409 `MEDIA_IN_USE` selama ada pesan PENDING/PROCESSING yang merujuknya; riwayat pesan `media.url` kini bisa `null` dan memuat `media_id`; `GET /tenant/settings` memuat `limits.max_storage_mb` dan `used.storage_bytes/storage_mb`.
+-   Baru: penyapu retensi menghapus berkas yatim (tanpa baris, lewat masa tenggang 1 jam); `deploy/production/bin/media-setup.sh` menyiapkan folder dan env secara atomik. RUNBOOK P23.
+-   Batas: media tidak ikut cadangan database (dicakup `backup-flashdisk.sh`); satu drive fisik dengan cadangan; tanpa pemindaian malware; media masuk dari kontak tidak disimpan.
+
+## Unreleased --- Backend: perbaikan QR tidak muncul dan diagnosa sesi (2026-12-02)
+
+-   Perbaikan (ADR-057): sesi baru tidak pernah menampilkan QR karena WhatsApp menolak versi klien tertanam Baileys rc14 dengan kode 405. Versi WhatsApp Web kini diambil dinamis (cache `WA_WEB_VERSION_TTL_MINUTES`, cadangan berlapis: versi sukses terakhir lalu versi pustaka); env `WA_WEB_VERSION` (`auto`, `builtin`, atau `x.y.z`). Terbukti dengan uji langsung ke WhatsApp tanpa akun (`WA_LIVE_PROBE=1`).
+-   Baru: `deploy/ops/diagnose-session.sh` (hanya membaca): memeriksa PM2, kesehatan, engine, status tiap sesi dengan label dan penjelasan (`[QR-TIMEOUT]`, `[PENEMPATAN]`, `[VERSI-WA]`, `[DB]`, dan lainnya), riwayat transisi, jaringan IPv4/IPv6, catatan OOM, dan log worker dengan waktu kejadian. RUNBOOK P21.
+
+## Unreleased --- Backend: persetujuan pendaftaran workspace oleh pemilik platform (2026-11-22)
+
+-   Baru (ADR-056, migrasi `0024`): env `REGISTRATION_APPROVAL=open|required` (bawaan `open`; produksi `required`). Mode `required`: `POST /auth/register` menjawab **202** tanpa token dan tanpa cookie, workspace berstatus `PENDING`; `login` menjawab `403 REGISTRATION_PENDING` atau `REGISTRATION_REJECTED` setelah kata sandi benar. Konsol platform: `POST /platform/workspaces/:id/approve|reject` (TOTP segar, audit), filter `status=PENDING|REJECTED`, `decided_at`.
+-   Batas: pendaftar yang ditolak tidak dapat mendaftar ulang dengan email yang sama; pendaftaran PENDING tidak kedaluwarsa otomatis. RUNBOOK P20.
+
+## Unreleased --- Backend: API key yang dicabut disembunyikan lalu dihapus permanen (2026-11-22)
+
+-   Perubahan (ADR-055, migrasi `0023`): `GET /api-keys` menyembunyikan kunci yang dicabut (`?include_revoked=true` menampilkannya); barisnya dihapus permanen setelah `RETENTION_API_KEY_DAYS` (bawaan 1 hari), tanpa pemulihan. Pembuatan dan pencabutan kunci kini diaudit (`api_key.created`, `api_key.revoked`); sebelumnya hanya `api_key.updated`. Setelah dihapus permanen, `DELETE` untuk kunci itu menjawab 404.
+
+## Unreleased --- Deploy: release-web.sh dan pelajaran pemasangan pertama (2026-11-22)
+
+-   Baru: `release-web.sh` untuk rilis yang hanya mengubah frontend (publikasi atomik, aset lama dipertahankan, tanpa restart API/worker). Perbaikan `release.sh`: lokasi cadangan dibaca dari `backup.env`, paket dev dipasang saat build walau `NODE_ENV=production` di shell. README produksi memuat aturan dari pengalaman server pertama (jangan memakai sudo untuk npm/release/make-env, siapkan folder dulu, jangan memuat `api.env` ke shell interaktif).
+
+## Unreleased --- Backend: platform admin, peran tanpa ADMIN, topologi produksi, dan cadangan terbatas (2026-11-21)
+
+-   Baru (ADR-054, migrasi `0021` dan `0022`): **platform admin** (pemilik platform): akun hanya lewat CLI, login dua langkah dengan TOTP RFC 6238, token terpisah dari token workspace, kode pemulihan, penguncian, audit platform; kuota per workspace diatur HANYA oleh platform (OWNER hanya-baca; `PATCH /tenant/settings` selalu 403 `QUOTA_MANAGED_BY_PLATFORM`), kuota bawaan, tangguhkan/aktifkan workspace (dapat dipulihkan, ditegakkan di semua jalur), status cadangan hanya-baca, gerbang jaringan konsol (404 di host API, batas laju ketat di host dashboard).
+-   Perubahan (ADR-053, migrasi `0021`): peran `ADMIN` dihapus; peran workspace kini OWNER, MEMBER (agen), VIEWER; ADMIN lama menjadi MEMBER.
+-   Baru (ADR-050 sampai 052): kit produksi `deploy/production/` untuk `wazap.bolinggo.org` dan `api-wazap.bolinggo.org` di server bersama lewat Cloudflare Tunnel (Nginx, `preflight.sh`, `db-setup.sh`, `make-env.sh`, `release.sh`, `verify.sh`, PM2); role cadangan terbatas ke schema WAZAP (bukan `pg_read_all_data` yang membaca database aplikasi lain di klaster bersama); cadangan server tidak diekspos di dashboard pelanggan; `monitor-setup.sh` memasang pemantau dan alarm Telegram.
+-   Perbaikan: notifikasi Telegram kadang gagal `CONNECTION_FAILED` karena batas percobaan per alamat Node (250 ms) terlalu pendek untuk RTT ke Telegram; dinaikkan menjadi 1 sampai 5 detik dengan tes pengaman.
+
 ## Unreleased --- Konsol platform admin, kuota hanya-baca, dan peran tanpa ADMIN (2026-11-21)
 
 -   Penyempurnaan: Penataan Sidebar & Favicon Aplikasi Browser:

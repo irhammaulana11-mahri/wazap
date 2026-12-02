@@ -4,13 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Penerimaan frontend untuk ADR-053 (peran ADMIN dihapus). TIDAK AKTIF secara bawaan agar CI tidak merah selama frontend belum diperbarui; aktifkan dengan
- * FRONTEND_ROLES_CHECK=1 (dipakai agen frontend, docs/08_AI_AGENTS/FRONTEND_ROLES_AGENT_PROMPT.md). Setelah frontend selesai dan terverifikasi, hapus penjaga `skip`
+ * Penerimaan frontend untuk ADR-053 (peran ADMIN dihapus). AKTIF PERMANEN (penjaga `skip` dihapus 2026-12-02 setelah frontend selesai dan terverifikasi): regresi frontend menggagalkan CI, dan CI menganggap tes yang dilewati sebagai gagal.md). Setelah frontend selesai dan terverifikasi, hapus penjaga `skip`
  * agar regresi tertangkap CI. FRONTEND_SRC mengarahkan ke salinan frontend/src lain (uji mutasi).
  */
 const ROOT = new URL('../../', import.meta.url).pathname;
 const FE = process.env.FRONTEND_SRC ?? path.join(ROOT, 'frontend/src');
-const skip = (process.env.FRONTEND_ROLES_CHECK !== '1' && 'dinonaktifkan sampai frontend diperbarui (FRONTEND_ROLES_CHECK=1)') || (!fs.existsSync(FE) && 'frontend tidak ada');
+const skip = !fs.existsSync(FE) && 'frontend tidak ada';
 
 function files(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : /\.(ts|tsx)$/.test(e.name) ? [path.join(dir, e.name)] : []));

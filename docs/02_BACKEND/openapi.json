@@ -543,7 +543,7 @@
         "x-required-scope": "messages:read",
         "responses": {
           "200": {
-            "description": "Isi berkas; Content-Type = jenis hasil pemeriksaan isi saat unggah",
+            "description": "Isi berkas; Content-Type = jenis hasil pemeriksaan isi saat unggah (salah satu dari daftar jenis yang didukung)",
             "headers": {
               "Content-Disposition": {
                 "description": "attachment; filename=\"<nama>\"; filename*=UTF-8''<nama>",
@@ -553,7 +553,112 @@
               }
             },
             "content": {
-              "application/octet-stream": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "image/gif": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "video/quicktime": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "video/3gpp": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "video/mp4": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "audio/mp4": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "audio/ogg": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "audio/wav": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "audio/amr": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "audio/aac": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/msword": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/vnd.ms-excel": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/vnd.ms-powerpoint": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/plain": {
                 "schema": {
                   "type": "string"
                 }

@@ -7,6 +7,7 @@ const skip = !(await dbAvailable()) && 'PostgreSQL tidak tersedia';
 const { buildApp } = await import('../src/app.js');
 const { createIdentityService } = await import('../src/modules/identity/identity.service.js');
 const { createTeamService } = await import('../src/modules/team/team.service.js');
+const { createSessionService } = await import('../src/modules/sessions/sessions.service.js');
 const { RateLimiter } = await import('../src/modules/identity/rate-limit.js');
 const { sha256hex } = await import('../src/modules/identity/tokens.js');
 
@@ -14,7 +15,7 @@ const t = skip ? null : await createTestDb(15);
 const db = t?.db as any;
 const identity = skip ? (null as any) : createIdentityService(db);
 const app = skip ? (null as any) : buildApp({
-  identity, team: createTeamService(db), checkDb: async () => true,
+  identity, team: createTeamService(db), sessions: createSessionService(db), checkDb: async () => true,
   limiter: new (class extends RateLimiter { check() { return { allowed: true, retryAfterSec: 0 }; } })(),
   apiLimits: { ipPerMinute: 0, tenantPerMinute: 0 },
 });

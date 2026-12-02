@@ -13,7 +13,7 @@ const TOKEN = '987654321:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw', CHAT = '-100987654
 const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const mode = (f: string) => (fs.statSync(f).mode & 0o777).toString(8);
 
-function sandbox(apiEnv = 'JWT_SECRET=abcdefabcdefabcdefabcdefabcdefabcdef\nPORT=3000\nREGISTRATION_APPROVAL=required\n', monitorEnv?: string) {
+function sandbox(apiEnv = 'JWT_SECRET=uji-bukan-rahasia\nPORT=3000\nREGISTRATION_APPROVAL=required\n', monitorEnv?: string) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pn-')); const envDir = path.join(home, 'env'); fs.mkdirSync(envDir, { mode: 0o700 });
   const api = path.join(envDir, 'api.env'); fs.writeFileSync(api, apiEnv, { mode: 0o600 });
   const mon = path.join(home, 'monitor.env'); if (monitorEnv !== undefined) fs.writeFileSync(mon, monitorEnv, { mode: 0o600 });
@@ -41,7 +41,7 @@ test('FROM_MONITOR=1: salin token dan chat dari monitor.env ke api.env (0600), b
 });
 
 test('input tersembunyi (stdin): menulis nilai; placeholder kosong dari .env.example diganti, bukan digandakan', () => {
-  const s = sandbox('JWT_SECRET=abcdefabcdefabcdefabcdefabcdefabcdef\nPLATFORM_TELEGRAM_BOT_TOKEN=\nPLATFORM_TELEGRAM_CHAT_ID=\nPORT=3000\n');
+  const s = sandbox('JWT_SECRET=uji-bukan-rahasia\nPLATFORM_TELEGRAM_BOT_TOKEN=\nPLATFORM_TELEGRAM_CHAT_ID=\nPORT=3000\n');
   const r = s.run({ SEND_TEST: '0' }, `${TOKEN}\n${CHAT}\n`); assert.equal(r.code, 0, r.out);
   const a = fs.readFileSync(s.api, 'utf8'); assert.equal((a.match(/^PLATFORM_TELEGRAM_BOT_TOKEN=/gm) ?? []).length, 1); assert.equal((a.match(/^PLATFORM_TELEGRAM_CHAT_ID=/gm) ?? []).length, 1);
   assert.match(a, new RegExp(`PLATFORM_TELEGRAM_BOT_TOKEN=${TOKEN}`)); assert.match(a, /^PORT=3000$/m); assert.ok(!r.out.includes(TOKEN)); assert.equal(s.alerts(), '', 'SEND_TEST=0: tidak ada pesan uji');

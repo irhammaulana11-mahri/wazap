@@ -3,6 +3,9 @@ import pg from 'pg';
 
 process.env.JWT_SECRET ??= 'x'.repeat(40);
 process.env.LOG_LEVEL = 'silent';
+// Tes HARUS hermetik: semua layanan disuntikkan dengan DB/schema tes. Schema global sengaja diarahkan ke nama yang tidak ada supaya tes yang tidak sengaja memakai layanan global gagal
+// di mesin pengembangan juga (di CI database kosong sehingga schema `gateway` memang tidak ada; di mesin dev ia ada dari pemakaian lama dan menyembunyikan kesalahan ini).
+process.env.DB_SCHEMA = 'wazap_tes_global_tidak_ada';
 process.env.NODE_ENV = 'test';
 
 const { config } = await import('../src/config/env.js');

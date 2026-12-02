@@ -1,4 +1,10 @@
 export type MediaKind = 'image' | 'video' | 'audio' | 'document';
+/** SATU-SATUNYA daftar jenis yang dapat dihasilkan `sniffMedia` (dipakai juga dokumentasi OpenAPI untuk Content-Type unduhan; tes menjaga kesamaannya). */
+export const MEDIA_MIMETYPES = [
+  'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/quicktime', 'video/3gpp', 'video/mp4', 'audio/mp4', 'audio/ogg', 'audio/wav', 'audio/amr', 'audio/mpeg', 'audio/aac',
+  'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/msword', 'application/vnd.ms-excel', 'application/vnd.ms-powerpoint', 'text/csv', 'text/plain',
+] as const;
 export interface Sniffed { kind: MediaKind; mimetype: string }
 
 const ascii = (b: Buffer, from: number, to: number) => b.subarray(from, to).toString('latin1');

@@ -14,7 +14,7 @@ const { createTeamService } = await import('../src/modules/team/team.service.js'
 const { createSettingsService } = await import('../src/modules/tenant/settings.service.js');
 const { createMediaService } = await import('../src/modules/media/media.service.js');
 const { createMediaStorage } = await import('../src/modules/media/storage.js');
-const { sniffMedia, cleanFilename } = await import('../src/modules/media/sniff.js');
+const { sniffMedia, cleanFilename, MEDIA_MIMETYPES } = await import('../src/modules/media/sniff.js');
 const { RateLimiter } = await import('../src/modules/identity/rate-limit.js');
 
 // ---------- bahan: berkas contoh dengan tanda tangan byte yang sah ----------
@@ -42,6 +42,10 @@ test('sniff: jenis ditentukan dari ISI; HTML/SVG/skrip/program/zip polos berkedo
     [Buffer.from('teks biasa tanpa ekstensi'), 'README', 'tanpa ekstensi'], [ftyp('xyzw'), 'x.mp4', 'brand ftyp tak dikenal'], [Buffer.from('abc'), 'a.txt', 'terlalu pendek'],
   ] as [Buffer, string, string][]) assert.equal(sniffMedia(b, f), null, why);
   assert.equal(cleanFilename('../../etc/passwd'), 'passwd'); assert.equal(cleanFilename('C:\\Users\\x\\f.pdf'), 'f.pdf'); assert.equal(cleanFilename('.htaccess'), 'htaccess'); assert.equal(cleanFilename('a\u202Eb\u0000.png'), 'a_b_.png');
+  // Daftar jenis untuk dokumentasi/kontrak harus memuat SEMUA yang dapat dihasilkan sniff (dan tidak lebih)
+  const produced = new Set<string>(); for (const [b, f] of [[PNG, 'a.png'], [JPG, 'a.jpg'], [GIF, 'a.gif'], [WEBP, 'a.webp'], [ftyp('mp42'), 'v.mp4'], [ftyp('qt  '), 'v.mov'], [ftyp('3gp5'), 'v.3gp'], [ftyp('M4A '), 'a.m4a'], [pad('OggS'), 'a.ogg'], [pad('ID3'), 'a.mp3'], [pad(Buffer.from('fff1', 'hex')), 'a.aac'],
+    [Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVE'), Buffer.alloc(8)]), 'a.wav'], [pad('#!AMR\n'), 'a.amr'], [PDF, 'a.pdf'], [OLE, 'a.doc'], [OLE, 'a.xls'], [OLE, 'a.ppt'], [ZIP, 'a.docx'], [ZIP, 'a.xlsx'], [ZIP, 'a.pptx'], [Buffer.from('a,b\n'), 'a.csv'], [Buffer.from('halo'), 'a.txt']] as [Buffer, string][]) produced.add(sniffMedia(b, f)!.mimetype);
+  assert.deepEqual([...produced].sort(), [...MEDIA_MIMETYPES].sort(), 'MEDIA_MIMETYPES harus sama persis dengan jenis yang dapat dihasilkan sniffMedia');
   assert.equal(cleanFilename('///'), null); assert.equal(cleanFilename('x'.repeat(300))!.length, 200);
 });
 

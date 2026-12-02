@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased --- Frontend: riwayat webhook diterima (2026-12-02)
+
+-   Frontend riwayat pengiriman webhook, detail percobaan, kirim ulang, dan tautan `/docs` selesai (commit `241e40e`). Tes penerimaan `frontend-webhooks.test.ts` 6/6 lulus, build frontend hijau, dan tes dipindah dari `test/pending/` ke `test/` (aktif permanen). Suite penuh mode kontrak: 536 tes, 536 lulus, 0 dilewati.
+
 ## Unreleased --- Backend: prompt frontend riwayat webhook dan perbaikan OpenAPI (2026-12-02)
 
 -   Perbaikan dokumentasi kontrak: `GET /webhooks/:id/deliveries/:deliveryId` sudah mengembalikan `attempt_history` tetapi OpenAPI tidak mendokumentasikannya; kini skema `WebhookDeliveryDetail` (OpenAPI diregenerasi).

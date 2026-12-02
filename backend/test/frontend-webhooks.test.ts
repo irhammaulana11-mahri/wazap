@@ -5,11 +5,10 @@ import path from 'node:path';
 
 /**
  * Penerimaan frontend: riwayat pengiriman webhook, detail percobaan, kirim ulang, dan tautan dokumentasi (docs/08_AI_AGENTS/FRONTEND_WEBHOOKS_AGENT_PROMPT.md).
- * Berada di test/pending/ (BUKAN di glob `npm test`) karena frontend belum mengerjakannya dan CI menggagalkan tes yang gagal/dilewati.
- * Jalankan: `npm run test:accept:webhooks` (di backend/). Setelah lulus, pindahkan ke test/ agar menjadi pagar permanen (perbarui impor bila perlu).
+ * AKTIF PERMANEN (dipindah dari test/pending/ pada 2026-12-02 setelah frontend lulus 6/6 dan build hijau): regresi frontend menggagalkan CI.
  * FRONTEND_SRC dapat menunjuk salinan frontend/src lain.
  */
-const ROOT = new URL('../../../', import.meta.url).pathname;
+const ROOT = new URL('../../', import.meta.url).pathname;
 const FE = process.env.FRONTEND_SRC ?? path.join(ROOT, 'frontend/src');
 // komentar dibuang sebelum diperiksa: syarat tidak boleh dipenuhi hanya dengan menulis komentar
 const read = (p: string) => fs.readFileSync(path.join(FE, p), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');

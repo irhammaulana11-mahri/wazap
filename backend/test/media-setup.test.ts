@@ -64,3 +64,19 @@ test('penolakan jalur berbahaya: relatif, karakter khusus, di webroot, di /tmp, 
 test('DRY_RUN hanya mencetak rencana; tidak membuat folder dan tidak mengubah berkas', () => {
   const s = sandbox(); const ha = sha(s.api), hw = sha(s.worker); const r = s.run({ DRY_RUN: '1' }); assert.equal(r.code, 0, r.out); assert.match(r.out, /\[dry-run\]/); assert.equal(sha(s.api), ha); assert.equal(sha(s.worker), hw); assert.ok(!fs.existsSync(s.media));
 });
+
+test('folder induk yang belum ada (mis. /srv/data/wazap) ikut dibuat 0700; DRY_RUN hanya menyebutkannya tanpa membuat', () => {
+  const s = sandbox(); const parent = path.dirname(s.media); assert.ok(!fs.existsSync(parent));
+  const d = s.run({ DRY_RUN: '1' }); assert.equal(d.code, 0, d.out); assert.ok(d.out.includes(`folder yang akan dibuat (0700): ${parent} ${s.media}`), d.out); assert.ok(!fs.existsSync(parent), 'dry-run tidak boleh membuat folder');
+  const r = s.run(); assert.equal(r.code, 0, r.out); assert.equal(mode(parent), '700'); assert.equal(mode(s.media), '700');
+  const again = s.run({ DRY_RUN: '1' }); assert.match(again.out, /sudah ada/);
+});
+
+test('mount milik root (folder induk tidak dapat ditulis): ditolak dengan perintah manual yang tepat, tanpa mengubah berkas env', { skip: process.getuid?.() === 0 && 'root dapat menulis ke mana saja' }, () => {
+  const s = sandbox(); fs.mkdirSync(s.base, { recursive: true }); fs.chmodSync(s.base, 0o500);
+  try {
+    const a0 = sha(s.api), w0 = sha(s.worker); const r = s.run({ MEDIA_NO_SUDO: '1' });
+    assert.equal(r.code, 2, r.out); assert.match(r.out, /tidak dapat membuat .* tanpa hak lebih/); assert.match(r.out, /sudo install -d -m 700 -o \S+ -g \S+ \S+/);
+    assert.equal(sha(s.api), a0); assert.equal(sha(s.worker), w0); assert.equal(fs.readdirSync(s.env).filter((x) => x.includes('.bak-')).length, 0);
+  } finally { fs.chmodSync(s.base, 0o700); }
+});

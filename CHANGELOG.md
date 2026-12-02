@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased --- Ops: media-setup.sh membuat folder yang belum ada (2026-12-02)
+
+-   Perubahan: `media-setup.sh` kini membuat `MEDIA_DIR` beserta folder induk yang belum ada (mis. `/srv/data/wazap`, `/srv/data/wazap/media`) 0700 dari yang paling atas. Bila mount milik root, memakai `sudo` satu kali per folder dengan kepemilikan ke pengguna aplikasi (pola sama dengan `backup-setup.sh`); `MEDIA_NO_SUDO=1` mematikannya dan mencetak perintah manual. `DRY_RUN` menyebutkan folder yang akan dibuat tanpa membuatnya. Tes: 7 (2 baru); 2 mutasi terdeteksi.
+
 ## Unreleased --- Ops: titik mount drive data `/srv/data` (2026-12-02)
 
 -   Keputusan (ADR-064): titik mount `/srv/backup-data` diganti `/srv/data`, satu folder per aplikasi (`wazap`, `distriva`, `bimbel-reng-kraksaan`); WAZAP: `/srv/data/wazap/{media,backups}`. Contoh di `.env.example`, `env.ts`, `media-setup.sh`, README, DEPLOYMENT_GUIDE, dan RUNBOOK diubah.

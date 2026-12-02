@@ -4,6 +4,7 @@
 # Cadangan api.env.bak-<waktu> dan worker.env.bak-<waktu> (0600) dibuat sebelum menulis. Tidak menimpa nilai berbeda yang sudah ada.
 #
 # Pemakaian:   MEDIA_DIR=/srv/data/wazap/media DRY_RUN=1 deploy/production/bin/media-setup.sh   lalu tanpa DRY_RUN
+# Folder media dan folder induk yang belum ada (mis. /srv/data/wazap) DIBUAT oleh skrip ini (sudo sekali bila mount milik root; MEDIA_NO_SUDO=1 mematikannya).
 # Env: MEDIA_DIR(/var/lib/wazap/media; jalur absolut) MEDIA_MOUNTPOINT(bila diisi, drive HARUS ter-mount) WAZAP_ENV_DIR(/var/lib/wazap/env) MIN_FREE_MB(1024; peringatan bila ruang bebas lebih kecil)
 # Setelah berhasil: pm2 restart wazap-api wazap-engine --update-env   (restart worker memutus sesi WhatsApp 10-15 dtk; kembali sendiri tanpa QR; lakukan di jam sepi).
 set -euo pipefail
@@ -22,15 +23,25 @@ for f in "$API_ENV" "$WORKER_ENV"; do
   v="$(cur "$f")"
   if [ -z "$v" ]; then need=1; elif [ "$v" != "$MEDIA" ]; then die "$f sudah memuat MEDIA_STORAGE_DIR=$v (berbeda dari $MEDIA): tidak ditimpa; ubah manual bila sengaja memindahkan (berkas lama TIDAK ikut pindah)"; fi
 done
+# Folder yang belum ada (mis. /srv/data/wazap dan /srv/data/wazap/media pada drive baru) dibuat dari yang paling atas: pertama tanpa hak lebih; bila mount milik root, memakai sudo SEKALI
+# per folder dengan kepemilikan ke pengguna ini (pola sama dengan backup-setup.sh). MEDIA_NO_SUDO=1 mematikan jalan sudo (folder harus dibuat manual).
+MISSING=(); p="$MEDIA"; while [ ! -d "$p" ] && [ "$p" != / ]; do MISSING=("$p" "${MISSING[@]}"); p="$(dirname "$p")"; done
+me="$(id -un)"; grp="$(id -gn)"
 if [ "${DRY_RUN:-0}" = 1 ]; then
-  echo "[dry-run] membuat $MEDIA (0700), memeriksa dapat ditulis dan ruang bebas (peringatan < ${MIN} MB)"
+  if [ "${#MISSING[@]}" -gt 0 ]; then echo "[dry-run] folder yang akan dibuat (0700): ${MISSING[*]}  (bila mount milik root, memakai sudo satu kali per folder dengan kepemilikan ke $me; MEDIA_NO_SUDO=1 menonaktifkannya)"; else echo "[dry-run] folder $MEDIA sudah ada"; fi
+  echo "[dry-run] memeriksa $MEDIA dapat ditulis dan ruang bebas (peringatan < ${MIN} MB)"
   echo "[dry-run] cadangan lalu menambahkan MEDIA_STORAGE_DIR=$MEDIA ke $API_ENV dan $WORKER_ENV (0600) bila belum ada"
   echo "[dry-run] lalu: pm2 restart wazap-api wazap-engine --update-env"; exit 0
 fi
 umask 077
-install -d -m 700 "$MEDIA" || die "tidak dapat membuat $MEDIA (izin? drive ter-mount? gunakan pengguna aplikasi)"
+for d in "${MISSING[@]}"; do
+  install -d -m 700 "$d" 2>/dev/null && continue
+  [ "${MEDIA_NO_SUDO:-0}" != 1 ] || die "tidak dapat membuat $d tanpa hak lebih (mount milik root). Buat manual: sudo install -d -m 700 -o $me -g $grp $d"
+  echo "Membuat $d butuh hak lebih (mount milik root): memakai sudo SEKALI dan menyerahkan kepemilikan ke $me." >&2
+  sudo install -d -m 700 -o "$me" -g "$grp" "$d" || die "tidak dapat membuat $d (sudo gagal). Buat manual: sudo install -d -m 700 -o $me -g $grp $d"
+done
 chmod 700 "$MEDIA"
-T="$(mktemp "$MEDIA/.uji-tulis.XXXXXX")" || die "$MEDIA tidak dapat ditulis"; rm -f "$T"
+T="$(mktemp "$MEDIA/.uji-tulis.XXXXXX")" || die "$MEDIA tidak dapat ditulis oleh $me (folder milik pengguna lain?). Perbaiki: sudo chown -R $me:$grp $MEDIA"; rm -f "$T"
 free="$(df -Pm "$MEDIA" | awk 'NR==2{print $4}')"
 [ "${free:-0}" -ge "$MIN" ] || echo "PERINGATAN: ruang bebas hanya ${free:-?} MB di $MEDIA (< ${MIN} MB): kuota penyimpanan workspace dapat melampaui ruang disk nyata" >&2
 echo "Folder media siap: $MEDIA (0700), ruang bebas ${free:-?} MB." >&2

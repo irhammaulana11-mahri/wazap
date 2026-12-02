@@ -21,6 +21,7 @@ import {
   ChatMessageItem,
   ContactItem,
   WebhookItem,
+  WebhookDelivery,
   ApiKeyItem,
   ApiKeyScope,
   TeamMemberItem,
@@ -535,6 +536,42 @@ export const api = {
     return request<ApiResponse<{ status: string }>>(`/api/v1/webhooks/${id}/test`, {
       method: 'POST',
     });
+  },
+
+  getWebhookDeliveries: async (
+    webhookId: string,
+    params?: { status?: 'PENDING' | 'DELIVERED' | 'DEAD' | ''; page?: number; pageSize?: number }
+  ) => {
+    const qs = new URLSearchParams();
+    qs.set('page', String(params?.page ?? 1));
+    qs.set('page_size', String(params?.pageSize ?? 20));
+    if (params?.status) {
+      qs.set('status', params.status);
+    }
+    const res = await request<ApiResponse<WebhookDelivery[]>>(
+      `/api/v1/webhooks/${encodeURIComponent(webhookId)}/deliveries?${qs.toString()}`
+    );
+    return {
+      items: res.data || [],
+      meta: res.meta,
+    };
+  },
+
+  getWebhookDelivery: async (webhookId: string, deliveryId: string) => {
+    const res = await request<ApiResponse<WebhookDelivery>>(
+      `/api/v1/webhooks/${encodeURIComponent(webhookId)}/deliveries/${encodeURIComponent(deliveryId)}`
+    );
+    return res.data;
+  },
+
+  replayWebhookDelivery: async (webhookId: string, deliveryId: string) => {
+    const res = await request<ApiResponse<WebhookDelivery>>(
+      `/api/v1/webhooks/${encodeURIComponent(webhookId)}/deliveries/${encodeURIComponent(deliveryId)}/replay`,
+      {
+        method: 'POST',
+      }
+    );
+    return res.data;
   },
 
   rotateWebhookSecret: async (id: string) => {

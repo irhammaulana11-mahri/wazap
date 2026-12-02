@@ -12,6 +12,8 @@ import {
   ClipboardList,
   User,
   FolderOpen,
+  BookOpen,
+  ExternalLink,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -155,6 +157,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           ))}
         </div>
       </nav>
+
+      {/* Bottom API Docs Link */}
+      <div className="p-3 border-t border-slate-800">
+        <a
+          href="/docs"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/60 transition"
+        >
+          <BookOpen className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span className="flex-1">Dokumentasi API</span>
+          <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
+        </a>
+      </div>
     </div>
   );
 

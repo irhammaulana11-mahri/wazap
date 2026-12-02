@@ -311,6 +311,30 @@ export interface WebhookItem {
   secret?: string; // Only returned on creation
 }
 
+export interface WebhookDelivery {
+  id: string;
+  endpoint_id: string;
+  event: string;
+  event_id: string;
+  status: 'PENDING' | 'DELIVERED' | 'DEAD';
+  attempts: number;
+  max_attempts: number;
+  next_attempt_at: string | null;
+  delivered_at: string | null;
+  last_status_code: number | null;
+  last_error_code: string | null;
+  last_duration_ms: number | null;
+  created_at: string;
+  attempt_history?: Array<{
+    attempt_number: number;
+    started_at: string;
+    duration_ms: number | null;
+    status_code: number | null;
+    error_code: string | null;
+    outcome: string | null;
+  }>;
+}
+
 export const VALID_API_KEY_SCOPES = [
   'sessions:read',
   'sessions:write',

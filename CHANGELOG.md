@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased --- Backend: dokumentasi pemakaian di web (2026-12-02)
+
+-   Baru: `GET /docs` (publik) menyajikan dokumentasi pemakaian WAZAP: mulai cepat, API key dan scope, sesi, kirim teks/massal/media (pustaka media dan URL), status pesan, webhook (event, header, retry, urutan tidak dijamin), verifikasi tanda tangan (Node, PHP, Python), riwayat dan kirim ulang pengiriman webhook, kode galat, batas, dan praktik baik. HTML statis tanpa skrip (ADR-063). Nginx meneruskan `/docs` di host API dan dashboard.
+-   Catatan: dashboard baru menyediakan tombol Test Ping untuk webhook; riwayat pengiriman dan kirim ulang sudah tersedia di API tetapi belum ada tampilannya di dashboard.
+
 ## Unreleased --- CI dan tes: pemeriksaan kesiapan CI (2026-12-02)
 
 -   Perbaikan (CI **tidak akan berjalan sama sekali**): `.github/workflows/ci.yml` tidak valid YAML sejak 21 November (nama langkah "Vhost tunnel Cloudflare: perilaku ..." berisi `: ` tanpa tanda kutip; GitHub menolak seluruh workflow). Kini diberi tanda kutip dan divalidasi dengan parser YAML (5 job terbaca). SHA action yang dipatok (`actions/checkout`, `actions/setup-node`) diverifikasi ada di GitHub.

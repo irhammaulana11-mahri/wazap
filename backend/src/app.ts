@@ -42,6 +42,7 @@ import { createPlatformService, type PlatformService } from './modules/platform/
 import { exportRoutes } from './modules/export/export.routes.js';
 import { AppError, installErrorHandling } from './http/errors.js';
 import { healthRoutes } from './modules/health/health.routes.js';
+import { docsRoutes } from './modules/docs/docs.routes.js';
 
 import { APP_VERSION } from './version.js';
 export { APP_VERSION };
@@ -131,7 +132,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     // Header keamanan dasar untuk API JSON (tidak ada konten aktif/ramai-ramai embed).
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'no-referrer');
-    reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    if (!reply.hasHeader('Content-Security-Policy')) reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
     if (!reply.hasHeader('Cache-Control')) reply.header('Cache-Control', 'no-store');
   });
 
@@ -162,6 +163,9 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   const notifier = deps.platformNotifier ?? createPlatformNotifier({ token: config.PLATFORM_TELEGRAM_BOT_TOKEN, chatId: config.PLATFORM_TELEGRAM_CHAT_ID, dashboardBaseUrl: config.DASHBOARD_BASE_URL, maxPerHour: config.PLATFORM_NOTIFY_MAX_PER_HOUR, security: config.PLATFORM_NOTIFY_SECURITY === 'true', log: app.log });
   const platform = deps.platform ?? createPlatformService(getGatewayDb(), { crypto: tryGetCredentialCrypto(config), notifier });
   const sessions = deps.sessions ?? createSessionService(getGatewayDb(), { crypto: tryGetCredentialCrypto(config) });
+
+  // Dokumentasi pemakaian (publik, statis; ADR-063)
+  app.register(docsRoutes);
 
   // Health (publik, tanpa detail internal)
   app.register(healthRoutes, {

@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dokumentasi WAZAP</title>
+<style>
+:root{--bg:#fff;--fg:#1a2230;--mut:#5b6678;--line:#e1e5ec;--code:#f3f5f9;--acc:#0b7a4b;--warn:#8a5a00;--warnbg:#fff6e0}
+@media (prefers-color-scheme:dark){:root{--bg:#10151d;--fg:#e6ebf2;--mut:#93a0b4;--line:#263040;--code:#182030;--acc:#4cc38a;--warn:#f0c36a;--warnbg:#2a2210}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:60rem;margin:0 auto;padding:1rem 1rem 4rem}
+header{padding:1.5rem 0 .5rem;border-bottom:1px solid var(--line)}
+h1{margin:.2rem 0;font-size:1.8rem} h2{margin:2.4rem 0 .6rem;font-size:1.4rem;border-bottom:1px solid var(--line);padding-bottom:.3rem}
+h3{margin:1.6rem 0 .4rem;font-size:1.1rem}
+p,li{max-width:46rem} .mut{color:var(--mut)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem .9rem;margin:.8rem 0}
+a{color:var(--acc)}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:.8rem 1rem;overflow-x:auto;font-size:.88rem;line-height:1.5}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;background:var(--code);padding:.1em .3em;border-radius:4px}
+pre code{background:none;padding:0}
+table{border-collapse:collapse;width:100%;font-size:.92rem;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:.4rem .6rem;text-align:left;vertical-align:top}
+th{background:var(--code)}
+.note{background:var(--warnbg);border-left:4px solid var(--warn);padding:.6rem .9rem;border-radius:4px;margin:1rem 0}
+.m{display:inline-block;font:600 .75rem ui-monospace,monospace;padding:.1rem .4rem;border-radius:4px;background:var(--acc);color:#fff}
+@media (prefers-color-scheme:dark){.m{color:#06240f}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>Dokumentasi WAZAP</h1>
+<p class="mut">Gateway WhatsApp multi-workspace: kirim pesan lewat REST API, terima pesan dan status lewat webhook. Dokumen ini ditulis untuk developer yang mengintegrasikan sistemnya dengan WAZAP.</p>
+<nav>
+<a href="#mulai">Mulai cepat</a><a href="#auth">Autentikasi</a><a href="#sesi">Sesi WhatsApp</a><a href="#kirim">Kirim pesan</a><a href="#media">Media</a><a href="#status">Status pesan</a><a href="#webhook">Webhook</a><a href="#verifikasi">Verifikasi tanda tangan</a><a href="#riwayat">Riwayat pengiriman</a><a href="#galat">Galat dan batas</a><a href="#praktik">Praktik baik</a>
+</nav>
+</header>
+
+<h2 id="mulai">Mulai cepat</h2>
+<p>Alamat dasar API: <code>https://api-wazap.bolinggo.org/api/v1</code>. Semua permintaan dan respons berformat JSON (kecuali unggah dan unduh media).</p>
+<ol>
+<li>Masuk ke dashboard, buka <b>Koneksi &amp; API</b>, buat <b>sesi WhatsApp</b>, lalu pindai QR dengan WhatsApp di ponsel (Perangkat tertaut). Tunggu status <code>CONNECTED</code>.</li>
+<li>Buat <b>API key</b> dengan scope <code>messages:send</code>. Nilai kunci hanya tampil sekali: simpan.</li>
+<li>Kirim pesan pertama:</li>
+</ol>
+<pre><code>curl -X POST https://api-wazap.bolinggo.org/api/v1/messages/send \
+  -H "X-API-Key: gwk_xxxxxxxx" \
+  -H "Content-Type: application/json" \
+  -d '{"session_id":"ID_SESI","to":"6281234567890","type":"text","message":"Halo dari WAZAP"}'</code></pre>
+<p>Respons <code>202</code> berarti pesan <b>diantrekan</b>, bukan sudah terkirim. Pantau hasilnya lewat <a href="#status">status pesan</a> atau <a href="#webhook">webhook</a>.</p>
+
+<h2 id="auth">Autentikasi</h2>
+<p>Untuk integrasi server-ke-server gunakan <b>API key</b>. Kirim di header <code>X-API-Key: gwk_...</code> (juga diterima sebagai <code>Authorization: Bearer gwk_...</code>). Setiap key punya <b>scope</b>; operasi di luar scope ditolak <code>403</code>.</p>
+<table>
+<tr><th>Scope</th><th>Kegunaan</th></tr>
+<tr><td><code>sessions:read</code></td><td>Lihat sesi, status, dan riwayat status</td></tr>
+<tr><td><code>sessions:write</code></td><td>Buat, ubah, hubungkan, putuskan, hapus sesi; ambil QR</td></tr>
+<tr><td><code>messages:send</code></td><td>Kirim, batalkan, ulangi pesan; unggah dan hapus media</td></tr>
+<tr><td><code>messages:read</code></td><td>Baca riwayat pesan, chat, dan media (kirim tidak mencakup baca)</td></tr>
+<tr><td><code>contacts:read</code></td><td>Baca kontak</td></tr>
+<tr><td><code>webhooks:manage</code></td><td>Kelola endpoint webhook dan riwayat pengiriman</td></tr>
+<tr><td><code>usage:read</code></td><td>Baca statistik pemakaian</td></tr>
+</table>
+<div class="note"><b>Rahasiakan API key.</b> Jangan simpan di kode aplikasi web/mobile atau repositori publik. Beri tiap integrasi key sendiri dengan scope seperlunya, dan cabut key yang bocor di dashboard (berlaku seketika). Key yang dicabut hilang permanen setelah 1 hari.</div>
+<p>Pembuatan API key dan pengelolaan workspace dilakukan di dashboard (token login), bukan dengan API key.</p>
+
+<h2 id="sesi">Sesi WhatsApp</h2>
+<p>Satu sesi = satu nomor WhatsApp yang tertaut. Status utama: <code>QR_REQUIRED</code> (menunggu dipindai), <code>CONNECTING</code>, <code>CONNECTED</code> (siap kirim), <code>DISCONNECTED</code>, <code>LOGGED_OUT</code> (tautan dicabut dari ponsel; pindai ulang).</p>
+<table>
+<tr><th>Operasi</th><th>Endpoint</th></tr>
+<tr><td>Buat sesi</td><td><span class="m">POST</span> <code>/sessions</code> {"session_name":"Toko","auto_connect":true}</td></tr>
+<tr><td>Daftar / detail</td><td><span class="m">GET</span> <code>/sessions</code>, <code>/sessions/:id</code></td></tr>
+<tr><td>Status ringkas</td><td><span class="m">GET</span> <code>/sessions/:id/status</code></td></tr>
+<tr><td>QR untuk pairing (hanya saat <code>QR_REQUIRED</code>)</td><td><span class="m">GET</span> <code>/sessions/:id/qr</code></td></tr>
+<tr><td>Hubungkan / putuskan / sambung ulang</td><td><span class="m">POST</span> <code>/sessions/:id/connect|disconnect|reconnect</code></td></tr>
+<tr><td>Riwayat perubahan status</td><td><span class="m">GET</span> <code>/sessions/:id/events</code></td></tr>
+<tr><td>Hapus (kredensial ikut dihapus)</td><td><span class="m">DELETE</span> <code>/sessions/:id</code></td></tr>
+</table>
+<p>QR adalah kredensial login WhatsApp. Tampilkan hanya kepada pemilik nomor, jangan dicatat atau dibagikan.</p>
+
+<h2 id="kirim">Kirim pesan</h2>
+<h3>Pesan teks</h3>
+<p><span class="m">POST</span> <code>/messages/send</code> (scope <code>messages:send</code>)</p>
+<pre><code>{
+  "session_id": "ID_SESI",
+  "to": "6281234567890",
+  "type": "text",
+  "message": "Halo!",
+  "priority": 5,
+  "scheduled_at": "2026-12-05T09:00:00+07:00"
+}</code></pre>
+<table>
+<tr><th>Field</th><th>Keterangan</th></tr>
+<tr><td><code>to</code></td><td>Nomor internasional 8 sampai 15 digit <b>dengan kode negara</b>, tanpa 0 di depan. Karakter <code>+</code>, spasi, <code>-</code>, <code>.</code>, <code>()</code> diabaikan. Tidak ada kode negara bawaan: <code>0812...</code> ditolak atau salah alamat, tulis <code>62812...</code>.</td></tr>
+<tr><td><code>message</code></td><td>1 sampai 4096 karakter</td></tr>
+<tr><td><code>priority</code></td><td>0 sampai 9, bawaan 5</td></tr>
+<tr><td><code>scheduled_at</code></td><td>Opsional, waktu ISO 8601, paling jauh 7 hari ke depan</td></tr>
+</table>
+<p>Respons <code>202</code>: <code>{"success":true,"data":{"job_id":"...","status":"PENDING"}}</code>. Simpan <code>job_id</code> (sama dengan <code>message_id</code> di webhook).</p>
+<p><b>Idempotensi:</b> kirim header <code>Idempotency-Key: kunci-unik-anda</code> (1 sampai 255 karakter ASCII tanpa spasi). Mengulang permintaan dengan kunci sama tidak membuat pesan ganda; respons ulang bertanda <code>Idempotent-Replayed: true</code>. Selalu pakai ini pada klien yang melakukan retry.</p>
+
+<h3>Kirim massal</h3>
+<p><span class="m">POST</span> <code>/messages/bulk</code>: sampai 100 pesan per permintaan, atomik (satu item tidak valid menolak seluruh batch), urutan kirim sesuai urutan array.</p>
+<pre><code>{"session_id":"ID_SESI","messages":[{"to":"6281234567890","message":"Halo A"},{"to":"6281999888777","message":"Halo B"}]}</code></pre>
+<p>Respons: <code>{"count":2,"jobs":[{"index":0,"to":"...","job_id":"...","status":"PENDING"}, ...]}</code>.</p>
+<div class="note">Kirim massal ke nomor yang tidak mengenal Anda berisiko membuat nomor diblokir WhatsApp. Kirim hanya ke penerima yang setuju, beri jeda, dan jangan mengirim isi identik berulang.</div>
+
+<h2 id="media">Media (gambar, video, audio, dokumen)</h2>
+<p>Ada dua cara menyertakan berkas. Pilih <b>salah satu</b>: <code>media_id</code> atau <code>url</code>.</p>
+<h3>A. Pustaka media (disarankan)</h3>
+<p>Unggah sekali, kirim berkali-kali. Berkas mentah dikirim sebagai body, maksimal <b>2 MB</b>; jenis ditentukan dari isi berkas (bukan dari ekstensi). Berkas disimpan sampai Anda menghapusnya, dihitung terhadap kuota penyimpanan workspace.</p>
+<pre><code>curl -X POST "https://api-wazap.bolinggo.org/api/v1/media?filename=promo.png" \
+  -H "X-API-Key: gwk_xxxxxxxx" \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary @promo.png
+# respons: {"success":true,"data":{"id":"MEDIA_ID","mimetype":"image/png", ...}}
+
+curl -X POST https://api-wazap.bolinggo.org/api/v1/messages/send-media \
+  -H "X-API-Key: gwk_xxxxxxxx" -H "Content-Type: application/json" \
+  -d '{"session_id":"ID_SESI","to":"6281234567890","type":"image","media_id":"MEDIA_ID","caption":"Promo hari ini"}'</code></pre>
+<p>Operasi lain: <span class="m">GET</span> <code>/media</code> (daftar, pemakaian, kuota), <code>/media/:id</code>, <code>/media/:id/content</code> (unduh); <span class="m">DELETE</span> <code>/media/:id</code>. Berkas yang masih dipakai pesan antrean ditolak dihapus (<code>MEDIA_IN_USE</code>).</p>
+<h3>B. URL publik</h3>
+<pre><code>{"session_id":"ID_SESI","to":"6281234567890","type":"document","url":"https://contoh.com/invoice.pdf","filename":"invoice.pdf","caption":"Tagihan Desember"}</code></pre>
+<p>URL harus <code>https</code> ke alamat publik (alamat internal ditolak <code>422 INVALID_MEDIA_URL</code>), tanpa redirect, ukuran maksimal 16 MB. Berkas diunduh saat pengiriman.</p>
+<table>
+<tr><th>type</th><th>Catatan</th></tr>
+<tr><td><code>image</code>, <code>video</code></td><td><code>caption</code> opsional (maks 1024 karakter)</td></tr>
+<tr><td><code>audio</code></td><td>Tanpa caption</td></tr>
+<tr><td><code>document</code></td><td><code>filename</code> dan <code>mimetype</code> opsional</td></tr>
+</table>
+
+<h2 id="status">Status pesan</h2>
+<p><span class="m">GET</span> <code>/messages/:id/status</code>, <code>/messages/:id</code> (dengan riwayat percobaan), <code>/messages</code> (daftar, filter <code>status</code>, <code>session_id</code>, <code>page</code>, <code>page_size</code>). Pembatalan: <span class="m">POST</span> <code>/messages/:id/cancel</code> (hanya <code>PENDING</code>). Ulangi: <span class="m">POST</span> <code>/messages/:id/retry</code>.</p>
+<table>
+<tr><th>Status</th><th>Arti</th></tr>
+<tr><td><code>PENDING</code></td><td>Antre, menunggu jadwal, atau menunggu retry</td></tr>
+<tr><td><code>PROCESSING</code></td><td>Sedang dikirim</td></tr>
+<tr><td><code>SENT</code></td><td>Diterima server WhatsApp (belum tentu sampai ke ponsel)</td></tr>
+<tr><td><code>DELIVERED</code> / <code>READ</code></td><td>Sampai di ponsel / dibaca (dari receipt; hanya maju, tidak mundur; tidak ada bila penerima menonaktifkan tanda baca)</td></tr>
+<tr><td><code>FAILED</code></td><td>Gagal pasti; lihat <code>last_error_code</code> (mis. <code>RECIPIENT_NOT_ON_WHATSAPP</code>, <code>MAX_ATTEMPTS_REACHED</code>, <code>MEDIA_*</code>)</td></tr>
+<tr><td><code>UNKNOWN</code>, <code>RECONCILIATION_REQUIRED</code></td><td>Terjadi galat saat kirim; pesan <b>mungkin sudah terkirim</b>. Cek ponsel sebelum mengulang; retry wajib <code>{"confirm_duplicate_risk":true}</code> karena berisiko ganda</td></tr>
+<tr><td><code>CANCELLED</code></td><td>Dibatalkan klien atau sesi dihapus</td></tr>
+</table>
+
+<h2 id="webhook">Webhook (terima pesan dan status)</h2>
+<p>Daftarkan URL <code>https</code> milik Anda, dan WAZAP akan mengirim <code>POST</code> JSON setiap ada kejadian. Atur di dashboard (<b>Koneksi &amp; API</b>, tab Webhooks) atau lewat API (scope <code>webhooks:manage</code>). Maksimal 10 endpoint per workspace. URL ke alamat internal ditolak (<code>422 INVALID_WEBHOOK_URL</code>).</p>
+<pre><code>curl -X POST https://api-wazap.bolinggo.org/api/v1/webhooks \
+  -H "X-API-Key: gwk_xxxxxxxx" -H "Content-Type: application/json" \
+  -d '{"url":"https://aplikasi-anda.com/wazap/webhook","description":"Produksi","events":["message.incoming","message.delivered","message.failed"]}'
+# respons memuat "secret": tampil SEKALI, simpan untuk verifikasi tanda tangan</code></pre>
+
+<h3>Event</h3>
+<table>
+<tr><th>Event</th><th>Kapan</th></tr>
+<tr><td><code>message.incoming</code></td><td>Pesan masuk (chat 1:1). <code>data.text</code> berisi teks atau caption, dapat <code>null</code> untuk media tanpa caption; isi media tidak dibawa</td></tr>
+<tr><td><code>message.sent</code></td><td>Pesan keluar diterima server WhatsApp</td></tr>
+<tr><td><code>message.delivered</code>, <code>message.read</code></td><td>Receipt WhatsApp</td></tr>
+<tr><td><code>message.failed</code></td><td>Gagal pasti</td></tr>
+<tr><td><code>message.unknown</code></td><td>Status tidak pasti (lihat <code>data.status</code>)</td></tr>
+<tr><td><code>message.cancelled</code></td><td>Dibatalkan</td></tr>
+<tr><td><code>session.status</code></td><td>Status sesi berubah (mis. terputus, perlu QR)</td></tr>
+<tr><td><code>webhook.test</code></td><td>Hanya dari tombol/endpoint tes, selalu terkirim tanpa memandang langganan</td></tr>
+</table>
+<p>Isi pesan keluar tidak ikut event; ambil lewat <code>GET /messages/:id</code> bila perlu. Gunakan <code>"*"</code> untuk berlangganan semua event.</p>
+
+<h3>Bentuk permintaan ke server Anda</h3>
+<pre><code>POST /wazap/webhook
+Content-Type: application/json
+X-Wazap-Event: message.incoming
+X-Wazap-Event-Id: 6f1c...      (kunci deduplikasi, tetap sama pada setiap retry)
+X-Wazap-Delivery-Id: 2b9a...
+X-Wazap-Timestamp: 1796180000
+X-Wazap-Signature: v1=9f2c...
+
+{
+  "event_id": "6f1c...",
+  "event": "message.incoming",
+  "occurred_at": "2026-12-02T03:15:00.000Z",
+  "data": {
+    "message_id": "...", "session_id": "...", "chat_id": "...",
+    "from": "6281234567890", "from_name": "Budi", "type": "text",
+    "text": "Halo, stok masih ada?", "received_at": "2026-12-02T03:15:00.000Z"
+  }
+}</code></pre>
+
+<h3>Aturan penerima</h3>
+<ul>
+<li><b>Balas cepat dengan 2xx</b> (proses berat sesudahnya, di antrean Anda). Selain 2xx, timeout, atau galat jaringan/TLS dianggap gagal.</li>
+<li><b>Redirect tidak diikuti</b> (3xx = gagal). Daftarkan URL akhir.</li>
+<li><b>Retry otomatis</b> dengan jeda yang makin panjang (eksponensial + acak) hingga 8 percobaan, lalu status <code>DEAD</code>.</li>
+<li><b>Minimal sekali (at-least-once), urutan tidak dijamin.</b> <code>message.delivered</code> bisa tiba sebelum <code>message.sent</code>. Buat penanganan <b>idempoten</b> memakai <code>event_id</code> dan jangan bergantung pada urutan.</li>
+<li><b>Endpoint dinonaktifkan otomatis</b> setelah 10 pengiriman <code>DEAD</code> berturut-turut (<code>disabled_reason: AUTO_CONSECUTIVE_FAILURES</code>). Perbaiki penerima, aktifkan lagi, lalu kirim ulang yang gagal (lihat <a href="#riwayat">riwayat</a>).</li>
+</ul>
+
+<h2 id="verifikasi">Verifikasi tanda tangan</h2>
+<p>Pastikan permintaan benar dari WAZAP. Tanda tangan = <code>v1=</code> + HMAC-SHA256 hex atas string <code>"&lt;timestamp&gt;.&lt;raw body&gt;"</code> dengan <i>secret</i> endpoint. Hitung atas <b>raw body persis seperti diterima</b> (jangan dari JSON yang sudah di-parse dan dibentuk ulang), bandingkan dengan <i>constant-time</i>, dan tolak bila selisih waktu lebih dari 300 detik.</p>
+<h3>Node.js</h3>
+<pre><code>import crypto from 'node:crypto';
+import express from 'express';
+const app = express();
+app.post('/wazap/webhook', express.raw({ type: 'application/json' }), (req, res) =&gt; {
+  const ts = req.header('X-Wazap-Timestamp') ?? '';
+  const sig = req.header('X-Wazap-Signature') ?? '';
+  const raw = req.body.toString('utf8');
+  const expected = 'v1=' + crypto.createHmac('sha256', process.env.WAZAP_SECRET)
+    .update(ts + '.' + raw).digest('hex');
+  const a = Buffer.from(sig), b = Buffer.from(expected);
+  const fresh = Math.abs(Date.now() / 1000 - Number(ts)) &lt;= 300;
+  if (!fresh || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.sendStatus(401);
+  res.sendStatus(200);                 // balas dulu
+  const evt = JSON.parse(raw);         // lalu proses; dedup dengan evt.event_id
+});</code></pre>
+<h3>PHP</h3>
+<pre><code>$raw = file_get_contents('php://input');
+$ts  = $_SERVER['HTTP_X_WAZAP_TIMESTAMP'] ?? '';
+$sig = $_SERVER['HTTP_X_WAZAP_SIGNATURE'] ?? '';
+$exp = 'v1=' . hash_hmac('sha256', $ts . '.' . $raw, getenv('WAZAP_SECRET'));
+if (abs(time() - (int)$ts) &gt; 300 || !hash_equals($exp, $sig)) { http_response_code(401); exit; }
+http_response_code(200);
+$evt = json_decode($raw, true);</code></pre>
+<h3>Python (Flask)</h3>
+<pre><code>import hmac, hashlib, time, os
+from flask import Flask, request, abort
+app = Flask(__name__)
+@app.post('/wazap/webhook')
+def hook():
+    raw = request.get_data()
+    ts = request.headers.get('X-Wazap-Timestamp', '')
+    sig = request.headers.get('X-Wazap-Signature', '')
+    exp = 'v1=' + hmac.new(os.environ['WAZAP_SECRET'].encode(), ts.encode() + b'.' + raw, hashlib.sha256).hexdigest()
+    if abs(time.time() - int(ts or 0)) &gt; 300 or not hmac.compare_digest(exp, sig):
+        abort(401)
+    evt = request.get_json()
+    return '', 200</code></pre>
+<p><b>Putar secret</b> bila bocor: <span class="m">POST</span> <code>/webhooks/:id/rotate-secret</code>. Secret lama langsung tidak berlaku, jadi perbarui penerima segera.</p>
+
+<h2 id="riwayat">Uji, riwayat, dan kirim ulang webhook</h2>
+<table>
+<tr><th>Kebutuhan</th><th>Cara</th></tr>
+<tr><td>Uji endpoint (kirim <code>webhook.test</code>)</td><td>Dashboard: tombol <b>Test Ping</b> pada endpoint. API: <span class="m">POST</span> <code>/webhooks/:id/test</code> (202; satu percobaan, tidak dihitung ke pemutus otomatis)</td></tr>
+<tr><td>Riwayat pengiriman</td><td><span class="m">GET</span> <code>/webhooks/:id/deliveries?status=PENDING|DELIVERED|DEAD&amp;page=1&amp;page_size=20</code></td></tr>
+<tr><td>Detail satu pengiriman beserta tiap percobaan (waktu, durasi, kode HTTP, kode galat)</td><td><span class="m">GET</span> <code>/webhooks/:id/deliveries/:deliveryId</code></td></tr>
+<tr><td>Kirim ulang (event_id dan delivery_id sama)</td><td><span class="m">POST</span> <code>/webhooks/:id/deliveries/:deliveryId/replay</code> (202; 409 bila masih <code>PENDING</code> atau endpoint nonaktif)</td></tr>
+<tr><td>Cek status endpoint</td><td><span class="m">GET</span> <code>/webhooks</code>: <code>active</code>, <code>consecutive_failures</code>, <code>disabled_reason</code></td></tr>
+</table>
+<pre><code># cari yang gagal, lalu kirim ulang
+curl -H "X-API-Key: gwk_xxxxxxxx" "https://api-wazap.bolinggo.org/api/v1/webhooks/WEBHOOK_ID/deliveries?status=DEAD"
+curl -X POST -H "X-API-Key: gwk_xxxxxxxx" "https://api-wazap.bolinggo.org/api/v1/webhooks/WEBHOOK_ID/deliveries/DELIVERY_ID/replay"</code></pre>
+<p>Riwayat pengiriman dihapus otomatis setelah 30 hari. Isi respons server Anda tidak disimpan; hanya kode HTTP dan kode galat.</p>
+<div class="note">Catatan dashboard: saat ini dashboard menyediakan tombol <b>Test Ping</b>. Riwayat pengiriman dan kirim ulang tersedia lewat API di atas.</div>
+
+<h2 id="galat">Format galat dan batas</h2>
+<pre><code>{ "success": false, "error": { "code": "VALIDATION_ERROR", "message": "...", "details": [] }, "request_id": "uuid" }</code></pre>
+<p>Sertakan <code>request_id</code> saat meminta bantuan.</p>
+<table>
+<tr><th>HTTP</th><th>Kode</th><th>Penyebab dan tindakan</th></tr>
+<tr><td>400</td><td><code>VALIDATION_ERROR</code></td><td>Body tidak sesuai (field tak dikenal ditolak). Lihat <code>details</code></td></tr>
+<tr><td>401</td><td><code>UNAUTHENTICATED</code></td><td>API key tidak ada, salah, kedaluwarsa, atau dicabut</td></tr>
+<tr><td>403</td><td><code>FORBIDDEN</code>, <code>WORKSPACE_SUSPENDED</code></td><td>Scope atau peran tidak cukup (<code>FORBIDDEN</code>), atau workspace ditangguhkan (<code>WORKSPACE_SUSPENDED</code>)</td></tr>
+<tr><td>404</td><td><code>NOT_FOUND</code></td><td>Sumber daya tidak ada di workspace Anda</td></tr>
+<tr><td>409</td><td><code>SESSION_UNAVAILABLE</code></td><td>Sesi belum <code>CONNECTED</code>. Cek status dan QR</td></tr>
+<tr><td>409</td><td><code>INVALID_STATE</code>, <code>CONFIRMATION_REQUIRED</code>, <code>QUOTA_EXCEEDED</code>, <code>MEDIA_IN_USE</code></td><td>Keadaan tidak mengizinkan, perlu konfirmasi, kuota habis, atau berkas masih dipakai</td></tr>
+<tr><td>422</td><td><code>IDEMPOTENCY_CONFLICT</code>, <code>INVALID_MEDIA_URL</code>, <code>INVALID_WEBHOOK_URL</code>, <code>DUPLICATE_ITEM</code></td><td>Kunci idempotensi dipakai dengan isi berbeda; URL tidak valid atau internal; item ganda di batch</td></tr>
+<tr><td>429</td><td><code>RATE_LIMITED</code>, <code>QUEUE_FULL</code></td><td>Terlalu banyak permintaan atau antrean penuh. Hormati header <code>Retry-After</code> (detik)</td></tr>
+<tr><td>413, 415</td><td><code>PAYLOAD_TOO_LARGE</code>, <code>UNSUPPORTED_MEDIA_TYPE</code></td><td>Unggahan melebihi 2 MB, atau jenis berkas di luar daftar yang diizinkan (gambar, video, audio, dokumen umum)</td></tr>
+<tr><td>5xx</td><td><code>INTERNAL_ERROR</code>, <code>SERVICE_UNAVAILABLE</code></td><td>Coba lagi dengan jeda; pakai <code>Idempotency-Key</code></td></tr>
+</table>
+<h3>Batas bawaan</h3>
+<table>
+<tr><th>Hal</th><th>Batas</th></tr>
+<tr><td>Teks pesan</td><td>4096 karakter</td></tr>
+<tr><td>Pesan per batch massal</td><td>100</td></tr>
+<tr><td>Unggah pustaka media</td><td>2 MB per berkas; kuota total per workspace (bawaan 100 MB, diatur pemilik platform)</td></tr>
+<tr><td>Media dari URL</td><td>16 MB</td></tr>
+<tr><td>Laju permintaan</td><td>Per IP dan per workspace (bawaan 600 dan 1200 per menit; dibagi semua pengguna dan API key)</td></tr>
+<tr><td>Kuota workspace (sesi, API key, anggota, pesan per menit)</td><td>Diatur pemilik platform; dapat dilihat di Pengaturan</td></tr>
+<tr><td>Endpoint webhook</td><td>10 per workspace</td></tr>
+</table>
+
+<h2 id="praktik">Praktik baik</h2>
+<ul>
+<li>Selalu pakai <code>Idempotency-Key</code> pada pengiriman, agar retry jaringan tidak menggandakan pesan.</li>
+<li>Jangan menganggap <code>202</code> sebagai terkirim. Tentukan hasil akhir dari webhook <code>message.sent|delivered|failed</code>.</li>
+<li>Jawab webhook dengan 2xx secepatnya, deduplikasi memakai <code>event_id</code>, dan tahan terhadap urutan acak.</li>
+<li>Pantau <code>GET /webhooks</code> untuk endpoint yang nonaktif otomatis, dan pantau <code>DEAD</code> di riwayat pengiriman.</li>
+<li>Pantau status sesi (<code>session.status</code>); sesi <code>LOGGED_OUT</code> perlu pindai QR ulang oleh pemilik nomor.</li>
+<li>Patuhi kebijakan WhatsApp: hanya kirim ke penerima yang bersedia, hindari pesan massal identik, dan beri jeda. Pelanggaran dapat membuat nomor diblokir oleh WhatsApp, di luar kendali WAZAP.</li>
+<li>Satu API key per integrasi dengan scope minimum; putar secret webhook secara berkala.</li>
+</ul>
+<p class="mut">Spesifikasi mesin-baca (OpenAPI) tersedia untuk pemilik workspace di repositori proyek: <code>docs/02_BACKEND/openapi.json</code>.</p>
+</div>
+</body>
+</html>

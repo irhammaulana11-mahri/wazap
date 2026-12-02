@@ -37,6 +37,10 @@
         proxy_pass http://wazap_api;
     }
 
+    # Dokumentasi pemakaian (HTML statis dari API; ADR-063). Hanya jalur ini, bukan seluruh /docs/*.
+    location = /docs  { proxy_pass http://wazap_api; }
+    location = /docs/ { proxy_pass http://wazap_api; }
+
     location /health/ {
         proxy_pass http://wazap_api;
     }

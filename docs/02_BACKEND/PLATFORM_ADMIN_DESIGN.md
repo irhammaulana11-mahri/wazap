@@ -34,7 +34,7 @@ Perubahan dari sekarang: semua hak `ADMIN` (webhook, API key, alarm, ekspor, aud
     5.  **Kuota bawaan workspace baru** (tabel satu baris `platform_defaults`, dipakai saat registrasi).
     6.  **Audit platform** (siapa, aksi, workspace, sebelum/sesudah, alasan, IP, waktu).
     7.  **Status cadangan (hanya baca)** (bagian 7).
--   **v1.1 (setelah v1 stabil):** kelola akun pemilik: nonaktifkan/aktifkan akun (`users.status`), terbitkan kode pemulihan (menggantikan CLI), TOTP wajib untuk platform admin.
+-   **v1.1 (SELESAI di backend 2026-12-04, ADR-065):** kelola akun pemilik: nonaktifkan/aktifkan akun (`users.status`), terbitkan kode pemulihan (menggantikan CLI), TOTP wajib untuk platform admin.
 -   **Transparansi:** setiap perubahan oleh platform tercatat juga di log audit workspace ("diubah oleh platform", tanpa identitas operator pribadi), supaya OWNER tahu kuotanya bukan berubah sendiri.
 
 ## 3A. Keamanan konsol di host yang sama (usulan, menunggu konfirmasi)

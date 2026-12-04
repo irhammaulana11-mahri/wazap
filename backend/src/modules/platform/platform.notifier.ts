@@ -16,7 +16,7 @@ export type PlatformEvent =
   | { kind: 'login'; adminEmail: string; method: 'totp' | 'recovery'; recoveryRemaining: number; ip?: string }
   | { kind: 'otp_failed'; adminEmail: string; purpose: string; consecutive: number; ip?: string }
   | { kind: 'locked'; adminEmail: string; purpose: string; ip?: string }
-  | { kind: 'change'; adminEmail: string; action: 'approve' | 'reject' | 'suspend' | 'activate' | 'quota' | 'defaults'; workspaceName?: string; tenantId?: string; detail?: string; ip?: string };
+  | { kind: 'change'; adminEmail: string; action: 'approve' | 'reject' | 'suspend' | 'activate' | 'quota' | 'defaults' | 'account_disable' | 'account_enable' | 'recovery_issue'; workspaceName?: string; tenantId?: string; detail?: string; ip?: string };
 export interface PlatformNotifier {
   readonly enabled: boolean;
   /** Fire-and-forget; tidak pernah melempar dan tidak menunggu pengiriman. */
@@ -63,6 +63,7 @@ export function buildRegistrationText(i: { tenantId: string; tenantName: string;
 
 const ACTION_LABEL: Record<Extract<PlatformEvent, { kind: 'change' }>['action'], string> = {
   approve: 'Setujui pendaftaran', reject: 'Tolak pendaftaran', suspend: 'Tangguhkan workspace', activate: 'Aktifkan workspace', quota: 'Ubah kuota workspace', defaults: 'Ubah kuota bawaan',
+  account_disable: 'Nonaktifkan akun pemilik', account_enable: 'Aktifkan akun pemilik', recovery_issue: 'Terbitkan kode pemulihan pemilik',
 };
 const ts = (d: Date) => `${d.toISOString().replace('T', ' ').slice(0, 19)} UTC`;
 /** IP dari server (req.ip), bukan dari pengguna: hanya karakter alamat IP yang lolos (angka heksa, titik, titik dua), maksimal 45; tidak dinetralkan agar mudah dibaca. */

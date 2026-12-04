@@ -192,7 +192,7 @@ export const PlatformWorkspace = z.looseObject({
 });
 export const PlatformWorkspaceDetail = PlatformWorkspace.extend({
   members_by_role: z.record(z.string(), z.number().int()), pending_invitations: z.number().int(),
-  owner_accounts: z.array(z.looseObject({ user_id: z.string(), email: z.string().nullable(), status: z.string() })),
+  owner_accounts: z.array(z.looseObject({ user_id: z.string(), email: z.string().nullable(), status: z.string(), account_status: z.enum(['ACTIVE', 'DISABLED']), other_workspaces: z.number().int(), platform_admin: z.boolean() })),
   quota_used: z.looseObject({ sessions: z.number().int(), api_keys: z.number().int(), members: z.number().int(), storage_bytes: z.number().optional(), storage_mb: z.number().int().optional() }),
   minimums: PLimits, ceilings: PLimits,
   history: z.array(z.looseObject({ id: z.union([z.number(), z.string()]), admin_email: z.string(), action: z.string(), details: z.record(z.string(), z.unknown()), reason: z.string().nullable(), created_at: z.string() })),
@@ -212,6 +212,8 @@ export const PlatformBackupStatus = z.looseObject({
 export const MediaFile = named('MediaFile', z.looseObject({ id: Uuid, kind: z.enum(['image', 'video', 'audio', 'document']), mimetype: str, filename: str, size_bytes: int, created_at: Dt }));
 export const MediaDeleted = z.looseObject({ id: Uuid });
 export const MediaListMeta = z.looseObject({ page: int, page_size: int, total: int, used_bytes: z.number(), limit_bytes: z.number().nullable(), max_upload_bytes: int });
+export const PlatformOwnerStatus = z.looseObject({ user_id: z.string(), account_status: z.enum(['ACTIVE', 'DISABLED']) });
+export const PlatformRecoveryCodes = z.looseObject({ user_id: z.string(), email: z.string(), recovery_codes: z.array(z.string()) });
 export const PlatformDecision = z.looseObject({ id: z.string(), status: z.enum(['ACTIVE', 'REJECTED']), decided_at: z.string() });
 export const RegistrationPending = named('RegistrationPending', z.looseObject({ status: z.literal('PENDING_APPROVAL'), user: z.looseObject({ id: Uuid, email: str }), tenant: z.looseObject({ id: Uuid, name: str, slug: str }), recovery_codes: z.array(str) }));
 export const PlatformSuspension = z.looseObject({ id: z.string(), status: z.enum(['ACTIVE', 'SUSPENDED']), suspended_at: z.string().nullable(), sessions_affected: z.number().int() });

@@ -6,9 +6,10 @@ import type { GatewayDb } from '../../database/gateway.js';
 import { config } from '../../config/env.js';
 import { LIMIT_KEYS, LIMIT_SPEC, readLimits, type LimitKey } from '../tenant/settings.service.js';
 import { transitionSession } from '../sessions/lifecycle.js';
+import { issueRecoverySet, readAccount, setAccountStatus } from '../identity/account-admin.js';
 import { auditPlatform } from './platform.audit.js';
 import type { PlatformAdmin, RequestMeta } from './platform.service.js';
-import type { PlatformEvent, PlatformNotifier } from './platform.notifier.js';
+import { maskEmail, type PlatformEvent, type PlatformNotifier } from './platform.notifier.js';
 
 /**
  * Operasi workspace untuk konsol platform (ADR-054). BATAS KUASA: hanya metadata dan agregat. Setiap kueri di sini memilih kolom satu per satu dan TIDAK PERNAH menyentuh
@@ -109,7 +110,58 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
     });
   }
 
+  /**
+   * Akun OWNER (ADR-065). Hanya akun yang OWNER di workspace pada URL (selain itu 404, sama dengan tidak ada). Akun platform admin tidak pernah dapat disentuh dari konsol
+   * (cegah satu admin mengambil alih admin lain atau mengunci diri). Dipakai sebagai pra-periksa tanpa mengonsumsi kode, lalu diulang dengan penguncian di transaksi tulis.
+   */
+  async function checkOwner(c: pg.PoolClient, tenantId: string, userId: string, need: 'ACTIVE' | 'DISABLED', lock: boolean) {
+    const m = (await c.query(
+      `SELECT 1 FROM tenant_memberships m JOIN tenants t ON t.id = m.tenant_id WHERE m.tenant_id = $1 AND m.user_id = $2 AND m.role = 'OWNER' AND t.status <> 'DELETED'`, [tenantId, userId])).rowCount;
+    if (!m) throw new AppError('NOT_FOUND', 404, 'Akun pemilik tidak ditemukan di workspace ini');
+    if ((await c.query('SELECT 1 FROM platform_admins WHERE user_id = $1', [userId])).rowCount) throw new AppError('PROTECTED_ACCOUNT', 409, 'Akun admin platform hanya dapat diubah lewat CLI di server');
+    const account = await readAccount(c, userId, lock);
+    if (!account) throw new AppError('NOT_FOUND', 404, 'Akun pemilik tidak ditemukan di workspace ini');
+    if (account.status !== need) throw new AppError('INVALID_STATE', 409, need === 'ACTIVE' ? 'Akun sedang nonaktif' : 'Akun sudah aktif');
+    return account;
+  }
+
+  async function ownerOp<R>(admin: PlatformAdmin, tenantId: string, userId: string, reason: string, otp: string, meta: RequestMeta,
+    o: { need: 'ACTIVE' | 'DISABLED'; purpose: string; action: 'account.disabled' | 'account.enabled' | 'account.recovery_issued'; event: 'account_disable' | 'account_enable' | 'recovery_issue';
+      apply: (c: pg.PoolClient, email: string) => Promise<R> }): Promise<R> {
+    if (!UUID_RE.test(tenantId) || !UUID_RE.test(userId)) throw new AppError('NOT_FOUND', 404, 'Akun pemilik tidak ditemukan di workspace ini');
+    await db.tx({ platform: true }, (c) => checkOwner(c, tenantId, userId, o.need, false));
+    await deps.requireOtp(admin, otp, o.purpose, meta);
+    let wsName = '', email = '';
+    const out = await db.tx({ platform: true }, async (c) => {
+      email = (await checkOwner(c, tenantId, userId, o.need, true)).email;
+      wsName = ((await c.query('SELECT name FROM tenants WHERE id = $1', [tenantId])).rows[0]?.name as string | undefined) ?? '';
+      const result = await o.apply(c, email);
+      await auditPlatform(c, { adminUserId: admin.userId, adminEmail: admin.email, action: o.action, tenantId, details: { user_id: userId, email }, reason, ...meta });
+      // Akun berlaku lintas workspace: jejak transparansi di SETIAP workspace tempat akun ini anggota (tanpa alasan dan tanpa identitas operator).
+      await c.query(
+        `INSERT INTO audit_logs (tenant_id, actor_user_id, actor_email, actor_role, action, target_type, target_id, target_email, details, ip, request_id)
+         SELECT m.tenant_id, NULL, 'platform', NULL, $2, 'account', $1::text, $3, '{"source":"platform"}'::jsonb, NULL, $4 FROM tenant_memberships m WHERE m.user_id = $1::uuid`,
+        [userId, o.action, email, meta.requestId?.slice(0, 64) ?? null]);
+      return result;
+    });
+    emit({ kind: 'change', action: o.event, adminEmail: admin.email, workspaceName: wsName, tenantId, detail: maskEmail(email), ip: meta.ip });
+    return out;
+  }
+
   return {
+    disableOwner: (admin: PlatformAdmin, tenantId: string, userId: string, reason: string, otp: string, meta: RequestMeta = {}) =>
+      ownerOp(admin, tenantId, userId, reason, otp, meta, { need: 'ACTIVE', purpose: 'account_disable', action: 'account.disabled', event: 'account_disable',
+        apply: async (c) => { await setAccountStatus(c, userId, 'DISABLED'); return { user_id: userId, account_status: 'DISABLED' as const }; } }),
+
+    enableOwner: (admin: PlatformAdmin, tenantId: string, userId: string, reason: string, otp: string, meta: RequestMeta = {}) =>
+      ownerOp(admin, tenantId, userId, reason, otp, meta, { need: 'DISABLED', purpose: 'account_enable', action: 'account.enabled', event: 'account_enable',
+        apply: async (c) => { await setAccountStatus(c, userId, 'ACTIVE'); return { user_id: userId, account_status: 'ACTIVE' as const }; } }),
+
+    /** Kode pemulihan untuk pemilik yang kehilangan akses. SIAPA PUN yang memegang kode dapat mengambil alih akun: identitas pemohon wajib dipastikan di luar sistem (RUNBOOK P27). */
+    issueOwnerRecovery: (admin: PlatformAdmin, tenantId: string, userId: string, reason: string, otp: string, meta: RequestMeta = {}) =>
+      ownerOp(admin, tenantId, userId, reason, otp, meta, { need: 'ACTIVE', purpose: 'recovery_issue', action: 'account.recovery_issued', event: 'recovery_issue',
+        apply: async (c, email) => ({ user_id: userId, email, recovery_codes: await issueRecoverySet(c, userId) }) }),
+
     async listWorkspaces(o: { q?: string; status?: TenantStatusFilter; page: number; pageSize: number }) {
       const statuses = o.status === 'ALL' ? ['PENDING', 'ACTIVE', 'SUSPENDED', 'DELETED', 'REJECTED'] : o.status ? [o.status] : ['ACTIVE', 'SUSPENDED'];
       const pat = o.q ? like(o.q.trim()) : null;
@@ -130,6 +182,12 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
         const roles = (await c.query(`SELECT role, count(*)::int n FROM tenant_memberships WHERE tenant_id = $1 GROUP BY role`, [id])).rows as { role: string; n: number }[];
         const owners = (await c.query(
           `SELECT user_id, member_email AS email, status FROM tenant_memberships WHERE tenant_id = $1 AND role = 'OWNER' ORDER BY created_at, user_id`, [id])).rows as { user_id: string; email: string | null; status: string }[];
+        const accounts = [];
+        for (const o of owners) {
+          const other = (await c.query(`SELECT count(*)::int n FROM tenant_memberships m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = $1 AND m.tenant_id <> $2 AND t.status <> 'DELETED'`, [o.user_id, id])).rows[0].n as number;
+          const isAdmin = !!(await c.query('SELECT 1 FROM platform_admins WHERE user_id = $1', [o.user_id])).rowCount;
+          accounts.push({ ...o, account_status: (await readAccount(c, o.user_id))?.status ?? 'DISABLED', other_workspaces: other, platform_admin: isAdmin });
+        }
         const pendingInvites = (await c.query(`SELECT count(*)::int n FROM tenant_invitations WHERE tenant_id = $1 AND status = 'PENDING' AND expires_at > now()`, [id])).rows[0].n as number;
         const lim = await readLimits(c, id);
         const history = (await c.query(
@@ -138,7 +196,7 @@ export function createWorkspaceOps(db: GatewayDb, deps: { requireOtp: (admin: Pl
           ...shape(row),
           members_by_role: Object.fromEntries(roles.map((r) => [r.role, r.n])) as Record<string, number>,
           pending_invitations: pendingInvites,
-          owner_accounts: owners,
+          owner_accounts: accounts,
           quota_used: lim.used,        // definisi "terpakai" yang sama dengan penolakan pembuatan (anggota termasuk undangan tertunda)
           minimums: lim.minimums, ceilings: lim.ceilings,
           history,

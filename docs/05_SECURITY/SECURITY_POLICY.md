@@ -199,3 +199,9 @@ Penangguhan oleh platform ditegakkan di SEMUA jalur, bukan hanya di pintu masuk:
 
 -   Login konsol, kode TOTP salah, penguncian akun admin, dan perubahan penting (setujui/tolak, tangguhkan/aktifkan, kuota) diberitahukan ke pemilik platform lewat Telegram agar aktivitas asing cepat terlihat. Pesan memuat surel admin tersamar dan IP (disaring ke karakter alamat IP), tidak pernah kode TOTP/pemulihan, token, kata sandi, atau alasan internal. Pembatas per kategori menahan banjir. Diuji tidak menunda atau menggagalkan login/perubahan dan tidak terkirim bila operasi gagal.
 -   **Risiko tersisa:** kata sandi salah pada langkah 1 dan aksi CLI tidak diberitahukan; pesan dapat hilang (restart API, Telegram tidak terjangkau; audit platform tetap sumber kebenaran); siapa pun yang membaca obrolan notifikasi melihat IP login dan nama workspace; penyerang yang menguasai server dapat mematikan pesan.
+
+### Kelola akun pemilik dari konsol platform (ADR-065)
+
+-   Penerbitan kode pemulihan = kemampuan mengambil alih akun. Pagar: TOTP segar, alasan, audit platform dan audit workspace, notifikasi Telegram, akun admin platform dikecualikan.
+-   Konsol tidak pernah membaca atau mengubah kata sandi; kode hanya ada di satu respons `no-store` dan tidak masuk log, audit, atau notifikasi (diuji).
+-   **Risiko tersisa:** admin platform yang disusupi dapat mengambil alih akun pemilik; verifikasi identitas pemohon tidak dapat ditegakkan perangkat lunak; menonaktifkan akun tidak mematikan API key atau sesi WhatsApp workspace.

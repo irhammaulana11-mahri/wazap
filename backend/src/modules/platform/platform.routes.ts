@@ -20,6 +20,7 @@ const PatchDefaultsBody = z.strictObject({ ...QuotaFields, reason: Reason, otp: 
 const ReasonOtpBody = z.strictObject({ reason: Reason, otp: Otp });
 const ApproveBody = z.strictObject({ reason: Reason.optional(), otp: Otp });
 const IdParams = z.strictObject({ id: z.string().min(1).max(64) });
+const OwnerParams = z.strictObject({ id: z.string().min(1).max(64), userId: z.string().min(1).max(64) });
 const Paging = { page: z.coerce.number().int().min(1).max(100000).default(1), page_size: z.coerce.number().int().min(1).max(100).default(25) };
 const WorkspacesQuery = z.strictObject({ q: z.string().trim().min(1).max(100).optional(), status: z.enum(['ACTIVE', 'SUSPENDED', 'DELETED', 'PENDING', 'REJECTED', 'ALL']).optional(), ...Paging });
 const AuditQuery = z.strictObject({ tenant_id: z.string().min(1).max(64).optional(), action: z.string().regex(/^[a-z_]+\.[a-z_]+$/).max(48).optional(), ...Paging });
@@ -91,6 +92,14 @@ export async function platformRoutes(app: FastifyInstance, { platform, limiter }
     mutateLimit(req);
     return ok(await platform.rejectWorkspace(req.platformAdmin!, id, b.reason, b.otp, meta(req)));
   });
+  // Akun OWNER (ADR-065): badan dan pagar sama dengan perubahan lain (alasan + TOTP segar); respons tidak di-cache (hook di atas).
+  for (const [path, op] of [['disable', 'disableOwner'], ['enable', 'enableOwner'], ['recovery-codes', 'issueOwnerRecovery']] as const) {
+    app.post(`/platform/workspaces/:id/owners/:userId/${path}`, { preHandler: [authenticate] }, async (req) => {
+      const { id, userId } = OwnerParams.parse(req.params); const b = ReasonOtpBody.parse(req.body);
+      mutateLimit(req);
+      return ok(await platform[op](req.platformAdmin!, id, userId, b.reason, b.otp, meta(req)));
+    });
+  }
   app.get('/platform/defaults', { preHandler: [authenticate] }, async () => ok(await platform.getDefaults()));
   app.patch('/platform/defaults', { preHandler: [authenticate] }, async (req) => {
     const b = PatchDefaultsBody.parse(req.body);
@@ -117,6 +126,9 @@ export const routeContracts: Record<string, RouteContract> = {
   'POST /platform/workspaces/:id/activate': { params: IdParams, body: ReasonOtpBody },
   'POST /platform/workspaces/:id/approve': { params: IdParams, body: ApproveBody },
   'POST /platform/workspaces/:id/reject': { params: IdParams, body: ReasonOtpBody },
+  'POST /platform/workspaces/:id/owners/:userId/disable': { params: OwnerParams, body: ReasonOtpBody },
+  'POST /platform/workspaces/:id/owners/:userId/enable': { params: OwnerParams, body: ReasonOtpBody },
+  'POST /platform/workspaces/:id/owners/:userId/recovery-codes': { params: OwnerParams, body: ReasonOtpBody },
   'PATCH /platform/defaults': { body: PatchDefaultsBody },
   'GET /platform/audit': { query: AuditQuery },
 };

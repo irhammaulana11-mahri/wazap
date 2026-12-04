@@ -573,3 +573,11 @@ Workspace `SUSPENDED` (oleh platform): token akses, API key, refresh, pindah wor
 -   `DELETE /media/:id` -> `200 {id}`; `409 MEDIA_IN_USE` bila masih dirujuk pesan PENDING/PROCESSING. Permanen.
 -   `POST /messages/send-media`: isi **tepat satu** dari `url` atau `media_id` (UUID). Dengan `media_id`: `type` harus sama dengan jenis berkas (`422 MEDIA_TYPE_MISMATCH`), berkas tidak ada atau milik workspace lain `422 MEDIA_NOT_FOUND`, `mimetype` dilarang (`400`), `filename` hanya untuk `document` (bawaan: nama berkas di pustaka). Riwayat pesan: `media {url|null, media_id|null, filename, mimetype}` (klien WAJIB menangani `url: null`).
 -   Kuota: `tenant_settings.max_storage_mb` (bawaan 100). `GET /tenant/settings`: `limits.max_storage_mb`, `ceilings`, `minimums` (0), `used.storage_bytes` (persis) dan `used.storage_mb` (dibulatkan ke atas). Konsol platform: `limits.max_storage_mb` dan `used.storage_bytes/storage_mb` pada daftar dan detail workspace, `PATCH /platform/workspaces/:id/quotas` dan `PATCH /platform/defaults` menerima `max_storage_mb` (`409 LIMIT_BELOW_USAGE` bila di bawah pemakaian).
+
+## Akun pemilik lewat konsol platform (ADR-065)
+
+-   `GET /platform/workspaces/:id`: `owner_accounts[]` = `{user_id, email, status (keanggotaan), account_status: ACTIVE|DISABLED, other_workspaces, platform_admin}`.
+-   `POST /platform/workspaces/:id/owners/:userId/disable` dan `/enable`, body `{reason, otp}` -> `{user_id, account_status}`.
+-   `POST /platform/workspaces/:id/owners/:userId/recovery-codes`, body `{reason, otp}` -> `{user_id, email, recovery_codes[8]}` (sekali tampil; kode lama hangus; dipakai di `POST /auth/reset-password`).
+-   Galat: `404` (bukan OWNER workspace itu), `409 PROTECTED_ACCOUNT` (admin platform), `409 INVALID_STATE` (status akun tidak cocok), `401 INVALID_OTP`, `429`.
+-   Aksi audit baru: `account.disabled`, `account.enabled`, `account.recovery_issued`.

@@ -78,3 +78,11 @@ test('pustaka media: modul platform hanya membaca agregat pemakaian (sum(size_by
     assert.doesNotMatch(src, /(DELETE\s+FROM|INSERT\s+INTO|UPDATE)\s+media_files/i, `${f}: platform tidak menulis media_files`);
   }
 });
+
+test('operasi akun pemilik (ADR-065): berkas identity yang dipakai platform sempit dan tidak pernah menyentuh kata sandi', () => {
+  const src = strip(fs.readFileSync(path.resolve(DIR, '../identity/account-admin.ts'), 'utf8'));
+  assert.doesNotMatch(src, /password/i, 'kata sandi tidak boleh dibaca atau diubah');
+  const tables = new Set([...src.matchAll(/\b(?:FROM|JOIN|INTO|UPDATE)\s+([a-z_]+)/g)].map((m) => m[1]));
+  assert.deepEqual([...tables].sort(), ['refresh_tokens', 'users']);
+  assert.doesNotMatch(src, /\bemail\s*=/, 'surel akun tidak boleh diubah');
+});

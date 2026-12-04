@@ -159,3 +159,5 @@ Uji mutasi (semua menggagalkan tes): netralisasi formula, pra-hitung, batas atas
 -   **Simulasi CI lokal:** klaster PostgreSQL kosong (`initdb`) + role non-superuser, lalu `WAZAP_CONTRACT_CHECK=1 MIN_TESTS=500 backend/scripts/ci-test.sh` (lihat langkah di `.github/workflows/ci.yml`).
 -   **Tes penerimaan frontend yang belum dikerjakan** diletakkan di `backend/test/pending/` (di luar `npm test`) dengan skrip `test:accept:*`; setelah frontend lulus, pindahkan ke `backend/test/` agar menjadi pagar permanen. Contoh: `frontend-webhooks.test.ts` (dipindah ke `test/` pada 2026-12-02 setelah lulus).
 -   **Berkas tes dijalankan berurutan** (`--test-concurrency=1`, 2026-12-04): semua berkas memakai satu database, dan jalan paralel sesekali gagal acak (deadlock `40P01`, `rotate-keys`/RLS). Suite menjadi lebih lambat (sekitar 2 menit).
+
+-   **Kelola akun pemilik** (`platform-owner-accounts.test.ts`, ADR-065): sesi mati saat nonaktif dan tidak hidup lagi saat aktif, kode lama hangus, kode tidak bocor ke audit/notifikasi, pagar OWNER/workspace/admin platform, kode TOTP tidak terkonsumsi pada keadaan salah.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased --- Kelola akun pemilik dari konsol platform (2026-12-04)
+
+-   Backend (ADR-065, tanpa migrasi): nonaktifkan/aktifkan akun OWNER dan terbitkan kode pemulihan, dengan TOTP segar, alasan, audit, dan notifikasi Telegram. Detail workspace memuat status akun. RUNBOOK P27.
+-   Frontend belum ada: prompt `FRONTEND_PLATFORM_OWNERS_PROMPT.md`, tes `npm run test:accept:owners`.
+
 ## Unreleased --- Label draf halaman privasi (2026-12-04)
 
 -   Pemilik layanan menyetujui isi `/privacy`; label draf sudah dihapus dan tesnya bagian dari `npm test`. Perubahan angka retensi di backend harus diikuti perubahan halaman ini.

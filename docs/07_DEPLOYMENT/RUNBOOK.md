@@ -181,3 +181,18 @@ Lewat konsol platform (`POST /platform/workspaces/:id/suspend` dan `/activate`, 
 8. **Pemantau:** `monitor.env` ikut diubah skrip (`MON_DISK_PATHS`). Setelah itu pastikan alarm disk tidak memberi pesan "jalur tidak ada".
 
 **Pembatalan:** `umount /srv/data`, kembalikan fstab, mount di nama lama, lalu salin balik berkas `*.bak-<waktu>` ke nama aslinya (`mv`), restart. Tidak ada data yang dipindah atau dihapus oleh WAZAP, jadi pembatalan hanya mengembalikan nama dan konfigurasi.
+
+### P27. Pemilik kehilangan akses, atau akunnya diambil alih (ADR-065)
+
+**Lupa kata sandi dan kehilangan kode pemulihan:**
+1. **Pastikan identitas pemohon di luar sistem** (telepon ke nomor yang sudah Anda kenal, atau tatap muka). Jangan percaya permintaan yang hanya lewat chat atau email. Kode pemulihan = kunci akun.
+2. Konsol `/platform` -> detail workspace -> akun pemilik -> **Terbitkan kode pemulihan** (alasan + TOTP). Perhatikan "anggota di N workspace lain": kode berlaku untuk seluruh akun.
+3. Serahkan SATU kode lewat kanal terverifikasi; pemilik memakainya di halaman lupa kata sandi, lalu menyimpan kode pemulihan baru dari profilnya.
+4. Cadangan lewat server (konsol mati): `npm run admin:recovery-code -- --email <email>` (lihat RECOVERY_SOP.md).
+
+**Akun diambil alih:**
+1. **Nonaktifkan akun** (memutus semua sesi login).
+2. **Tangguhkan workspace** juga: API key, sesi WhatsApp, dan webhook TIDAK ikut mati bila hanya akunnya yang nonaktif.
+3. Periksa log audit workspace (anggota, undangan, API key, webhook baru). Setelah identitas pemilik pasti: aktifkan akun, terbitkan kode pemulihan, pemilik mengganti kata sandi dan mencabut API key serta webhook asing, lalu aktifkan workspace.
+
+**Akun admin platform** tidak dapat diubah dari konsol; gunakan CLI di server (P18).

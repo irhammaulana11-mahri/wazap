@@ -28,6 +28,8 @@ import { InviteAcceptPage } from './pages/InviteAcceptPage';
 import { JoinPage } from './pages/JoinPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { RestoreWorkspacePage } from './pages/RestoreWorkspacePage';
+import { PrivacyPage } from './pages/PrivacyPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 
 // Platform Admin Modules (ADR-054)
 import { platformSession } from './services/platformApi';
@@ -95,6 +97,7 @@ const AppRoutes: React.FC = () => {
       <Route path="/join" element={<JoinPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/restore-workspace" element={<RestoreWorkspacePage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
 
       {/* Platform Admin Routes */}
       <Route path="/platform/login" element={<PlatformLoginPage />} />
@@ -140,7 +143,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/profile" element={<ProfilePage />} />
       </Route>
 
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 };

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { platformApi } from '../../services/platformApi';
 import { ApiError } from '../../services/api';
+import { usePageMeta } from '../../hooks/usePageMeta';
 import {
   Server,
   KeyRound,
@@ -19,6 +20,10 @@ import {
 } from 'lucide-react';
 
 export const PlatformLoginPage: React.FC = () => {
+  usePageMeta(
+    'Masuk Konsol Platform',
+    'Autentikasi operator pemilik platform WAZAP Gateway menggunakan kata sandi dan verifikasi TOTP MFA.'
+  );
   const navigate = useNavigate();
   const [step, setStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState('');

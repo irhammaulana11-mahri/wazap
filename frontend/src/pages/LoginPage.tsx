@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { usePageMeta } from '../hooks/usePageMeta';
 import {
   Lock,
   Mail,
@@ -17,6 +18,10 @@ import {
 } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
+  usePageMeta(
+    'Masuk',
+    'Masuk ke dashboard WAZAP Gateway untuk mengelola sesi WhatsApp, pesan, dan integrasi API workspace Anda.'
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -301,6 +306,11 @@ export const LoginPage: React.FC = () => {
               Workspace pernah dihapus?{' '}
               <Link to="/restore-workspace" className="font-bold text-amber-600 hover:text-amber-700 hover:underline">
                 Pulihkan Workspace (30 Hari)
+              </Link>
+            </div>
+            <div>
+              <Link to="/privacy" className="text-slate-400 hover:text-emerald-600 hover:underline">
+                Kebijakan Privasi
               </Link>
             </div>
           </div>

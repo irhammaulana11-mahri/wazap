@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { RecoveryCodeModal } from '../components/auth/RecoveryCodeModal';
 import {
   Lock,
@@ -22,6 +23,10 @@ import {
 } from 'lucide-react';
 
 export const RegisterPage: React.FC = () => {
+  usePageMeta(
+    'Daftar Workspace',
+    'Daftarkan workspace baru di WAZAP Gateway untuk mengelola koneksi WhatsApp, tim, dan integrasi REST API.'
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [tenantName, setTenantName] = useState('');
@@ -189,11 +194,11 @@ export const RegisterPage: React.FC = () => {
       </div>
 
       {/* Right Column: Modern Registration Form */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 bg-slate-950 lg:bg-slate-50 relative">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-12 bg-slate-950 lg:bg-slate-50 relative">
         {/* Mobile Background Ambient Glow */}
         <div className="lg:hidden absolute -top-24 -left-24 w-72 h-72 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none" />
 
-        <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-8 sm:p-10 border border-slate-100 relative z-10">
+        <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 sm:p-10 border border-slate-100 relative z-10">
           {pendingData ? (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="text-center space-y-2">
@@ -412,6 +417,11 @@ export const RegisterPage: React.FC = () => {
                   Punya kode workspace?{' '}
                   <Link to="/join" className="font-bold text-emerald-600 hover:text-emerald-700 hover:underline">
                     Gabung Workspace
+                  </Link>
+                </div>
+                <div>
+                  <Link to="/privacy" className="text-slate-400 hover:text-emerald-600 hover:underline">
+                    Kebijakan Privasi
                   </Link>
                 </div>
               </div>

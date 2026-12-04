@@ -1,12 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { MediaItem } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { LoadingState } from '../components/ui/LoadingState';
 import { ErrorState } from '../components/ui/ErrorState';
+import {
+  MediaPreviewBox,
+  mapSendMediaError,
+  formatRecipientPhone,
+} from '../components/media/AttachmentPickerModal';
 import {
   FolderOpen,
   Upload,
@@ -26,6 +32,8 @@ import {
   Loader2,
   CheckCircle2,
   XCircle,
+  Send,
+  X,
 } from 'lucide-react';
 
 function formatBytes(bytes: number): string {
@@ -185,6 +193,10 @@ interface UploadProgressItem {
 }
 
 export const MediaPage: React.FC = () => {
+  usePageMeta(
+    'Pustaka Media',
+    'Unggah, kelola, dan kirim gambar, video, audio, atau dokumen dengan media_id serta pantau kuota penyimpanan.'
+  );
   const { role } = useAuth();
   const { showToast } = useToast();
   const { confirm } = useConfirm();
@@ -201,6 +213,85 @@ export const MediaPage: React.FC = () => {
   const [copyFailedId, setCopyFailedId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Send media modal state
+  const [sendTarget, setSendTarget] = useState<MediaItem | null>(null);
+  const [sendSessionId, setSendSessionId] = useState('');
+  const [sendCountry, setSendCountry] = useState('62');
+  const [sendPhone, setSendPhone] = useState('');
+  const [sendCaption, setSendCaption] = useState('');
+  const [sendDocFilename, setSendDocFilename] = useState('');
+  const [sendIdemKey, setSendIdemKey] = useState(() => crypto.randomUUID());
+  const [sendError, setSendError] = useState('');
+  const [isSendingMedia, setIsSendingMedia] = useState(false);
+
+  useEffect(() => {
+    setSendIdemKey(crypto.randomUUID());
+  }, [sendPhone, sendCountry, sendSessionId, sendCaption, sendDocFilename, sendTarget?.id]);
+
+  const { data: sessionsData = [] } = useQuery({
+    queryKey: ['sessions'],
+    queryFn: () => api.getSessions(),
+    enabled: !!sendTarget,
+  });
+  const connectedSessions = sessionsData.filter((s) => s.status === 'CONNECTED');
+
+  const openSendDialog = (item: MediaItem) => {
+    setSendTarget(item);
+    setSendPhone('');
+    setSendCaption('');
+    setSendDocFilename(item.kind === 'document' ? item.filename : '');
+    setSendIdemKey(crypto.randomUUID());
+    setSendError('');
+    setSendSessionId('');
+  };
+
+  const handleSendMediaSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sendTarget || isViewer || isSendingMedia) return;
+    const chosenSession = sendSessionId || connectedSessions[0]?.id || '';
+    if (!chosenSession) {
+      setSendError('Pilih sesi WhatsApp yang berstatus CONNECTED.');
+      return;
+    }
+    const cleanPhone = formatRecipientPhone(sendCountry, sendPhone);
+    if (cleanPhone.length < 8 || cleanPhone.length > 15) {
+      setSendError('Nomor tujuan harus 8-15 digit termasuk kode negara.');
+      return;
+    }
+
+    setIsSendingMedia(true);
+    setSendError('');
+    try {
+      await api.sendMedia(
+        {
+          session_id: chosenSession,
+          to: cleanPhone,
+          type: sendTarget.kind as 'image' | 'video' | 'audio' | 'document',
+          media_id: sendTarget.id,
+          caption: sendTarget.kind !== 'audio' ? sendCaption.trim() || undefined : undefined,
+          filename:
+            sendTarget.kind === 'document'
+              ? sendDocFilename.trim() || sendTarget.filename
+              : undefined,
+        },
+        sendIdemKey
+      );
+      showToast('success', 'Dimasukkan ke antrean');
+      setSendTarget(null);
+    } catch (err: any) {
+      const msg = mapSendMediaError(err);
+      setSendError(msg);
+      if (err?.code === 'IDEMPOTENCY_CONFLICT') {
+        setSendIdemKey(crypto.randomUUID());
+      }
+      if (err?.code === 'NOT_FOUND' || err?.status === 404) {
+        queryClient.invalidateQueries({ queryKey: ['media-library'] });
+      }
+    } finally {
+      setIsSendingMedia(false);
+    }
+  };
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['media-library', page, pageSize],
@@ -625,6 +716,18 @@ export const MediaPage: React.FC = () => {
                         {!isViewer && (
                           <button
                             type="button"
+                            onClick={() => openSendDialog(item)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold transition cursor-pointer"
+                            title="Kirim berkas ke WhatsApp"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>Kirim</span>
+                          </button>
+                        )}
+
+                        {!isViewer && (
+                          <button
+                            type="button"
                             onClick={() => handleDelete(item)}
                             disabled={deletingId === item.id}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 text-[11px] font-semibold transition disabled:opacity-50 cursor-pointer"
@@ -675,6 +778,161 @@ export const MediaPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Send Media Dialog */}
+      {sendTarget && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
+            onClick={() => !isSendingMedia && setSendTarget(null)}
+          />
+          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col z-10 border-l border-slate-200 dark:border-slate-800 animate-in slide-in-from-right duration-200">
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-950/60">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+                  <Send className="w-4 h-4" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Kirim Media via WhatsApp
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isSendingMedia && setSendTarget(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSendMediaSubmit} className="flex-1 flex flex-col justify-between overflow-y-auto">
+              <div className="p-6 space-y-4">
+                <MediaPreviewBox item={sendTarget} />
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Sesi WhatsApp (CONNECTED)
+                  </label>
+                  {connectedSessions.length === 0 ? (
+                    <div className="p-3 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl text-xs text-amber-800 dark:text-amber-300">
+                      Tidak ada sesi berstatus CONNECTED. Hubungkan sesi di menu Koneksi & API terlebih dahulu.
+                    </div>
+                  ) : (
+                    <select
+                      value={sendSessionId || connectedSessions[0]?.id || ''}
+                      onChange={(e) => setSendSessionId(e.target.value)}
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    >
+                      {connectedSessions.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.session_name || s.id.slice(0, 8)} ({s.phone_number || s.status})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Nomor WhatsApp Tujuan
+                  </label>
+                  <div className="flex gap-2">
+                    <select
+                      value={sendCountry}
+                      onChange={(e) => setSendCountry(e.target.value)}
+                      className="px-2.5 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                    >
+                      <option value="62">🇮🇩 +62</option>
+                      <option value="60">🇲🇾 +60</option>
+                      <option value="65">🇸🇬 +65</option>
+                      <option value="1">🇺🇸 +1</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={sendPhone}
+                      onChange={(e) => setSendPhone(e.target.value)}
+                      placeholder="8123456789 atau +60123456789"
+                      required
+                      className="flex-1 px-3 py-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-mono focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  {sendPhone.trim() && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">
+                      Akan dikirim ke: <strong className="text-slate-800 dark:text-slate-200">{formatRecipientPhone(sendCountry, sendPhone)}</strong>
+                    </p>
+                  )}
+                </div>
+
+                {sendTarget.kind === 'document' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Nama Berkas Dokumen
+                    </label>
+                    <input
+                      type="text"
+                      value={sendDocFilename}
+                      onChange={(e) => setSendDocFilename(e.target.value)}
+                      placeholder={sendTarget.filename}
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                {sendTarget.kind !== 'audio' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Keterangan / Caption (Opsional)
+                    </label>
+                    <textarea
+                      value={sendCaption}
+                      onChange={(e) => setSendCaption(e.target.value)}
+                      placeholder="Ketik keterangan opsional (maks. 1024 karakter)..."
+                      maxLength={1024}
+                      rows={3}
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                {sendError && (
+                  <div className="p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-xl text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{sendError}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="p-4 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={isSendingMedia}
+                  onClick={() => setSendTarget(null)}
+                  className="px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSendingMedia || connectedSessions.length === 0 || !sendPhone.trim()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition disabled:opacity-50 cursor-pointer"
+                >
+                  {isSendingMedia ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Mengirim...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Kirim Sekarang</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -5,10 +5,15 @@ import { SessionsPage } from './SessionsPage';
 import { ApiKeysPage } from './ApiKeysPage';
 import { WebhooksPage } from './WebhooksPage';
 import { useAuth } from '../context/AuthContext';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 type TabType = 'sessions' | 'apikeys' | 'webhooks';
 
 export const ConnectionsPage: React.FC = () => {
+  usePageMeta(
+    'Koneksi & API',
+    'Kelola sesi perangkat WhatsApp, kunci integrasi REST API, dan endpoint webhook dalam satu halaman terpadu.'
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const { role } = useAuth();
   const isOwner = role === 'OWNER';

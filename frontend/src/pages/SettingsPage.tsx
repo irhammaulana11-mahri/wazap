@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
@@ -41,6 +42,10 @@ import { ExportDrawer } from '../components/export/ExportDrawer';
 import { AlertsTab } from '../components/alerts/AlertsTab';
 
 export const SettingsPage: React.FC = () => {
+  usePageMeta(
+    'Pengaturan',
+    'Kelola alokasi kuota, identitas workspace, ekspor data privasi, dan kanal notifikasi alarm sistem.'
+  );
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();

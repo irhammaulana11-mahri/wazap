@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Penerimaan: kirim media dari dashboard (docs/08_AI_AGENTS/FRONTEND_SENDMEDIA_AGENT_PROMPT.md). Di test/pending/ (di luar `npm test`) sampai frontend selesai.
-const ROOT = new URL('../../../', import.meta.url).pathname;
+// Penerimaan: kirim media dari dashboard (docs/08_AI_AGENTS/FRONTEND_SENDMEDIA_AGENT_PROMPT.md). AKTIF PERMANEN (dipindah dari test/pending/ pada 2026-12-04 setelah lulus dan build hijau): regresi frontend menggagalkan CI.
+const ROOT = new URL('../../', import.meta.url).pathname;
 const FE = process.env.FRONTEND_SRC ?? path.join(ROOT, 'frontend/src');
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 const read = (p: string) => strip(fs.readFileSync(path.join(FE, p), 'utf8'));

@@ -1,12 +1,20 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { useAuth } from '../context/AuthContext';
-import { ChatItem, ChatMessageItem, MessageItem, MessageStatus, ExportType } from '../types';
+import { useToast } from '../context/ToastContext';
+import { ChatItem, ChatMessageItem, MessageItem, MessageStatus, ExportType, MediaItem } from '../types';
 import { LoadingState } from '../components/ui/LoadingState';
 import { ErrorState } from '../components/ui/ErrorState';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ExportDrawer } from '../components/export/ExportDrawer';
+import {
+  AttachmentPickerModal,
+  MediaPreviewBox,
+  mapSendMediaError,
+  formatRecipientPhone,
+} from '../components/media/AttachmentPickerModal';
 import {
   MessageSquare,
   Clock,
@@ -33,6 +41,8 @@ import {
   Code,
   UserPlus,
   Download,
+  Paperclip,
+  Loader2,
 } from 'lucide-react';
 
 const COMMON_EMOJIS = ['👍', '🙏', '😀', '❤️', '✅', '🔥', '📦', '🛒', '🚀'];
@@ -72,10 +82,16 @@ const STATUS_CONFIG: Record<
 };
 
 export const ChatsPage: React.FC = () => {
+  usePageMeta(
+    'Pesan & Obrolan',
+    'Kirim pesan teks atau media, balas obrolan pelanggan, dan pantau log antrean pengiriman gateway di WAZAP.'
+  );
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const { role } = useAuth();
+  const { showToast } = useToast();
   const canExport = role === 'OWNER';
+  const isViewer = role === 'VIEWER';
 
   // Left View Mode: 'chats' (WhatsApp threads) | 'queue' (Gateway outbox messages log)
   const [leftTab, setLeftTab] = useState<'chats' | 'queue'>('chats');
@@ -102,6 +118,34 @@ export const ChatsPage: React.FC = () => {
   const [newChatPhone, setNewChatPhone] = useState('');
   const [newChatMessage, setNewChatMessage] = useState('');
   const [newChatError, setNewChatError] = useState('');
+
+  // Media attachment states
+  const [pickerTarget, setPickerTarget] = useState<'reply' | 'newchat' | null>(null);
+  const [replyMedia, setReplyMedia] = useState<MediaItem | null>(null);
+  const [replyDocFilename, setReplyDocFilename] = useState('');
+  const [replyIdemKey, setReplyIdemKey] = useState(() => crypto.randomUUID());
+  const [newChatMedia, setNewChatMedia] = useState<MediaItem | null>(null);
+  const [newChatDocFilename, setNewChatDocFilename] = useState('');
+  const [newChatIdemKey, setNewChatIdemKey] = useState(() => crypto.randomUUID());
+
+  // Reset lampiran & komposer balasan setiap kali berpindah percakapan atau sesi
+  useEffect(() => {
+    setReplyMedia(null);
+    setReplyText('');
+    setReplyDocFilename('');
+    setReplyIdemKey(crypto.randomUUID());
+    setPickerTarget((curr) => (curr === 'reply' ? null : curr));
+  }, [selectedChat?.id]);
+
+  // Perbarui kunci idempotensi balasan saat konten berubah
+  useEffect(() => {
+    setReplyIdemKey(crypto.randomUUID());
+  }, [replyText, replyMedia?.id, replyDocFilename]);
+
+  // Perbarui kunci idempotensi chat baru saat target/sesi/isi/lampiran berubah
+  useEffect(() => {
+    setNewChatIdemKey(crypto.randomUUID());
+  }, [newChatPhone, newChatCountry, selectedSessionId, newChatMessage, newChatMedia?.id, newChatDocFilename]);
 
   // Modal: Detail Pesan Gateway
   const [detailMessage, setDetailMessage] = useState<MessageItem | null>(null);
@@ -193,8 +237,25 @@ export const ChatsPage: React.FC = () => {
   // Send message mutation from chat view
   const sendReplyMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedChat || !replyText.trim()) return;
+      if (!selectedChat) return;
       const targetPhone = selectedChat.phone || selectedChat.jid.replace(/@.+/, '');
+      if (replyMedia) {
+        return api.sendMedia(
+          {
+            session_id: selectedChat.session_id,
+            to: targetPhone,
+            type: replyMedia.kind as 'image' | 'video' | 'audio' | 'document',
+            media_id: replyMedia.id,
+            caption: replyMedia.kind !== 'audio' ? replyText.trim() || undefined : undefined,
+            filename:
+              replyMedia.kind === 'document'
+                ? replyDocFilename.trim() || replyMedia.filename
+                : undefined,
+          },
+          replyIdemKey
+        );
+      }
+      if (!replyText.trim()) return;
       return api.sendMessage(
         selectedChat.session_id,
         targetPhone,
@@ -203,19 +264,45 @@ export const ChatsPage: React.FC = () => {
     },
     onSuccess: () => {
       setReplyText('');
+      setReplyMedia(null);
+      setReplyDocFilename('');
+      setReplyIdemKey(crypto.randomUUID());
+      showToast('success', 'Dimasukkan ke antrean');
       queryClient.invalidateQueries({ queryKey: ['chat-messages', selectedChat?.id] });
       queryClient.invalidateQueries({ queryKey: ['chats'] });
       queryClient.invalidateQueries({ queryKey: ['messages'] });
+    },
+    onError: (err: any) => {
+      showToast('error', mapSendMediaError(err));
+      if (err?.code === 'IDEMPOTENCY_CONFLICT') {
+        setReplyIdemKey(crypto.randomUUID());
+      }
+      if (err?.code === 'NOT_FOUND' || err?.status === 404) {
+        queryClient.invalidateQueries({ queryKey: ['media-library'] });
+      }
     },
   });
 
   // New Chat / First Message Mutation
   const newChatMutation = useMutation({
     mutationFn: async () => {
-      let cleanPhone = newChatPhone.trim().replace(/[^0-9]/g, '');
-      if (cleanPhone.startsWith('0')) cleanPhone = cleanPhone.slice(1);
-      if (!cleanPhone.startsWith(newChatCountry)) {
-        cleanPhone = newChatCountry + cleanPhone;
+      const cleanPhone = formatRecipientPhone(newChatCountry, newChatPhone);
+
+      if (newChatMedia) {
+        return api.sendMedia(
+          {
+            session_id: selectedSessionId,
+            to: cleanPhone,
+            type: newChatMedia.kind as 'image' | 'video' | 'audio' | 'document',
+            media_id: newChatMedia.id,
+            caption: newChatMedia.kind !== 'audio' ? newChatMessage.trim() || undefined : undefined,
+            filename:
+              newChatMedia.kind === 'document'
+                ? newChatDocFilename.trim() || newChatMedia.filename
+                : undefined,
+          },
+          newChatIdemKey
+        );
       }
 
       return api.sendMessage(
@@ -227,12 +314,22 @@ export const ChatsPage: React.FC = () => {
     onSuccess: () => {
       setNewChatPhone('');
       setNewChatMessage('');
+      setNewChatMedia(null);
+      setNewChatDocFilename('');
+      setNewChatIdemKey(crypto.randomUUID());
       setIsNewChatModalOpen(false);
+      showToast('success', 'Dimasukkan ke antrean');
       queryClient.invalidateQueries({ queryKey: ['chats'] });
       queryClient.invalidateQueries({ queryKey: ['messages'] });
     },
     onError: (err: any) => {
-      setNewChatError(err.message || 'Gagal mengirim pesan');
+      setNewChatError(mapSendMediaError(err));
+      if (err?.code === 'IDEMPOTENCY_CONFLICT') {
+        setNewChatIdemKey(crypto.randomUUID());
+      }
+      if (err?.code === 'NOT_FOUND' || err?.status === 404) {
+        queryClient.invalidateQueries({ queryKey: ['media-library'] });
+      }
     },
   });
 
@@ -254,7 +351,8 @@ export const ChatsPage: React.FC = () => {
 
   const handleSendReply = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!replyText.trim() || sendReplyMutation.isPending) return;
+    if (isViewer) return;
+    if ((!replyMedia && !replyText.trim()) || sendReplyMutation.isPending) return;
     sendReplyMutation.mutate();
   };
 
@@ -321,16 +419,18 @@ export const ChatsPage: React.FC = () => {
           )}
 
           {/* New Chat Button */}
-          <button
-            onClick={() => {
-              setNewChatError('');
-              setIsNewChatModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs"
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            Chat Baru
-          </button>
+          {!isViewer && (
+            <button
+              onClick={() => {
+                setNewChatError('');
+                setIsNewChatModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              Chat Baru
+            </button>
+          )}
         </div>
       </div>
 
@@ -662,64 +762,132 @@ export const ChatsPage: React.FC = () => {
 
               {/* Message Composer Footer with WA Toolbar */}
               <div className="p-3 bg-[#F0F2F5] dark:bg-[#111b21] border-t border-slate-200 dark:border-slate-800 space-y-2">
-                {/* Format & Emoji Quick Bar */}
-                <div className="flex items-center gap-1 text-slate-600 dark:text-slate-300 px-1">
-                  <button
-                    type="button"
-                    onClick={() => handleInsertFormat('*')}
-                    className="p-1 hover:bg-white dark:hover:bg-slate-800 rounded transition cursor-pointer"
-                    title="Tebal (*bold*)"
-                  >
-                    <Bold className="w-3 h-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleInsertFormat('_')}
-                    className="p-1 hover:bg-white dark:hover:bg-slate-800 rounded transition cursor-pointer"
-                    title="Miring (_italic_)"
-                  >
-                    <Italic className="w-3 h-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleInsertFormat('~')}
-                    className="p-1 hover:bg-white dark:hover:bg-slate-800 rounded transition cursor-pointer"
-                    title="Coret (~strike~)"
-                  >
-                    <Strikethrough className="w-3 h-3" />
-                  </button>
-                  <div className="h-3 w-[1px] bg-slate-300 dark:bg-slate-700 mx-1" />
-                  {COMMON_EMOJIS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => handleInsertEmoji(emoji)}
-                      className="p-0.5 hover:bg-white dark:hover:bg-slate-800 rounded transition text-xs cursor-pointer"
-                      title={emoji}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
+                {isViewer ? (
+                  <div className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs text-slate-500 dark:text-slate-400 text-center">
+                    Mode Viewer: Anda hanya dapat melihat riwayat obrolan, tidak dapat mengirim pesan atau lampiran.
+                  </div>
+                ) : (
+                  <>
+                    {/* Selected Media Attachment Preview */}
+                    {replyMedia && (
+                      <div className="space-y-2 p-2.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex-1 min-w-0">
+                            <MediaPreviewBox item={replyMedia} />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplyMedia(null);
+                              setReplyDocFilename('');
+                              setReplyIdemKey(crypto.randomUUID());
+                            }}
+                            className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg cursor-pointer"
+                            title="Hapus lampiran"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                        {replyMedia.kind === 'document' && (
+                          <input
+                            type="text"
+                            value={replyDocFilename}
+                            onChange={(e) => setReplyDocFilename(e.target.value)}
+                            placeholder="Nama berkas dokumen..."
+                            className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          />
+                        )}
+                      </div>
+                    )}
 
-                <form onSubmit={handleSendReply} className="flex items-center gap-2">
-                  <input
-                    ref={inputRef}
-                    type="text"
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    placeholder="Ketik balasan pesan WhatsApp... (Tekan Enter untuk langsung kirim)"
-                    className="flex-1 px-4 py-2.5 bg-white dark:bg-[#202c33] border border-slate-200 dark:border-slate-700 rounded-full text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none shadow-xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                  />
-                  <button
-                    type="submit"
-                    disabled={sendReplyMutation.isPending || !replyText.trim()}
-                    className="w-10 h-10 rounded-full bg-[#00A884] hover:bg-[#008f6f] text-white flex items-center justify-center transition shadow-sm disabled:opacity-50 shrink-0 cursor-pointer"
-                    title="Kirim Pesan"
-                  >
-                    <Send className="w-4 h-4" />
-                  </button>
-                </form>
+                    {/* Format & Emoji Quick Bar */}
+                    {replyMedia?.kind !== 'audio' && (
+                      <div className="flex items-center gap-1 text-slate-600 dark:text-slate-300 px-1">
+                        <button
+                          type="button"
+                          onClick={() => handleInsertFormat('*')}
+                          className="p-1 hover:bg-white dark:hover:bg-slate-800 rounded transition cursor-pointer"
+                          title="Tebal (*bold*)"
+                        >
+                          <Bold className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleInsertFormat('_')}
+                          className="p-1 hover:bg-white dark:hover:bg-slate-800 rounded transition cursor-pointer"
+                          title="Miring (_italic_)"
+                        >
+                          <Italic className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleInsertFormat('~')}
+                          className="p-1 hover:bg-white dark:hover:bg-slate-800 rounded transition cursor-pointer"
+                          title="Coret (~strike~)"
+                        >
+                          <Strikethrough className="w-3 h-3" />
+                        </button>
+                        <div className="h-3 w-[1px] bg-slate-300 dark:bg-slate-700 mx-1" />
+                        {COMMON_EMOJIS.map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            onClick={() => handleInsertEmoji(emoji)}
+                            className="p-0.5 hover:bg-white dark:hover:bg-slate-800 rounded transition text-xs cursor-pointer"
+                            title={emoji}
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <form onSubmit={handleSendReply} className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label="Lampirkan berkas"
+                        title="Lampirkan berkas"
+                        onClick={() => setPickerTarget('reply')}
+                        disabled={sendReplyMutation.isPending}
+                        className="w-10 h-10 rounded-full bg-white dark:bg-[#202c33] border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition shrink-0 cursor-pointer disabled:opacity-50"
+                      >
+                        <Paperclip className="w-4 h-4" />
+                      </button>
+
+                      {replyMedia?.kind !== 'audio' ? (
+                        <input
+                          ref={inputRef}
+                          type="text"
+                          value={replyText}
+                          onChange={(e) => setReplyText(e.target.value)}
+                          placeholder={
+                            replyMedia
+                              ? 'Ketik keterangan (caption) opsional...'
+                              : 'Ketik balasan pesan WhatsApp... (Tekan Enter untuk langsung kirim)'
+                          }
+                          className="flex-1 px-4 py-2.5 bg-white dark:bg-[#202c33] border border-slate-200 dark:border-slate-700 rounded-full text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none shadow-xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                        />
+                      ) : (
+                        <div className="flex-1 px-4 py-2.5 bg-white/70 dark:bg-[#202c33]/70 border border-slate-200 dark:border-slate-700 rounded-full text-xs text-slate-500 dark:text-slate-400">
+                          Audio siap dikirim (tanpa caption)
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={sendReplyMutation.isPending || (!replyMedia && !replyText.trim())}
+                        className="w-10 h-10 rounded-full bg-[#00A884] hover:bg-[#008f6f] text-white flex items-center justify-center transition shadow-sm disabled:opacity-50 shrink-0 cursor-pointer"
+                        title="Kirim Pesan"
+                      >
+                        {sendReplyMutation.isPending ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Send className="w-4 h-4" />
+                        )}
+                      </button>
+                    </form>
+                  </>
+                )}
               </div>
             </>
           ) : (
@@ -787,26 +955,86 @@ export const ChatsPage: React.FC = () => {
                       type="text"
                       value={newChatPhone}
                       onChange={(e) => setNewChatPhone(e.target.value)}
-                      placeholder="8123456789 atau 08123456789"
+                      placeholder="8123456789 atau +60123456789"
                       required
                       className="flex-1 px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none font-mono placeholder:text-slate-400 dark:placeholder:text-slate-500"
                     />
                   </div>
+                  {newChatPhone.trim() && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">
+                      Akan dikirim ke: <strong className="text-slate-800 dark:text-slate-200">{formatRecipientPhone(newChatCountry, newChatPhone)}</strong>
+                    </p>
+                  )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Isi Pesan Pembuka
-                  </label>
-                  <textarea
-                    value={newChatMessage}
-                    onChange={(e) => setNewChatMessage(e.target.value)}
-                    placeholder="Ketik pesan pertama Anda di sini..."
-                    rows={5}
-                    required
-                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                  />
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Lampiran Media (Opsional)
+                    </label>
+                    {!isViewer && (
+                      <button
+                        type="button"
+                        aria-label="Lampirkan berkas"
+                        onClick={() => setPickerTarget('newchat')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                      >
+                        <Paperclip className="w-3.5 h-3.5" />
+                        <span>{newChatMedia ? 'Ganti berkas' : 'Lampirkan berkas'}</span>
+                      </button>
+                    )}
+                  </div>
+                  {newChatMedia && (
+                    <div className="space-y-2 mt-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <MediaPreviewBox item={newChatMedia} />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewChatMedia(null);
+                            setNewChatDocFilename('');
+                            setNewChatIdemKey(crypto.randomUUID());
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg cursor-pointer"
+                          title="Hapus lampiran"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      {newChatMedia.kind === 'document' && (
+                        <input
+                          type="text"
+                          value={newChatDocFilename}
+                          onChange={(e) => setNewChatDocFilename(e.target.value)}
+                          placeholder="Nama berkas dokumen..."
+                          className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                        />
+                      )}
+                    </div>
+                  )}
                 </div>
+
+                {newChatMedia?.kind !== 'audio' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      {newChatMedia ? 'Keterangan / Caption (Opsional)' : 'Isi Pesan Pembuka'}
+                    </label>
+                    <textarea
+                      value={newChatMessage}
+                      onChange={(e) => setNewChatMessage(e.target.value)}
+                      placeholder={
+                        newChatMedia
+                          ? 'Ketik keterangan (caption) opsional...'
+                          : 'Ketik pesan pertama Anda di sini...'
+                      }
+                      rows={4}
+                      required={!newChatMedia}
+                      className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                    />
+                  </div>
+                )}
 
                 {newChatError && (
                   <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl text-xs text-red-600 dark:text-red-300 flex items-center gap-2">
@@ -826,7 +1054,11 @@ export const ChatsPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={newChatMutation.isPending || !newChatPhone.trim() || !newChatMessage.trim()}
+                  disabled={
+                    newChatMutation.isPending ||
+                    !newChatPhone.trim() ||
+                    (!newChatMedia && !newChatMessage.trim())
+                  }
                   className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition disabled:opacity-50 cursor-pointer"
                 >
                   {newChatMutation.isPending ? 'Mengirim...' : 'Kirim Sekarang'}
@@ -905,6 +1137,23 @@ export const ChatsPage: React.FC = () => {
         onClose={() => setIsExportDrawerOpen(false)}
         initialType={exportType}
         initialSessionId={selectedSessionId || undefined}
+      />
+
+      {/* Attachment Picker Modal */}
+      <AttachmentPickerModal
+        isOpen={pickerTarget !== null}
+        onClose={() => setPickerTarget(null)}
+        onSelect={(item) => {
+          if (pickerTarget === 'reply') {
+            setReplyMedia(item);
+            setReplyDocFilename(item.kind === 'document' ? item.filename : '');
+            setReplyIdemKey(crypto.randomUUID());
+          } else if (pickerTarget === 'newchat') {
+            setNewChatMedia(item);
+            setNewChatDocFilename(item.kind === 'document' ? item.filename : '');
+            setNewChatIdemKey(crypto.randomUUID());
+          }
+        }}
       />
     </div>
   );

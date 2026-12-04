@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { WebhookItem } from '../types';
 import { LoadingState } from '../components/ui/LoadingState';
 import { ErrorState } from '../components/ui/ErrorState';
@@ -38,6 +39,10 @@ const AVAILABLE_EVENTS = [
 ];
 
 export const WebhooksPage: React.FC = () => {
+  usePageMeta(
+    'Webhook Integrasi',
+    'Daftarkan endpoint webhook HMAC-SHA256, pantau riwayat pengiriman, dan kirim ulang event gagal di WAZAP.'
+  );
   const queryClient = useQueryClient();
   const { confirm } = useConfirm();
 

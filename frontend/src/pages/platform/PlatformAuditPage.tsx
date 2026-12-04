@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { platformApi, PlatformAuditItem } from '../../services/platformApi';
+import { usePageMeta } from '../../hooks/usePageMeta';
 import {
   ShieldAlert,
   Search,
@@ -14,6 +15,10 @@ import {
 } from 'lucide-react';
 
 export const PlatformAuditPage: React.FC = () => {
+  usePageMeta(
+    'Jejak Audit Platform',
+    'Audit seluruh tindakan administratif operator platform terhadap tenant dan kebijakan sistem WAZAP.'
+  );
   const [tenantId, setTenantId] = useState('');
   const [action, setAction] = useState('');
   const [page, setPage] = useState(1);

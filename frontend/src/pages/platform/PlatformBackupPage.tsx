@@ -1,6 +1,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { platformApi, PlatformBackupStatusResult } from '../../services/platformApi';
+import { usePageMeta } from '../../hooks/usePageMeta';
 import {
   Database,
   RefreshCw,
@@ -15,6 +16,10 @@ import {
 } from 'lucide-react';
 
 export const PlatformBackupPage: React.FC = () => {
+  usePageMeta(
+    'Status Cadangan DB',
+    'Pantau status pencadangan basis data PostgreSQL dan kebijakan retensi keamanan infrastruktur WAZAP.'
+  );
   const { data: backup, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['platform-backup-status'],
     queryFn: () => platformApi.backupStatus(),

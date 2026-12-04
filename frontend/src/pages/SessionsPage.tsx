@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
@@ -108,6 +109,10 @@ const STATUS_BADGES: Record<
 };
 
 export const SessionsPage: React.FC = () => {
+  usePageMeta(
+    'Sesi WhatsApp',
+    'Hubungkan, pindai kode QR, dan pantau status koneksi perangkat WhatsApp Gateway pada workspace Anda.'
+  );
   const queryClient = useQueryClient();
   const { role } = useAuth();
   const { showToast } = useToast();

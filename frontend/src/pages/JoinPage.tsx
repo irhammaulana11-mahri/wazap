@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { RecoveryCodeModal } from '../components/auth/RecoveryCodeModal';
 import {
   KeyRound,
@@ -18,6 +19,10 @@ import {
 } from 'lucide-react';
 
 export const JoinPage: React.FC = () => {
+  usePageMeta(
+    'Gabung Workspace',
+    'Ajukan permintaan bergabung ke workspace WAZAP Gateway yang sudah ada menggunakan kode undangan resmi.'
+  );
   const [joinCode, setJoinCode] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

@@ -6,6 +6,9 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { useTheme } from '../context/ThemeContext';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { LoadingState } from '../components/ui/LoadingState';
+import { ErrorState } from '../components/ui/ErrorState';
 import { RecoveryCodeModal } from '../components/auth/RecoveryCodeModal';
 import {
   User,
@@ -42,6 +45,10 @@ import {
 } from 'lucide-react';
 
 export const ProfilePage: React.FC = () => {
+  usePageMeta(
+    'Profil Saya',
+    'Kelola informasi akun, keamanan kata sandi, kode pemulihan, dan preferensi tema tampilan di WAZAP.'
+  );
   const { user, tenant, role, memberships, recovery, refetchUser, logout } = useAuth();
   const { showToast } = useToast();
   const { confirm } = useConfirm();
@@ -201,17 +208,45 @@ export const ProfilePage: React.FC = () => {
   const roleInfo = role ? roleMetadata[role] : roleMetadata.MEMBER;
 
   // Fetch current tenant quota settings & usage
-  const { data: settings } = useQuery({
+  const {
+    data: settings,
+    isLoading: isLoadingSettings,
+    isError: isErrorSettings,
+    error: settingsError,
+    refetch: refetchSettings,
+  } = useQuery({
     queryKey: ['tenant-settings'],
     queryFn: api.getTenantSettings,
     retry: 1,
   });
 
-  const { data: usageSummary } = useQuery({
+  const {
+    data: usageSummary,
+    isLoading: isLoadingUsage,
+    isError: isErrorUsage,
+    error: usageError,
+    refetch: refetchUsage,
+  } = useQuery({
     queryKey: ['usage-summary'],
     queryFn: api.getUsageSummary,
     retry: 1,
   });
+
+  if (isLoadingSettings || isLoadingUsage) {
+    return <LoadingState message="Memuat profil akun dan ringkasan kuota..." />;
+  }
+
+  if (isErrorSettings || isErrorUsage) {
+    return (
+      <ErrorState
+        message={((settingsError || usageError) as Error)?.message || 'Gagal memuat data profil.'}
+        onRetry={() => {
+          refetchSettings();
+          refetchUsage();
+        }}
+      />
+    );
+  }
 
   const handleCopyId = (text: string, label: string) => {
     navigator.clipboard.writeText(text);

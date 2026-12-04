@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { TeamMemberItem, TeamInvitationItem, TeamJoinRequestItem, Role } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -37,6 +38,10 @@ import {
 import { ExportDrawer } from '../components/export/ExportDrawer';
 
 export const TeamPage: React.FC = () => {
+  usePageMeta(
+    'Anggota Tim',
+    'Undang anggota tim baru, atur peran Owner, Member, atau Viewer, dan kelola permintaan bergabung workspace.'
+  );
   const queryClient = useQueryClient();
   const { user, role } = useAuth();
   const { showToast } = useToast();

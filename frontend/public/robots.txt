@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /login
+Allow: /register
+Allow: /privacy
+Disallow: /api/
+Disallow: /platform
+Disallow: /invite
+Disallow: /join
+
+Sitemap: https://wazap.bolinggo.org/sitemap.xml

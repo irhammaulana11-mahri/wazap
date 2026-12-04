@@ -1,10 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { useAuth } from '../context/AuthContext';
 import { CheckCircle2, AlertCircle, ArrowRight, LogIn, UserPlus } from 'lucide-react';
 
 export const InviteAcceptPage: React.FC = () => {
+  usePageMeta(
+    'Terima Undangan',
+    'Terima undangan bergabung ke workspace WAZAP Gateway untuk mulai berkolaborasi mengelola layanan pesan.'
+  );
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, user, switchTenant } = useAuth();

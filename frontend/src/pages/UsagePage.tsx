@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { LoadingState } from '../components/ui/LoadingState';
 import { ErrorState } from '../components/ui/ErrorState';
 import {
@@ -17,6 +18,10 @@ import {
 } from 'lucide-react';
 
 export const UsagePage: React.FC = () => {
+  usePageMeta(
+    'Penggunaan & Kuota',
+    'Analisis metrik penggunaan pesan harian, performa per sesi WhatsApp, dan pemakaian kuota workspace Anda.'
+  );
   const [groupBy, setGroupBy] = useState<'day' | 'hour'>('day');
 
   // Summary query

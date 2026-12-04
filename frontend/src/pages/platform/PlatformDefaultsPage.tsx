@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { platformApi, PlatformDefaultsResult } from '../../services/platformApi';
+import { usePageMeta } from '../../hooks/usePageMeta';
 import {
   Sliders,
   Smartphone,
@@ -17,6 +18,10 @@ import {
 } from 'lucide-react';
 
 export const PlatformDefaultsPage: React.FC = () => {
+  usePageMeta(
+    'Kuota Bawaan Platform',
+    'Atur batas kuota bawaan sesi, kunci API, anggota, throughput, dan penyimpanan untuk workspace baru.'
+  );
   const queryClient = useQueryClient();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [maxSessions, setMaxSessions] = useState<number | ''>('');

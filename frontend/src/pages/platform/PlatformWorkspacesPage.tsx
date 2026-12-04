@@ -1,10 +1,8 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import {
-  platformApi,
-  PlatformWorkspaceSummary,
-} from '../../services/platformApi';
+import { platformApi, PlatformWorkspaceSummary } from '../../services/platformApi';
+import { usePageMeta } from '../../hooks/usePageMeta';
 import {
   Building2,
   Search,
@@ -18,6 +16,10 @@ import {
 } from 'lucide-react';
 
 export const PlatformWorkspacesPage: React.FC = () => {
+  usePageMeta(
+    'Daftar Workspace Platform',
+    'Pantau seluruh tenant pelanggan, tinjau pendaftaran baru, dan kelola status operasional workspace WAZAP.'
+  );
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'DELETED' | 'REJECTED' | 'ALL'>('ALL');
   const [page, setPage] = useState(1);

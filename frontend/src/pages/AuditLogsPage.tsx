@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { useAuth } from '../context/AuthContext';
 import { AuditLogItem } from '../types';
 import { LoadingState } from '../components/ui/LoadingState';
@@ -22,6 +23,10 @@ import {
 import { ExportDrawer } from '../components/export/ExportDrawer';
 
 export const AuditLogsPage: React.FC = () => {
+  usePageMeta(
+    'Log Audit',
+    'Telusuri jejak audit aktivitas keamanan, perubahan peran anggota, dan manajemen kunci API di workspace.'
+  );
   const { role } = useAuth();
   const isAuthorized = role === 'OWNER';
 

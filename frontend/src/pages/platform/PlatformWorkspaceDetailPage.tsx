@@ -6,6 +6,7 @@ import {
   PlatformWorkspaceDetail,
 } from '../../services/platformApi';
 import { ApiError } from '../../services/api';
+import { usePageMeta } from '../../hooks/usePageMeta';
 import {
   Building2,
   ArrowLeft,
@@ -29,6 +30,10 @@ import {
 } from 'lucide-react';
 
 export const PlatformWorkspaceDetailPage: React.FC = () => {
+  usePageMeta(
+    'Detail Workspace Platform',
+    'Tinjau detail tenant, ubah alokasi kuota, setujui pendaftaran, atau tangguhkan akses workspace WAZAP.'
+  );
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
 

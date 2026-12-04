@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { useAuth } from '../context/AuthContext';
 import { ContactItem } from '../types';
 import { LoadingState } from '../components/ui/LoadingState';
@@ -21,6 +22,10 @@ import {
 import { Link } from 'react-router-dom';
 
 export const ContactsPage: React.FC = () => {
+  usePageMeta(
+    'Kontak WhatsApp',
+    'Lihat daftar kontak WhatsApp yang pernah berinteraksi dengan sesi gateway dan kirim pesan langsung.'
+  );
   const { role } = useAuth();
   const canExport = role === 'OWNER';
   const [search, setSearch] = useState('');

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { DeletedWorkspaceItem, RestoreWorkspaceResponseData } from '../types';
 import {
   ArchiveRestore,
@@ -19,6 +20,10 @@ import {
 } from 'lucide-react';
 
 export const RestoreWorkspacePage: React.FC = () => {
+  usePageMeta(
+    'Pulihkan Workspace',
+    'Pulihkan kembali workspace WAZAP Gateway yang baru dihapus selama masih berada dalam masa tenggang 30 hari.'
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased --- Frontend: kirim media dari dashboard dan kelengkapan web (2026-12-04)
+
+-   Baru: lampiran gambar/berkas di Chats dan tombol **Kirim** di Pustaka Media; halaman 404 dan `/privacy` (draf, penanggung jawab dan email kontak masih placeholder); judul dan deskripsi tiap halaman, Open Graph, ikon dan manifest, `robots.txt`, `sitemap.xml`; logo diperkecil. Analytics sengaja tidak dipasang.
+-   Perbaikan sebelum rilis: lampiran direset saat berpindah percakapan (mencegah salah penerima), nomor berawalan `+`/`00`, galat idempotensi.
+-   Perbaikan build: pola `.gitignore` `media/` ikut mengabaikan `frontend/src/components/media/` (build di server akan gagal); diberi pengecualian dan dijaga `repo-ignored-sources.test.ts`.
+-   Tes `frontend-sendmedia` dan `frontend-webpolish` kini aktif permanen di `backend/test/`. Belum diuji manual di browser terhadap produksi.
+
 ## Unreleased --- Review frontend kirim media dan kelengkapan web (2026-12-04)
 
 -   Hasil: tes penerimaan lulus (5/5, 6/6) dan build hijau, tetapi review kode menemukan lampiran **tidak direset saat berpindah percakapan** (berkas dapat terkirim ke penerima yang salah), nomor berawalan `+` diberi kode negara kedua kali, `IDEMPOTENCY_CONFLICT` tidak dijelaskan, tipe `priority` salah, dan halaman privasi belum menyebut Telegram, IP, serta nama kontak. Prompt perbaikan `FRONTEND_SENDMEDIA_FIXES_PROMPT.md`; 2 tes ditambahkan (gagal pada kode sekarang, lulus pada salinan yang diperbaiki). **Frontend belum boleh dirilis** sebelum butir 1 diperbaiki.

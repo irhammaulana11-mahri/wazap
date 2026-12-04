@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { LoadingState } from '../components/ui/LoadingState';
 import { ErrorState } from '../components/ui/ErrorState';
 import { Link } from 'react-router-dom';
@@ -25,6 +26,10 @@ import {
 } from 'lucide-react';
 
 export const DashboardPage: React.FC = () => {
+  usePageMeta(
+    'Dashboard',
+    'Pantau ringkasan aktivitas sesi WhatsApp, statistik pesan keluar, antrean, dan kuota workspace di WAZAP.'
+  );
   const [showWizard, setShowWizard] = useState(true);
 
   const {

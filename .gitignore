@@ -103,6 +103,7 @@ uploads/
 media/
 # Pengecualian: kode sumber pengunduh media (bukan unggahan pengguna) harus ter-commit
 !backend/src/modules/media/
+!frontend/src/components/media/
 storage/
 
 # =====================================

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import {
   ShieldAlert,
   Mail,
@@ -15,6 +16,10 @@ import {
 } from 'lucide-react';
 
 export const ForgotPasswordPage: React.FC = () => {
+  usePageMeta(
+    'Lupa Kata Sandi',
+    'Atur ulang kata sandi akun WAZAP Gateway Anda menggunakan kode pemulihan rahasia yang telah disimpan.'
+  );
   const [email, setEmail] = useState('');
   const [recoveryCodeInput, setRecoveryCodeInput] = useState('');
   const [newPassword, setNewPassword] = useState('');

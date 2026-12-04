@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { ApiKeyScope, VALID_API_KEY_SCOPES } from '../types';
 import { LoadingState } from '../components/ui/LoadingState';
 import { ErrorState } from '../components/ui/ErrorState';
@@ -36,6 +37,10 @@ const SCOPE_DESCRIPTIONS: Record<ApiKeyScope, string> = {
 type CodeLang = 'curl' | 'node' | 'php' | 'python';
 
 export const ApiKeysPage: React.FC = () => {
+  usePageMeta(
+    'Kunci API',
+    'Buat, kelola cakupan izin, dan cabut kunci REST API untuk integrasi sistem eksternal Anda dengan WAZAP.'
+  );
   const queryClient = useQueryClient();
 
   // Create form state

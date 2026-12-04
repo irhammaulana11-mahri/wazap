@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { ShieldCheck, ArrowLeft, AlertTriangle } from 'lucide-react';
 
-const RESPONSIBLE_NAME = '[NAMA PENANGGUNG JAWAB]';
-const CONTACT_EMAIL = '[EMAIL KONTAK]';
+const RESPONSIBLE_NAME = 'Irham';
+const CONTACT_EMAIL = 'irhammaulana11@gmail.com';
 
 export const PrivacyPage: React.FC = () => {
   usePageMeta(
@@ -48,7 +48,13 @@ export const PrivacyPage: React.FC = () => {
             <h2 className="text-sm sm:text-base font-bold text-white">1. Penanggung Jawab Data</h2>
             <p>
               Pengelola layanan ini adalah <strong className="text-white">{RESPONSIBLE_NAME}</strong>. Untuk pertanyaan terkait data pribadi atau penghapusan data, hubungi{' '}
-              <strong className="text-white">{CONTACT_EMAIL}</strong>.
+              <a
+                href={`mailto:${CONTACT_EMAIL}`}
+                className="font-semibold text-emerald-400 hover:text-emerald-300 underline"
+              >
+                {CONTACT_EMAIL}
+              </a>
+              .
             </p>
           </section>
 
@@ -86,7 +92,10 @@ export const PrivacyPage: React.FC = () => {
                 Lalu lintas web aplikasi melewati jaringan <strong>Cloudflare</strong>.
               </li>
               <li>
-                Pemberitahuan keamanan kepada pengelola layanan dikirimkan melalui <strong>Telegram</strong> (pihak ketiga) yang hanya memuat alamat email yang disamarkan dan nama workspace.
+                Pemberitahuan kepada pengelola layanan (pendaftaran workspace baru, peristiwa keamanan, dan perubahan di konsol pengelola) dikirim melalui <strong>Telegram</strong> (pihak ketiga). Isinya dapat memuat alamat email yang disamarkan, nama workspace, alamat IP pengelola, dan rincian perubahan.
+              </li>
+              <li>
+                Bila pengguna workspace mengatur alarm, ringkasan alarm dikirim ke tujuan yang mereka pilih (Telegram atau alamat webhook).
               </li>
               <li>
                 Data event pesan dan status sesi diteruskan ke URL webhook eksternal yang didaftarkan sendiri oleh pengguna workspace.

@@ -3,7 +3,7 @@
 ## Unreleased --- Tampilan ponsel (2026-12-04)
 
 -   Chats menampilkan daftar atau percakapan dengan tombol kembali; Kontak dan Log Audit memakai kartu; tab Tim dapat digeser; lencana terbaca di mode gelap. Tesnya kini bagian dari `npm test`.
--   Sisa (prompt `FRONTEND_MOBILE_FIXES_PROMPT.md`, `npm run test:accept:mobile-fixes`): bilah atas Chats, email di Profil, rincian perubahan pada kartu Log Audit.
+-   Bilah atas Chats melipat, email panjang di Profil tidak melebarkan halaman, kartu Log Audit menampilkan rincian perubahan yang sama dengan tabel.
 
 ## Unreleased --- Kontak privasi aktif; prompt tampilan ponsel (2026-12-04)
 

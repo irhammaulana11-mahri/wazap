@@ -22,6 +22,51 @@ import {
 } from 'lucide-react';
 import { ExportDrawer } from '../components/export/ExportDrawer';
 
+const AuditDetails: React.FC<{ log: AuditLogItem }> = ({ log }) => (
+  <div className="text-xs break-words">
+    {log.target?.type && (
+      <span className="font-semibold text-slate-800 dark:text-slate-200">
+        {log.target.type}:
+      </span>
+    )}{' '}
+    {log.target?.id && (
+      <span className="font-mono text-slate-500 dark:text-slate-400 text-[11px]">
+        {log.target.id.slice(0, 12)}
+      </span>
+    )}
+    {log.details?.name && (
+      <p className="text-[11px] text-slate-700 dark:text-slate-300 mt-0.5">
+        <span className="font-semibold">Nama:</span>{' '}
+        <span className="font-mono">{String(log.details.name)}</span>
+      </p>
+    )}
+    {log.details?.changes ? (
+      <div className="space-y-0.5 mt-1">
+        {Object.entries(log.details.changes).map(([k, v]: [string, any]) => (
+          <div key={k} className="text-[11px] text-slate-600 dark:text-slate-300 font-mono break-all">
+            <span className="font-semibold text-slate-800 dark:text-slate-200">{k}:</span>{' '}
+            <span className="text-slate-400">
+              {JSON.stringify(v?.from ?? v?.before ?? '-')}
+            </span>
+            {' -> '}
+            <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+              {JSON.stringify(v?.to ?? v?.after ?? '-')}
+            </span>
+          </div>
+        ))}
+      </div>
+    ) : log.details?.reason ? (
+      <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+        <span className="font-semibold">Alasan:</span> {log.details.reason}
+      </p>
+    ) : log.details && (
+      <p className="text-[11px] text-slate-400 truncate max-w-xs mt-0.5">
+        {JSON.stringify(log.details)}
+      </p>
+    )}
+  </div>
+);
+
 export const AuditLogsPage: React.FC = () => {
   usePageMeta(
     'Log Audit',
@@ -169,14 +214,11 @@ export const AuditLogsPage: React.FC = () => {
                       {actorDisplay}
                     </span>
                     {!isPlatformActor && log.actor?.role && (
-                      <span className="ml-1.5 text-[10px] font-mono text-slate-400">[{log.actor.role}]</span>
+                      <span className="ml-1.5 text-[10px] font-mono text-slate-400 whitespace-nowrap">[{log.actor.role}]</span>
                     )}
                   </div>
                   <div className="text-slate-600 dark:text-slate-300 break-words">
-                    {log.target?.type && <span className="font-semibold">{log.target.type}: </span>}
-                    {log.target?.id && <span className="font-mono text-[11px]">{log.target.id.slice(0, 12)} </span>}
-                    {log.details?.name && <span className="font-mono">({String(log.details.name)})</span>}
-                    {log.details?.reason && <div className="text-[11px] mt-0.5">Alasan: {log.details.reason}</div>}
+                    <AuditDetails log={log} />
                   </div>
                   <div className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
                     IP: {log.ip || '-'}
@@ -241,7 +283,7 @@ export const AuditLogsPage: React.FC = () => {
                           {actorDisplay}
                         </span>
                         {!isPlatformActor && log.actor?.role && (
-                          <span className="text-[10px] text-slate-400 block font-mono">
+                          <span className="text-[10px] text-slate-400 block font-mono whitespace-nowrap">
                             [{log.actor.role}]
                           </span>
                         )}
@@ -253,47 +295,7 @@ export const AuditLogsPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="px-6 py-3.5 font-sans text-slate-600">
-                      <div className="text-xs">
-                        {log.target?.type && (
-                          <span className="font-semibold text-slate-800">
-                            {log.target.type}:
-                          </span>
-                        )}{' '}
-                        {log.target?.id && (
-                          <span className="font-mono text-slate-500 text-[11px]">
-                            {log.target.id.slice(0, 12)}
-                          </span>
-                        )}
-                        {log.details?.name && (
-                          <p className="text-[11px] text-slate-700 mt-0.5">
-                            <span className="font-semibold">Nama:</span> <span className="font-mono">{String(log.details.name)}</span>
-                          </p>
-                        )}
-                        {log.details?.changes ? (
-                          <div className="space-y-0.5 mt-1">
-                            {Object.entries(log.details.changes).map(([k, v]: [string, any]) => (
-                              <div key={k} className="text-[11px] text-slate-600 font-mono">
-                                <span className="font-semibold text-slate-800">{k}:</span>{' '}
-                                <span className="text-slate-400">
-                                  {JSON.stringify(v?.from ?? v?.before ?? '-')}
-                                </span>
-                                {' -> '}
-                                <span className="text-emerald-700 font-bold">
-                                  {JSON.stringify(v?.to ?? v?.after ?? '-')}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : log.details?.reason ? (
-                          <p className="text-[11px] text-slate-600 mt-0.5">
-                            <span className="font-semibold">Alasan:</span> {log.details.reason}
-                          </p>
-                        ) : log.details && (
-                          <p className="text-[11px] text-slate-400 truncate max-w-xs mt-0.5">
-                            {JSON.stringify(log.details)}
-                          </p>
-                        )}
-                      </div>
+                      <AuditDetails log={log} />
                     </td>
                     <td className="px-6 py-3.5 text-slate-400 text-[11px] whitespace-nowrap">
                       {log.ip || '-'}

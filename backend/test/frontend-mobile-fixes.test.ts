@@ -1,11 +1,11 @@
-// Tes penerimaan frontend: sisa tampilan ponsel. Setelah lulus, pindahkan ke backend/test/ (sesuaikan jalur `here`).
+// Tampilan ponsel: bilah Chats, email di Profil, rincian Audit (pemeriksaan kode sumber).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
-const src = (f: string) => fs.readFileSync(`${here}../../../frontend/src/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+const src = (f: string) => fs.readFileSync(`${here}../../frontend/src/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 
 test('chat: bilah pilihan sesi dan tombol melipat di ponsel', () => {
   assert.match(src('pages/ChatsPage.tsx'), /className="[^"]*\bflex-wrap\b[^"]*">\s*(?:\{\}\s*)?<div className="[^"]*">\s*<Smartphone/);

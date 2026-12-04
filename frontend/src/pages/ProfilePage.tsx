@@ -269,8 +269,8 @@ export const ProfilePage: React.FC = () => {
 
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           {/* User Avatar & Info */}
-          <div className="flex items-start sm:items-center gap-4 sm:gap-5">
-            <div className="relative">
+          <div className="flex items-start sm:items-center gap-4 sm:gap-5 min-w-0">
+            <div className="relative shrink-0">
               <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white font-black text-xl sm:text-2xl flex items-center justify-center shadow-md shadow-emerald-600/20">
                 {userInitial}
               </div>
@@ -280,9 +280,9 @@ export const ProfilePage: React.FC = () => {
               />
             </div>
 
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <div className="space-y-1 min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white break-all">
                   {user?.email}
                 </h1>
                 <span

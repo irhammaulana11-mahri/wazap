@@ -383,17 +383,16 @@ export const ChatsPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Session Selector */}
-          <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 shadow-xs">
-            <Smartphone className="w-3.5 h-3.5 text-emerald-600" />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 min-w-0 max-w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 shadow-xs">
+            <Smartphone className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
             <select
               value={selectedSessionId}
               onChange={(e) => {
                 setSelectedSessionId(e.target.value);
                 setSelectedChat(null);
               }}
-              className="text-xs font-semibold bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer"
+              className="text-xs font-semibold min-w-0 max-w-full truncate bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer"
             >
               {sessions.map((s) => (
                 <option key={s.id} value={s.id} className="dark:bg-slate-900 dark:text-slate-200">

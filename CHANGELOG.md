@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased --- Prompt frontend: kirim media dan kelengkapan web (2026-12-04)
+
+-   Baru: `FRONTEND_SENDMEDIA_AGENT_PROMPT.md` (dashboard belum punya tempat mengirim gambar/berkas) dan `FRONTEND_WEBPOLISH_AGENT_PROMPT.md` (pemeriksaan 12 item: 404, judul/deskripsi, Open Graph, ikon, robots.txt, sitemap.xml, loading, privasi; alt text sudah lengkap; analytics ditahan menunggu keputusan karena token di fragmen URL dan data pribadi).
+-   Tes penerimaan di `backend/test/pending/` (di luar `npm test`): `frontend-sendmedia` (4 dari 5 gagal pada frontend sekarang) dan `frontend-webpolish` (6 dari 6 gagal); keduanya lulus penuh pada fixture yang memenuhi syarat.
+
 ## Unreleased --- Ops: media-setup.sh membuat folder yang belum ada (2026-12-02)
 
 -   Perubahan: `media-setup.sh` kini membuat `MEDIA_DIR` beserta folder induk yang belum ada (mis. `/srv/data/wazap`, `/srv/data/wazap/media`) 0700 dari yang paling atas. Bila mount milik root, memakai `sudo` satu kali per folder dengan kepemilikan ke pengguna aplikasi (pola sama dengan `backup-setup.sh`); `MEDIA_NO_SUDO=1` mematikannya dan mencetak perintah manual. `DRY_RUN` menyebutkan folder yang akan dibuat tanpa membuatnya. Tes: 7 (2 baru); 2 mutasi terdeteksi.

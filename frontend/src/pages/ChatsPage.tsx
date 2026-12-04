@@ -435,9 +435,13 @@ export const ChatsPage: React.FC = () => {
       </div>
 
       {/* WhatsApp Web 2-Column Split Viewport */}
-      <div className="bg-white dark:bg-[#111b21] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden grid grid-cols-1 md:grid-cols-12 md:h-[calc(100dvh-11.5rem)] min-h-[420px] max-h-[780px]">
+      <div className="bg-white dark:bg-[#111b21] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden grid grid-cols-1 md:grid-cols-12 h-[calc(100dvh-11rem)] md:h-[calc(100dvh-11.5rem)] min-h-[420px] md:max-h-[780px]">
         {/* Left Column (5 Cols): Chat List & Outbox Switcher */}
-        <div className="md:col-span-5 lg:col-span-4 border-r border-slate-200 dark:border-slate-800 flex flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-[#111b21]">
+        <div
+          className={`md:col-span-5 lg:col-span-4 border-r border-slate-200 dark:border-slate-800 flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-[#111b21] ${
+            selectedChat ? 'hidden md:flex' : 'flex'
+          }`}
+        >
           {/* View Tab Switcher: Obrolan vs Log Antrean */}
           <div className="p-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 flex gap-1">
             <button
@@ -675,27 +679,39 @@ export const ChatsPage: React.FC = () => {
         </div>
 
         {/* Right Column (7-8 Cols): WhatsApp Web Viewport */}
-        <div className="md:col-span-7 lg:col-span-8 flex flex-col h-full min-h-0 overflow-hidden bg-[#EFEAE2] dark:bg-[#0b141a] relative transition-colors">
+        <div
+          className={`md:col-span-7 lg:col-span-8 flex-col h-full min-h-0 overflow-hidden bg-[#EFEAE2] dark:bg-[#0b141a] relative transition-colors ${
+            selectedChat ? 'flex' : 'hidden md:flex'
+          }`}
+        >
           {selectedChat ? (
             <>
               {/* WhatsApp Active Contact Header */}
-              <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111b21] flex items-center justify-between shadow-xs z-10">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs shadow-xs">
+              <div className="p-3 sm:p-3.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111b21] flex items-center justify-between gap-2 shadow-xs z-10">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedChat(null)}
+                    aria-label="Kembali ke daftar obrolan"
+                    className="md:hidden p-1.5 -ml-1 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0">
                     {(selectedChat.name || selectedChat.phone || 'WA').slice(0, 2).toUpperCase()}
                   </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm leading-tight">
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm leading-tight truncate">
                       {selectedChat.name || `+${selectedChat.phone}` || selectedChat.jid}
                     </h3>
-                    <p className="text-[11px] text-slate-400 dark:text-slate-400 font-mono">
+                    <p className="text-[11px] text-slate-400 dark:text-slate-400 font-mono truncate">
                       {selectedChat.phone ? `+${selectedChat.phone}` : selectedChat.jid}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 max-w-[130px] sm:max-w-none truncate">
                     Sesi: {sessions.find((s) => s.id === selectedChat.session_id)?.session_name || 'Aktif'}
                   </span>
                 </div>

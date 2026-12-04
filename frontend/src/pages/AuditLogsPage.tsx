@@ -131,7 +131,63 @@ export const AuditLogsPage: React.FC = () => {
           icon={<ShieldCheck className="w-8 h-8" />}
         />
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          {/* Mobile Cards */}
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {logs.map((log) => {
+              const isPlatformActor = log.actor?.email === 'platform';
+              const actorDisplay = isPlatformActor
+                ? 'Pemilik platform'
+                : log.actor?.email || log.actor?.user_id;
+
+              let actionLabel: string = log.action;
+              if (log.action === 'api_key.created') actionLabel = 'API key dibuat';
+              else if (log.action === 'api_key.revoked') actionLabel = 'API key dicabut';
+              else if (log.action === 'api_key.updated') actionLabel = 'API key diubah';
+              else if (log.action === 'invitation.created') actionLabel = 'Undangan dikirim';
+              else if (log.action === 'invitation.accepted') actionLabel = 'Anggota bergabung';
+              else if (log.action === 'invitation.revoked') actionLabel = 'Undangan dibatalkan';
+              else if (log.action === 'member.role_changed') actionLabel = 'Peran anggota diubah';
+              else if (log.action === 'member.removed') actionLabel = 'Anggota dikeluarkan';
+              else if (log.action === 'tenant.quota_changed') actionLabel = 'Kuota diubah oleh pemilik platform';
+              else if (log.action === 'tenant.suspended') actionLabel = 'Workspace ditangguhkan';
+              else if (log.action === 'tenant.reactivated') actionLabel = 'Workspace diaktifkan kembali';
+
+              return (
+                <div key={log.id} className="p-4 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2 py-0.5 rounded text-[11px] font-semibold">
+                      {actionLabel}
+                    </span>
+                    <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                      {new Date(log.created_at).toLocaleString('id-ID')}
+                    </span>
+                  </div>
+                  <div className="text-slate-900 dark:text-white font-medium break-all">
+                    <span className="text-slate-500 dark:text-slate-400">Pelaku: </span>
+                    <span className={isPlatformActor ? 'font-bold text-emerald-700 dark:text-emerald-400' : ''}>
+                      {actorDisplay}
+                    </span>
+                    {!isPlatformActor && log.actor?.role && (
+                      <span className="ml-1.5 text-[10px] font-mono text-slate-400">[{log.actor.role}]</span>
+                    )}
+                  </div>
+                  <div className="text-slate-600 dark:text-slate-300 break-words">
+                    {log.target?.type && <span className="font-semibold">{log.target.type}: </span>}
+                    {log.target?.id && <span className="font-mono text-[11px]">{log.target.id.slice(0, 12)} </span>}
+                    {log.details?.name && <span className="font-mono">({String(log.details.name)})</span>}
+                    {log.details?.reason && <div className="text-[11px] mt-0.5">Alasan: {log.details.reason}</div>}
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
+                    IP: {log.ip || '-'}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
               <tr>
@@ -247,6 +303,7 @@ export const AuditLogsPage: React.FC = () => {
               })}
             </tbody>
           </table>
+          </div>
 
           {/* Pagination */}
           {meta && (

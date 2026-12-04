@@ -435,9 +435,9 @@ export const ChatsPage: React.FC = () => {
       </div>
 
       {/* WhatsApp Web 2-Column Split Viewport */}
-      <div className="bg-white dark:bg-[#111b21] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[660px] max-h-[780px]">
+      <div className="bg-white dark:bg-[#111b21] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden grid grid-cols-1 md:grid-cols-12 md:h-[calc(100dvh-11.5rem)] min-h-[420px] max-h-[780px]">
         {/* Left Column (5 Cols): Chat List & Outbox Switcher */}
-        <div className="md:col-span-5 lg:col-span-4 border-r border-slate-200 dark:border-slate-800 flex flex-col h-full bg-white dark:bg-[#111b21]">
+        <div className="md:col-span-5 lg:col-span-4 border-r border-slate-200 dark:border-slate-800 flex flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-[#111b21]">
           {/* View Tab Switcher: Obrolan vs Log Antrean */}
           <div className="p-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 flex gap-1">
             <button
@@ -675,7 +675,7 @@ export const ChatsPage: React.FC = () => {
         </div>
 
         {/* Right Column (7-8 Cols): WhatsApp Web Viewport */}
-        <div className="md:col-span-7 lg:col-span-8 flex flex-col h-full bg-[#EFEAE2] dark:bg-[#0b141a] relative transition-colors">
+        <div className="md:col-span-7 lg:col-span-8 flex flex-col h-full min-h-0 overflow-hidden bg-[#EFEAE2] dark:bg-[#0b141a] relative transition-colors">
           {selectedChat ? (
             <>
               {/* WhatsApp Active Contact Header */}
@@ -702,7 +702,7 @@ export const ChatsPage: React.FC = () => {
               </div>
 
               {/* Message Timeline */}
-              <div className="flex-1 p-4 overflow-y-auto space-y-2.5 flex flex-col-reverse">
+              <div className="flex-1 min-h-0 p-4 overflow-y-auto space-y-2.5 flex flex-col-reverse">
                 {loadingMessages ? (
                   <div className="text-center py-10 text-xs text-slate-400">
                     Memuat riwayat obrolan...

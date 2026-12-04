@@ -69,10 +69,35 @@ export interface PlatformWorkspaceSummary {
   owners: string[];
 }
 
+export interface PlatformOwnerAccount {
+  user_id: string;
+  email: string | null;
+  status: string;
+  account_status: 'ACTIVE' | 'DISABLED' | string;
+  other_workspaces: number;
+  platform_admin: boolean;
+}
+
+export interface OwnerActionPayload {
+  reason: string;
+  otp: string;
+}
+
+export interface OwnerAccountStatusResult {
+  user_id: string;
+  account_status: 'ACTIVE' | 'DISABLED' | string;
+}
+
+export interface OwnerRecoveryCodesResult {
+  user_id: string;
+  email: string | null;
+  recovery_codes: string[];
+}
+
 export interface PlatformWorkspaceDetail extends PlatformWorkspaceSummary {
   members_by_role: Record<string, number>;
   pending_invitations: number;
-  owner_accounts: { user_id: string; email: string | null; status: string }[];
+  owner_accounts: PlatformOwnerAccount[];
   quota_used: { sessions: number; api_keys: number; members: number };
   minimums: PlatformWorkspaceLimits;
   ceilings: PlatformWorkspaceLimits;
@@ -206,17 +231,16 @@ async function requestPlatform<T>(
     );
   }
 
-  if (response.status === 401 && !options.skipAuth) {
-    platformSession.clear();
-    if (unauthorizedHandler) {
-      unauthorizedHandler();
-    }
-  }
-
   let json: any;
   try {
     json = await response.json();
   } catch {
+    if (response.status === 401 && !options.skipAuth) {
+      platformSession.clear();
+      if (unauthorizedHandler) {
+        unauthorizedHandler();
+      }
+    }
     throw new ApiError(
       response.status,
       'NETWORK_OR_ACCESS',
@@ -226,6 +250,12 @@ async function requestPlatform<T>(
 
   if (!response.ok) {
     const errObj = json?.error || {};
+    if (response.status === 401 && !options.skipAuth && errObj.code !== 'INVALID_OTP') {
+      platformSession.clear();
+      if (unauthorizedHandler) {
+        unauthorizedHandler();
+      }
+    }
     const apiError = new ApiError(
       response.status,
       errObj.code || 'UNKNOWN_ERROR',
@@ -353,6 +383,63 @@ export const platformApi = {
     };
     const res = await requestPlatform<any>(
       `/api/v1/platform/workspaces/${encodeURIComponent(id)}/activate`,
+      {
+        method: 'POST',
+        body: cleanBody,
+      }
+    );
+    return res.data;
+  },
+
+  disableOwner: async (
+    id: string,
+    userId: string,
+    payload: OwnerActionPayload
+  ): Promise<OwnerAccountStatusResult> => {
+    const cleanBody = {
+      reason: payload.reason,
+      otp: payload.otp,
+    };
+    const res = await requestPlatform<OwnerAccountStatusResult>(
+      `/api/v1/platform/workspaces/${encodeURIComponent(id)}/owners/${encodeURIComponent(userId)}/disable`,
+      {
+        method: 'POST',
+        body: cleanBody,
+      }
+    );
+    return res.data;
+  },
+
+  enableOwner: async (
+    id: string,
+    userId: string,
+    payload: OwnerActionPayload
+  ): Promise<OwnerAccountStatusResult> => {
+    const cleanBody = {
+      reason: payload.reason,
+      otp: payload.otp,
+    };
+    const res = await requestPlatform<OwnerAccountStatusResult>(
+      `/api/v1/platform/workspaces/${encodeURIComponent(id)}/owners/${encodeURIComponent(userId)}/enable`,
+      {
+        method: 'POST',
+        body: cleanBody,
+      }
+    );
+    return res.data;
+  },
+
+  issueOwnerRecovery: async (
+    id: string,
+    userId: string,
+    payload: OwnerActionPayload
+  ): Promise<OwnerRecoveryCodesResult> => {
+    const cleanBody = {
+      reason: payload.reason,
+      otp: payload.otp,
+    };
+    const res = await requestPlatform<OwnerRecoveryCodesResult>(
+      `/api/v1/platform/workspaces/${encodeURIComponent(id)}/owners/${encodeURIComponent(userId)}/recovery-codes`,
       {
         method: 'POST',
         body: cleanBody,

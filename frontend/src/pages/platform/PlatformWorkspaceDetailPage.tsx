@@ -4,6 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   platformApi,
   PlatformWorkspaceDetail,
+  PlatformOwnerAccount,
+  OwnerRecoveryCodesResult,
 } from '../../services/platformApi';
 import { ApiError } from '../../services/api';
 import { usePageMeta } from '../../hooks/usePageMeta';
@@ -27,7 +29,51 @@ import {
   X,
   XCircle,
   HardDrive,
+  Copy,
+  Check,
+  UserX,
+  UserCheck,
 } from 'lucide-react';
+
+const HISTORY_ACTION_LABELS: Record<string, string> = {
+  'tenant.quota_changed': 'Kuota workspace diubah',
+  'tenant.suspended': 'Workspace ditangguhkan',
+  'tenant.reactivated': 'Workspace diaktifkan kembali',
+  'account.disabled': 'Akun pemilik dinonaktifkan',
+  'account.enabled': 'Akun pemilik diaktifkan',
+  'account.recovery_issued': 'Kode pemulihan diterbitkan',
+};
+
+const formatOwnerMutationError = (
+  err: any,
+  fallback: string,
+  reloadDetail: () => void
+): string => {
+  if (err?.status === 404) {
+    return 'Akun ini bukan pemilik workspace ini.';
+  }
+  if (err?.code === 'PROTECTED_ACCOUNT') {
+    return 'Akun admin platform dilindungi (PROTECTED_ACCOUNT) dan hanya dapat dikelola lewat server.';
+  }
+  if (err?.status === 409 || err?.code === 'INVALID_STATE') {
+    reloadDetail();
+    return 'Status akun telah berubah. Detail workspace dimuat ulang.';
+  }
+  if (err?.code === 'INVALID_OTP') {
+    return 'Kode TOTP tidak valid. Periksa kembali kode autentikator Anda.';
+  }
+  if (err?.status === 429) {
+    if (err?.code === 'ACCOUNT_LOCKED') {
+      return err?.retryAfterSec
+        ? `Akun admin terkunci karena TOTP salah berulang. Coba lagi dalam ${err.retryAfterSec} detik.`
+        : 'Akun admin terkunci karena TOTP salah berulang. Coba lagi nanti.';
+    }
+    return err?.retryAfterSec
+      ? `Terlalu banyak permintaan. Coba lagi dalam ${err.retryAfterSec} detik.`
+      : 'Terlalu banyak permintaan. Coba lagi beberapa saat lagi.';
+  }
+  return err?.message || fallback;
+};
 
 export const PlatformWorkspaceDetailPage: React.FC = () => {
   usePageMeta(
@@ -43,6 +89,14 @@ export const PlatformWorkspaceDetailPage: React.FC = () => {
   const [isActivateModalOpen, setIsActivateModalOpen] = useState(false);
   const [isApproveModalOpen, setIsApproveModalOpen] = useState(false);
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
+  const [ownerModal, setOwnerModal] = useState<{
+    mode: 'disable' | 'enable' | 'recovery';
+    owner: PlatformOwnerAccount;
+  } | null>(null);
+  const [identityConfirmed, setIdentityConfirmed] = useState(false);
+  const [issuedRecovery, setIssuedRecovery] = useState<OwnerRecoveryCodesResult | null>(null);
+  const [copiedRecovery, setCopiedRecovery] = useState(false);
+  const [copyRecoveryError, setCopyRecoveryError] = useState('');
 
   // Form states
   const [maxSessions, setMaxSessions] = useState<number | ''>('');
@@ -182,6 +236,81 @@ export const PlatformWorkspaceDetailPage: React.FC = () => {
     onSettled: () => {
       setReason('');
       setOtp('');
+    },
+  });
+
+  const openOwnerModal = (
+    mode: 'disable' | 'enable' | 'recovery',
+    owner: PlatformOwnerAccount
+  ) => {
+    setReason('');
+    setOtp('');
+    setActionError('');
+    setIdentityConfirmed(false);
+    setOwnerModal({ mode, owner });
+  };
+
+  const reloadWorkspaceDetail = () => {
+    queryClient.invalidateQueries({ queryKey: ['platform-workspace', id] });
+  };
+
+  const disableOwnerMutation = useMutation({
+    mutationFn: () =>
+      platformApi.disableOwner(id!, ownerModal!.owner.user_id, {
+        reason: reason.trim(),
+        otp: otp.trim(),
+      }),
+    onSuccess: () => {
+      setOwnerModal(null);
+      setReason('');
+      setOtp('');
+      setActionSuccess('Akun pemilik berhasil dinonaktifkan dan seluruh sesi loginnya dicabut.');
+      reloadWorkspaceDetail();
+      setTimeout(() => setActionSuccess(''), 5000);
+    },
+    onError: (err: any) => {
+      setActionError(formatOwnerMutationError(err, 'Gagal menonaktifkan akun pemilik.', reloadWorkspaceDetail));
+    },
+  });
+
+  const enableOwnerMutation = useMutation({
+    mutationFn: () =>
+      platformApi.enableOwner(id!, ownerModal!.owner.user_id, {
+        reason: reason.trim(),
+        otp: otp.trim(),
+      }),
+    onSuccess: () => {
+      setOwnerModal(null);
+      setReason('');
+      setOtp('');
+      setActionSuccess('Akun pemilik berhasil diaktifkan kembali.');
+      reloadWorkspaceDetail();
+      setTimeout(() => setActionSuccess(''), 5000);
+    },
+    onError: (err: any) => {
+      setActionError(formatOwnerMutationError(err, 'Gagal mengaktifkan akun pemilik.', reloadWorkspaceDetail));
+    },
+  });
+
+  const issueRecoveryMutation = useMutation({
+    gcTime: 0,
+    mutationFn: () =>
+      platformApi.issueOwnerRecovery(id!, ownerModal!.owner.user_id, {
+        reason: reason.trim(),
+        otp: otp.trim(),
+      }),
+    onSuccess: (data) => {
+      setOwnerModal(null);
+      setReason('');
+      setOtp('');
+      setIdentityConfirmed(false);
+      setCopiedRecovery(false);
+      setCopyRecoveryError('');
+      setIssuedRecovery(data);
+      reloadWorkspaceDetail();
+    },
+    onError: (err: any) => {
+      setActionError(formatOwnerMutationError(err, 'Gagal menerbitkan kode pemulihan.', reloadWorkspaceDetail));
     },
   });
 
@@ -459,13 +588,78 @@ export const PlatformWorkspaceDetailPage: React.FC = () => {
             <div className="text-xs text-slate-600 dark:text-slate-400">
               <span className="font-semibold text-slate-900 dark:text-white block mb-1">Akun Pemilik (OWNER):</span>
               {ws.owner_accounts && ws.owner_accounts.length > 0 ? (
-                <ul className="space-y-1">
-                  {ws.owner_accounts.map((o) => (
-                    <li key={o.user_id} className="font-mono text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-between">
-                      <span>{o.email || o.user_id}</span>
-                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">{o.status}</span>
-                    </li>
-                  ))}
+                <ul className="space-y-2.5">
+                  {ws.owner_accounts.map((o) => {
+                    const isDisabled = o.account_status === 'DISABLED';
+                    return (
+                      <li
+                        key={o.user_id}
+                        className="bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="font-mono text-slate-800 dark:text-slate-200 font-semibold break-all">
+                              {o.email || o.user_id}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full font-bold border ${
+                                  isDisabled
+                                    ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                                    : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                                }`}
+                              >
+                                {isDisabled ? 'Nonaktif' : 'Aktif'}
+                              </span>
+                              {o.other_workspaces > 0 && (
+                                <span className="text-slate-500 dark:text-slate-400">
+                                  anggota di {o.other_workspaces} workspace lain
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {o.platform_admin ? (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">
+                            Akun admin platform, dikelola lewat server
+                          </p>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                            {isDisabled ? (
+                              <button
+                                type="button"
+                                onClick={() => openOwnerModal('enable', o)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer"
+                              >
+                                <UserCheck className="w-3.5 h-3.5" />
+                                <span>Aktifkan akun</span>
+                              </button>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openOwnerModal('disable', o)}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white transition cursor-pointer"
+                                >
+                                  <UserX className="w-3.5 h-3.5" />
+                                  <span>Nonaktifkan akun</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openOwnerModal('recovery', o)}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition cursor-pointer"
+                                >
+                                  <KeyRound className="w-3.5 h-3.5" />
+                                  <span>Terbitkan kode pemulihan</span>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <p className="text-slate-400">Tidak ada pemilik aktif.</p>
@@ -497,8 +691,15 @@ export const PlatformWorkspaceDetailPage: React.FC = () => {
             <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
               {ws.history.map((h) => (
                 <div key={h.id} className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-purple-700 dark:text-purple-300 font-mono">{h.action}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-purple-700 dark:text-purple-300 font-mono">{h.action}</span>
+                      {HISTORY_ACTION_LABELS[h.action] && (
+                        <span className="block text-[11px] text-slate-700 dark:text-slate-300 font-semibold">
+                          {HISTORY_ACTION_LABELS[h.action]}
+                        </span>
+                      )}
+                    </div>
                     <span className="text-[10px] text-slate-400 dark:text-slate-500">
                       {new Date(h.created_at).toLocaleString('id-ID')}
                     </span>
@@ -1169,6 +1370,284 @@ export const PlatformWorkspaceDetailPage: React.FC = () => {
                 className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold disabled:opacity-50 cursor-pointer shadow-xs transition"
               >
                 {rejectMutation.isPending ? 'Menolak...' : 'Tolak Pendaftaran'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Drawer Preview: Kelola Akun Pemilik */}
+      {ownerModal && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
+            onClick={() => setOwnerModal(null)}
+          />
+          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col z-10 border-l border-slate-200 dark:border-slate-800 animate-in slide-in-from-right duration-200">
+            <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-950/60">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                    ownerModal.mode === 'enable'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                      : ownerModal.mode === 'recovery'
+                        ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800'
+                        : 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800'
+                  }`}
+                >
+                  {ownerModal.mode === 'enable' ? (
+                    <UserCheck className="w-5 h-5" />
+                  ) : ownerModal.mode === 'recovery' ? (
+                    <KeyRound className="w-5 h-5" />
+                  ) : (
+                    <UserX className="w-5 h-5" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                    {ownerModal.mode === 'disable'
+                      ? 'Nonaktifkan Akun Pemilik'
+                      : ownerModal.mode === 'enable'
+                        ? 'Aktifkan Akun Pemilik'
+                        : 'Terbitkan Kode Pemulihan'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">
+                    {ownerModal.owner.email || ownerModal.owner.user_id}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOwnerModal(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+              {actionError && (
+                <div className="p-3.5 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 rounded-xl text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{actionError}</span>
+                </div>
+              )}
+
+              {ownerModal.mode === 'disable' && (
+                <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 text-rose-900 dark:text-rose-200 rounded-2xl text-xs space-y-1.5">
+                  <div className="flex items-center gap-2 font-bold">
+                    <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                    <span>Dampak Penonaktifan Akun:</span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-rose-800 dark:text-rose-200/90">
+                    Akun tidak dapat masuk dan semua sesi login dicabut, di semua workspace akun ini. API key, sesi WhatsApp, dan webhook workspace tetap berjalan; tangguhkan workspace bila perlu.
+                  </p>
+                </div>
+              )}
+
+              {ownerModal.mode === 'enable' && (
+                <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 text-emerald-900 dark:text-emerald-200 rounded-2xl text-xs space-y-1.5">
+                  <div className="flex items-center gap-2 font-bold">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span>Aktivasi Kembali Akun:</span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-emerald-800 dark:text-emerald-200/90">
+                    Pemilik akun akan kembali diizinkan masuk ke seluruh workspace yang diikutinya.
+                  </p>
+                </div>
+              )}
+
+              {ownerModal.mode === 'recovery' && (
+                <div className="p-4 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 text-amber-900 dark:text-amber-200 rounded-2xl text-xs space-y-3">
+                  <div className="flex items-center gap-2 font-bold">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>Peringatan Keamanan Tinggi:</span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200/90">
+                    Pemegang kode dapat mengambil alih akun ini. Pastikan identitas pemohon lewat jalur lain (misalnya telepon) sebelum melanjutkan. Kode lama akan hangus.
+                  </p>
+                  <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={identityConfirmed}
+                      onChange={(e) => setIdentityConfirmed(e.target.checked)}
+                      className="mt-0.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                    />
+                    <span className="text-[11px] font-semibold text-amber-950 dark:text-amber-100">
+                      Saya sudah memastikan identitas pemohon
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Alasan Tindakan (3–500 karakter, Wajib)
+                  </label>
+                  <textarea
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="Jelaskan alasan tindakan ini untuk jejak audit..."
+                    rows={3}
+                    required
+                    minLength={3}
+                    maxLength={500}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Kode TOTP Operator
+                  </label>
+                  <input
+                    type="text"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value)}
+                    placeholder="6 digit kode autentikator"
+                    required
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white font-mono tracking-wider focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setOwnerModal(null)}
+                className="px-4 py-2.5 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold cursor-pointer transition"
+              >
+                Batal
+              </button>
+              {ownerModal.mode === 'disable' && (
+                <button
+                  type="button"
+                  disabled={
+                    disableOwnerMutation.isPending ||
+                    reason.trim().length < 3 ||
+                    reason.trim().length > 500 ||
+                    !otp.trim()
+                  }
+                  onClick={() => disableOwnerMutation.mutate()}
+                  className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold disabled:opacity-50 cursor-pointer shadow-xs transition"
+                >
+                  {disableOwnerMutation.isPending ? 'Menonaktifkan...' : 'Nonaktifkan Akun'}
+                </button>
+              )}
+              {ownerModal.mode === 'enable' && (
+                <button
+                  type="button"
+                  disabled={
+                    enableOwnerMutation.isPending ||
+                    reason.trim().length < 3 ||
+                    reason.trim().length > 500 ||
+                    !otp.trim()
+                  }
+                  onClick={() => enableOwnerMutation.mutate()}
+                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold disabled:opacity-50 cursor-pointer shadow-xs transition"
+                >
+                  {enableOwnerMutation.isPending ? 'Mengaktifkan...' : 'Aktifkan Akun'}
+                </button>
+              )}
+              {ownerModal.mode === 'recovery' && (
+                <button
+                  type="button"
+                  disabled={
+                    issueRecoveryMutation.isPending ||
+                    !identityConfirmed ||
+                    reason.trim().length < 3 ||
+                    reason.trim().length > 500 ||
+                    !otp.trim()
+                  }
+                  onClick={() => issueRecoveryMutation.mutate()}
+                  className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold disabled:opacity-50 cursor-pointer shadow-xs transition"
+                >
+                  {issueRecoveryMutation.isPending ? 'Menerbitkan...' : 'Terbitkan Kode Pemulihan'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* One-time Recovery Codes Modal (cannot close on backdrop click or Esc) */}
+      {issuedRecovery && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs" />
+          <div className="relative z-10 w-full max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden">
+            <div className="shrink-0 p-5 sm:p-6 border-b border-slate-100 dark:border-slate-800 bg-amber-50/70 dark:bg-amber-950/30 flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                <KeyRound className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Kode Pemulihan Akun Pemilik
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 break-all">
+                  Untuk: <span className="font-mono font-semibold">{issuedRecovery.email || issuedRecovery.user_id}</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 space-y-4">
+              <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 font-medium">
+                Kode ini hanya tampil sekali. Salin dan serahkan langsung ke pemilik akun yang terverifikasi; setelah Anda menutup jendela ini, kode tidak dapat dilihat kembali.
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {issuedRecovery.recovery_codes.map((code, idx) => (
+                  <div
+                    key={`${code}-${idx}`}
+                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-xs font-bold text-slate-900 dark:text-slate-100 text-center tracking-wider select-all"
+                  >
+                    {code}
+                  </div>
+                ))}
+              </div>
+
+              {copyRecoveryError && (
+                <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                  {copyRecoveryError}
+                </p>
+              )}
+            </div>
+
+            <div className="shrink-0 p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(issuedRecovery.recovery_codes.join('\n'));
+                    setCopiedRecovery(true);
+                    setCopyRecoveryError('');
+                    setTimeout(() => setCopiedRecovery(false), 3000);
+                  } catch {
+                    setCopyRecoveryError('Gagal menyalin otomatis. Silakan blok dan salin kode secara manual.');
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold cursor-pointer transition"
+              >
+                {copiedRecovery ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                <span>{copiedRecovery ? 'Tersalin' : 'Salin Semua Kode'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  issueRecoveryMutation.reset();
+                  setIssuedRecovery(null);
+                  setCopiedRecovery(false);
+                  setCopyRecoveryError('');
+                }}
+                className="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold cursor-pointer shadow-xs transition"
+              >
+                Sudah saya serahkan
               </button>
             </div>
           </div>

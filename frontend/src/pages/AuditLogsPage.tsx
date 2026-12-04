@@ -22,6 +22,29 @@ import {
 } from 'lucide-react';
 import { ExportDrawer } from '../components/export/ExportDrawer';
 
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  'api_key.created': 'API key dibuat',
+  'api_key.revoked': 'API key dicabut',
+  'api_key.updated': 'API key diubah',
+  'invitation.created': 'Undangan dikirim',
+  'invitation.accepted': 'Anggota bergabung',
+  'invitation.revoked': 'Undangan dibatalkan',
+  'member.role_changed': 'Peran anggota diubah',
+  'member.removed': 'Anggota dikeluarkan',
+  'tenant.quota_changed': 'Kuota diubah oleh pemilik platform',
+  'tenant.suspended': 'Workspace ditangguhkan',
+  'tenant.reactivated': 'Workspace diaktifkan kembali',
+  'account.disabled': 'Akun pemilik dinonaktifkan',
+  'account.enabled': 'Akun pemilik diaktifkan',
+  'account.recovery_issued': 'Kode pemulihan diterbitkan',
+};
+
+const getAuditActionLabel = (log: AuditLogItem): string => {
+  if (log.action === 'api_key.created') return 'API key dibuat';
+  if (log.action === 'api_key.revoked') return 'API key dicabut';
+  return AUDIT_ACTION_LABELS[log.action] || log.action;
+};
+
 const AuditDetails: React.FC<{ log: AuditLogItem }> = ({ log }) => (
   <div className="text-xs break-words">
     {log.target?.type && (
@@ -152,6 +175,9 @@ export const AuditLogsPage: React.FC = () => {
               <option value="tenant.quota_changed">Kuota Diubah Platform</option>
               <option value="tenant.suspended">Workspace Ditangguhkan</option>
               <option value="tenant.reactivated">Workspace Diaktifkan</option>
+              <option value="account.disabled">Akun Pemilik Dinonaktifkan</option>
+              <option value="account.enabled">Akun Pemilik Diaktifkan</option>
+              <option value="account.recovery_issued">Kode Pemulihan Diterbitkan</option>
             </select>
           </div>
 
@@ -185,18 +211,7 @@ export const AuditLogsPage: React.FC = () => {
                 ? 'Pemilik platform'
                 : log.actor?.email || log.actor?.user_id;
 
-              let actionLabel: string = log.action;
-              if (log.action === 'api_key.created') actionLabel = 'API key dibuat';
-              else if (log.action === 'api_key.revoked') actionLabel = 'API key dicabut';
-              else if (log.action === 'api_key.updated') actionLabel = 'API key diubah';
-              else if (log.action === 'invitation.created') actionLabel = 'Undangan dikirim';
-              else if (log.action === 'invitation.accepted') actionLabel = 'Anggota bergabung';
-              else if (log.action === 'invitation.revoked') actionLabel = 'Undangan dibatalkan';
-              else if (log.action === 'member.role_changed') actionLabel = 'Peran anggota diubah';
-              else if (log.action === 'member.removed') actionLabel = 'Anggota dikeluarkan';
-              else if (log.action === 'tenant.quota_changed') actionLabel = 'Kuota diubah oleh pemilik platform';
-              else if (log.action === 'tenant.suspended') actionLabel = 'Workspace ditangguhkan';
-              else if (log.action === 'tenant.reactivated') actionLabel = 'Workspace diaktifkan kembali';
+              const actionLabel = getAuditActionLabel(log);
 
               return (
                 <div key={log.id} className="p-4 space-y-2 text-xs">
@@ -247,30 +262,7 @@ export const AuditLogsPage: React.FC = () => {
                   ? 'Pemilik platform'
                   : log.actor?.email || log.actor?.user_id;
 
-                let actionLabel: string = log.action;
-                if (log.action === 'api_key.created') {
-                  actionLabel = 'API key dibuat';
-                } else if (log.action === 'api_key.revoked') {
-                  actionLabel = 'API key dicabut';
-                } else if (log.action === 'api_key.updated') {
-                  actionLabel = 'API key diubah';
-                } else if (log.action === 'invitation.created') {
-                  actionLabel = 'Undangan dikirim';
-                } else if (log.action === 'invitation.accepted') {
-                  actionLabel = 'Anggota bergabung';
-                } else if (log.action === 'invitation.revoked') {
-                  actionLabel = 'Undangan dibatalkan';
-                } else if (log.action === 'member.role_changed') {
-                  actionLabel = 'Peran anggota diubah';
-                } else if (log.action === 'member.removed') {
-                  actionLabel = 'Anggota dikeluarkan';
-                } else if (log.action === 'tenant.quota_changed') {
-                  actionLabel = 'Kuota diubah oleh pemilik platform';
-                } else if (log.action === 'tenant.suspended') {
-                  actionLabel = 'Workspace ditangguhkan';
-                } else if (log.action === 'tenant.reactivated') {
-                  actionLabel = 'Workspace diaktifkan kembali';
-                }
+                const actionLabel = getAuditActionLabel(log);
 
                 return (
                   <tr key={log.id} className="hover:bg-slate-50/70 transition">

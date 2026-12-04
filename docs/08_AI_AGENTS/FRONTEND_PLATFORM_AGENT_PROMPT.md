@@ -35,7 +35,7 @@ export const platformApi = {
 Aturan klien (semuanya diuji oleh tes penerimaan):
 -   Semua jalur `/api/v1/platform/...`. Header `Authorization: Bearer <token platform>` pada SEMUA metode **kecuali** `login` dan `verify` (tanpa Authorization walau token ada). **Tidak pernah** `X-API-Key`, tidak pernah token workspace (`tokenStore`), `credentials: 'omit'`, `cache: 'no-store'`.
 -   Hanya field kontrak yang dikirim (buang field asing dan nilai `undefined`; jangan kirim `q=undefined`); body JSON strict.
--   `401` pada permintaan terautentikasi: `platformSession.clear()` lalu `setPlatformUnauthorizedHandler` dipanggil **sekali**; **tanpa** alur refresh, tanpa mengulang permintaan, tanpa menyentuh token/sesi pelanggan.
+-   `401` pada permintaan terautentikasi (kecuali `INVALID_OTP`, yaitu kode TOTP salah: sesi dipertahankan): `platformSession.clear()` lalu `setPlatformUnauthorizedHandler` dipanggil **sekali**; **tanpa** alur refresh, tanpa mengulang permintaan, tanpa menyentuh token/sesi pelanggan.
 -   Galat non-2xx menjadi `ApiError` (impor dari `./api`) lengkap: `status`, `code`, `message`, `details`, `requestId`, dan `retryAfterSec` (dari header `Retry-After`, bilangan bulat detik) pada `429`.
 -   Jaringan putus (`TypeError`) atau respons bukan JSON (mis. halaman login Cloudflare Access) menjadi `ApiError` dengan `code: 'NETWORK_OR_ACCESS'` dan pesan yang jelas ("Sesi Cloudflare Access berakhir atau jaringan terputus; muat ulang halaman").
 -   Tidak ada `console.*` yang mencetak token, OTP, kata sandi, atau kode pemulihan.

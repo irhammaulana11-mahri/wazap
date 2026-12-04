@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { NavLink, useNavigate, Outlet, useLocation, Link } from 'react-router-dom';
-import { platformSession } from '../../services/platformApi';
+import { platformSession, setPlatformUnauthorizedHandler } from '../../services/platformApi';
 import { useTheme } from '../../context/ThemeContext';
 import {
   Server,
@@ -27,6 +27,15 @@ export const PlatformLayout: React.FC = () => {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const { resolvedTheme, toggleTheme } = useTheme();
+
+  useEffect(() => {
+    setPlatformUnauthorizedHandler(() => {
+      navigate('/platform/login', { replace: true });
+    });
+    return () => {
+      setPlatformUnauthorizedHandler(() => {});
+    };
+  }, [navigate]);
 
   // Close dropdown on click outside
   useEffect(() => {

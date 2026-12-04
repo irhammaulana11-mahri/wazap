@@ -3,7 +3,7 @@
 ## Unreleased --- Kelola akun pemilik dari konsol platform (2026-12-04)
 
 -   Backend (ADR-065, tanpa migrasi): nonaktifkan/aktifkan akun OWNER dan terbitkan kode pemulihan, dengan TOTP segar, alasan, audit, dan notifikasi Telegram. Detail workspace memuat status akun. RUNBOOK P27.
--   Frontend belum ada: prompt `FRONTEND_PLATFORM_OWNERS_PROMPT.md`, tes `npm run test:accept:owners`.
+-   Frontend: daftar akun pemilik dan tiga tindakan di detail workspace. Perbaikan dari tinjauan: TOTP salah (401 `INVALID_OTP`) tidak lagi mengeluarkan operator (berlaku untuk semua tindakan ber-TOTP), sesi berakhir mengarah ke login, modal kode pemulihan dapat digulir.
 
 ## Unreleased --- Label draf halaman privasi (2026-12-04)
 

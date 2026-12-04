@@ -14,6 +14,17 @@ import {
   ArrowRight,
 } from 'lucide-react';
 
+const PLATFORM_ACTION_LABELS: Record<string, string> = {
+  'tenant.quota_changed': 'Kuota workspace diubah',
+  'tenant.suspended': 'Workspace ditangguhkan',
+  'tenant.reactivated': 'Workspace diaktifkan kembali',
+  'platform.defaults_changed': 'Kuota bawaan diubah',
+  'platform_admin.login': 'Admin platform masuk',
+  'account.disabled': 'Akun pemilik dinonaktifkan',
+  'account.enabled': 'Akun pemilik diaktifkan',
+  'account.recovery_issued': 'Kode pemulihan diterbitkan',
+};
+
 export const PlatformAuditPage: React.FC = () => {
   usePageMeta(
     'Jejak Audit Platform',
@@ -116,6 +127,9 @@ export const PlatformAuditPage: React.FC = () => {
               <option value="tenant.reactivated" className="dark:bg-slate-900">tenant.reactivated</option>
               <option value="platform.defaults_changed" className="dark:bg-slate-900">platform.defaults_changed</option>
               <option value="platform_admin.login" className="dark:bg-slate-900">platform_admin.login</option>
+              <option value="account.disabled" className="dark:bg-slate-900">account.disabled</option>
+              <option value="account.enabled" className="dark:bg-slate-900">account.enabled</option>
+              <option value="account.recovery_issued" className="dark:bg-slate-900">account.recovery_issued</option>
             </select>
           </div>
         </div>
@@ -160,9 +174,16 @@ export const PlatformAuditPage: React.FC = () => {
                       {log.admin_email}
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                        {log.action}
-                      </span>
+                      <div className="space-y-0.5">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                          {log.action}
+                        </span>
+                        {PLATFORM_ACTION_LABELS[log.action] && (
+                          <div className="text-[11px] font-sans text-slate-600 dark:text-slate-400">
+                            {PLATFORM_ACTION_LABELS[log.action]}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3.5 px-4 text-[11px] text-slate-500 dark:text-slate-400">
                       {log.tenant_id ? (

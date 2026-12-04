@@ -116,7 +116,7 @@ test('token platform terpisah total dari token workspace: header Authorization, 
   } finally { s.restore(); restoreStore(); tokenStore.clear(); sess.clear(); }
 });
 
-test('galat: ApiError lengkap (status, kode, rincian, request_id); 429 membawa Retry-After; 401 menghapus token platform, memanggil handler SEKALI, tanpa refresh dan tanpa menyentuh token workspace; jaringan/Access', { skip }, async () => {
+test('galat: ApiError lengkap (status, kode, rincian, request_id); 429 membawa Retry-After; 401 (selain INVALID_OTP) menghapus token platform dan memanggil handler SEKALI, TOTP salah tidak mengeluarkan operator, tanpa refresh dan tanpa menyentuh token workspace; jaringan/Access', { skip }, async () => {
   const { platformApi: api, platformSession: sess, setPlatformUnauthorizedHandler: onUnauth } = mod; const { ApiError, tokenStore } = ws;
   const cases: [number, string, unknown[], Record<string, string>][] = [
     [400, 'VALIDATION_ERROR', [{ path: 'max_sessions', message: 'x' }], {}], [401, 'INVALID_OTP', [], {}], [409, 'LIMIT_BELOW_USAGE', [], {}], [409, 'NO_CHANGE', [], {}], [404, 'NOT_FOUND', [], {}],
@@ -134,14 +134,15 @@ test('galat: ApiError lengkap (status, kode, rincian, request_id); 429 membawa R
           return true;
         });
         assert.equal(s.calls.length, 1, `${code}: tidak ada percobaan ulang atau refresh`);
-        if (status === 401) { assert.equal(sess.get(), null, '401: token platform dihapus'); assert.equal(kicked, 1, '401: handler dipanggil sekali'); }
-        else { assert.equal(sess.get(), 'tok', `${status}: token tidak dihapus`); assert.equal(kicked, 0); }
+        // 401 INVALID_OTP = kode TOTP salah, sesi masih sah: token dan layar dipertahankan.
+        if (status === 401 && code !== 'INVALID_OTP') { assert.equal(sess.get(), null, '401: token platform dihapus'); assert.equal(kicked, 1, '401: handler dipanggil sekali'); }
+        else { assert.equal(sess.get(), 'tok', `${code}: token tidak dihapus`); assert.equal(kicked, 0, `${code}: handler tidak dipanggil`); }
       } finally { s.restore(); }
     }
     // 401 tidak boleh memicu alur refresh pelanggan dan tidak menyentuh token workspace
     tokenStore.set('token-WORKSPACE'); sess.set('tok'); let k = 0; onUnauth(() => { k++; });
     const s2 = stubFetch(() => errBody(401, 'UNAUTHENTICATED', 'kedaluwarsa'));
-    try { await assert.rejects(api.me(), (e: any) => e instanceof ApiError && e.status === 401); assert.deepEqual(s2.calls.map((c) => c.url), ['/api/v1/platform/me'], 'tanpa /auth/refresh'); assert.equal(tokenStore.get(), 'token-WORKSPACE'); assert.equal(k, 1); } finally { s2.restore(); tokenStore.clear(); }
+    try { await assert.rejects(api.me(), (e: any) => e instanceof ApiError && e.status === 401); assert.deepEqual(s2.calls.map((c) => c.url), ['/api/v1/platform/me'], 'tanpa /auth/refresh'); assert.equal(tokenStore.get(), 'token-WORKSPACE'); assert.equal(sess.get(), null, '401 sungguhan: token platform dihapus'); assert.equal(k, 1); } finally { s2.restore(); tokenStore.clear(); }
     // jaringan putus / respons bukan JSON (mis. halaman login Cloudflare Access): galat yang dapat ditampilkan, bukan crash
     for (const mk of [() => { throw new TypeError('Failed to fetch'); }, () => new Response('<html>Cloudflare Access</html>', { status: 200, headers: { 'content-type': 'text/html' } })]) {
       const s3 = stubFetch(mk as any);

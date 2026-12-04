@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased --- Label draf halaman privasi (2026-12-04)
+
+-   Pemilik layanan menyetujui isi `/privacy`; prompt frontend dan tes (`npm run test:accept:privacy-final`) untuk menghapus label draf. Perubahan angka retensi di backend harus diikuti perubahan halaman ini.
+
 ## Unreleased --- Tampilan ponsel (2026-12-04)
 
 -   Chats menampilkan daftar atau percakapan dengan tombol kembali; Kontak dan Log Audit memakai kartu; tab Tim dapat digeser; lencana terbaca di mode gelap. Tesnya kini bagian dari `npm test`.

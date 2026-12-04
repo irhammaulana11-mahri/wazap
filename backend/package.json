@@ -20,6 +20,7 @@
     "openapi": "tsx src/http/openapi/generate-cli.ts",
     "test": "node --import tsx --test --test-concurrency=1 test/*.test.ts",
     "test:contract": "WAZAP_CONTRACT_CHECK=1 node --import tsx --test --test-concurrency=1 test/*.test.ts",
+    "test:accept:privacy-final": "node --import tsx --test test/pending/frontend-privacy-final.test.ts",
     "test:perf": "node --import tsx --test --test-timeout=900000 test/perf/*.perf.ts",
     "test:live": "WA_LIVE_PROBE=1 node --import tsx --test test/live/wa-live-probe.test.ts"
   },

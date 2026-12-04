@@ -21,5 +21,3 @@ test('penjelasan Telegram sesuai yang benar-benar dikirim', () => {
   assert.match(p, /nama workspace/i);
   assert.match(p, /alarm[\s\S]{0,200}(tujuan|Telegram)/i, 'alarm yang diatur pengguna workspace harus disebut');
 });
-
-test('tetap ditandai draf', () => { assert.match(p, /Draf/); });

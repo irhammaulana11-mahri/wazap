@@ -1,12 +1,11 @@
-// Tes penerimaan frontend: kontak dan penjelasan pihak ketiga di /privacy. Setelah lulus, pindahkan ke backend/test/.
+// Kontak dan penjelasan pihak ketiga di /privacy.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// Berkas ini berjalan dari test/pending/ maupun (setelah dipindah) dari test/.
 const here = fileURLToPath(new URL('.', import.meta.url));
-const file = ['../../../frontend/src/pages/PrivacyPage.tsx', '../../frontend/src/pages/PrivacyPage.tsx'].map((r) => here + r).find((f) => fs.existsSync(f))!;
+const file = here + '../../frontend/src/pages/PrivacyPage.tsx';
 const p = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 
 test('penanggung jawab dan email kontak terisi, tanpa placeholder', () => {

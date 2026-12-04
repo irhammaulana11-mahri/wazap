@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased --- Kontak privasi aktif; prompt tampilan ponsel (2026-12-04)
+
+-   `/privacy` memuat kontak penanggung jawab dan penjelasan Telegram; tesnya kini bagian dari `npm test`.
+-   Prompt frontend dan tes penerimaan (`npm run test:accept:mobile`) untuk tampilan ponsel: Chats, Kontak, Log Audit, tab Tim, lencana mode gelap.
+
 ## Unreleased --- HSTS setahun, tes berurutan, kontak privasi (2026-12-04)
 
 -   Nginx mode tunnel: HSTS bawaan `max-age=31536000` (sebelumnya 300), tanpa `includeSubDomains`/`preload`. Mode `https` tetap mulai dari 300. Pasang dengan `sudo deploy/production/bin/install-nginx.sh tunnel`.

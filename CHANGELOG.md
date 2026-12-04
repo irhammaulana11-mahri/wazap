@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased --- Tampilan ponsel (2026-12-04)
+
+-   Chats menampilkan daftar atau percakapan dengan tombol kembali; Kontak dan Log Audit memakai kartu; tab Tim dapat digeser; lencana terbaca di mode gelap. Tesnya kini bagian dari `npm test`.
+-   Sisa (prompt `FRONTEND_MOBILE_FIXES_PROMPT.md`, `npm run test:accept:mobile-fixes`): bilah atas Chats, email di Profil, rincian perubahan pada kartu Log Audit.
+
 ## Unreleased --- Kontak privasi aktif; prompt tampilan ponsel (2026-12-04)
 
 -   `/privacy` memuat kontak penanggung jawab dan penjelasan Telegram; tesnya kini bagian dari `npm test`.

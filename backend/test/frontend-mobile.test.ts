@@ -1,11 +1,11 @@
-// Tes penerimaan frontend: tampilan ponsel. Setelah lulus, pindahkan ke backend/test/ (sesuaikan jalur `here`).
+// Tampilan ponsel (pemeriksaan kode sumber).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
-const src = (f: string) => fs.readFileSync(`${here}../../../frontend/src/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+const src = (f: string) => fs.readFileSync(`${here}../../frontend/src/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 
 test('chat: tinggi kotak tidak dipotong di ponsel (komposer tetap terlihat)', () => {
   const p = src('pages/ChatsPage.tsx');
@@ -34,7 +34,7 @@ test('tim: tab dapat digeser dan labelnya tidak patah baris', () => {
 });
 
 test('angka lencana terbaca di mode gelap', () => {
-  const p = src('pages/TeamPage.tsx'), css = fs.readFileSync(`${here}../../../frontend/src/index.css`, 'utf8');
+  const p = src('pages/TeamPage.tsx'), css = fs.readFileSync(`${here}../../frontend/src/index.css`, 'utf8');
   for (const c of ['amber', 'emerald']) {
     const re = new RegExp(`className="([^"]*\\brounded-full\\b[^"]*(?<![\\w:-])bg-${c}-100\\b[^"]*)"`, 'g');
     const ok = new RegExp(`\\.dark \\.bg-${c}-100\\b`).test(css) || [...p.matchAll(re)].every((m) => m[1]!.includes('dark:bg-'));

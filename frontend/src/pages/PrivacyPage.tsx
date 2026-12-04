@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { usePageMeta } from '../hooks/usePageMeta';
-import { ShieldCheck, ArrowLeft, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, ArrowLeft } from 'lucide-react';
 
 const RESPONSIBLE_NAME = 'Irham';
 const CONTACT_EMAIL = 'irhammaulana11@gmail.com';
@@ -23,10 +23,6 @@ export const PrivacyPage: React.FC = () => {
             <ArrowLeft className="w-4 h-4" />
             <span>Kembali ke Halaman Masuk</span>
           </Link>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-            <AlertTriangle className="w-3.5 h-3.5" />
-            <span>Draf, belum ditinjau</span>
-          </span>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl">
@@ -39,7 +35,7 @@ export const PrivacyPage: React.FC = () => {
                 Kebijakan Privasi WAZAP Gateway
               </h1>
               <p className="text-xs text-slate-400 mt-1">
-                Status dokumen: <strong className="text-amber-300">Draf, belum ditinjau</strong> oleh pemilik layanan.
+                Terakhir diperbarui: 4 Desember 2026
               </p>
             </div>
           </div>

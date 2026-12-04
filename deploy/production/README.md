@@ -168,6 +168,7 @@ Yang dicadangkan dan tidak: database `wazap_prod` (data tenant dan **auth state 
 ## Catatan
 -   Perubahan konfigurasi Nginx: ubah templat di repo, render ulang lewat `install-nginx.sh https`; jangan edit `/etc/nginx/sites-available/wazap` langsung.
 -   `bolinggo.org` mungkin memuat layanan lain: HSTS sengaja tanpa `includeSubDomains`/`preload`.
+-   Mode `tunnel` memakai HSTS `max-age=31536000` sebagai bawaan (sejak 2026-12-04). Peramban yang sudah menerimanya memaksa HTTPS selama setahun; untuk nilai lain: `sudo HSTS_MAX_AGE=300 deploy/production/bin/install-nginx.sh tunnel`.
 -   Batas laju aplikasi in-memory per proses: jangan jalankan lebih dari satu instans API.
 
 ## Konsol platform: gerbang jaringan dan Cloudflare Access (ADR-054)

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased --- HSTS setahun, tes berurutan, kontak privasi (2026-12-04)
+
+-   Nginx mode tunnel: HSTS bawaan `max-age=31536000` (sebelumnya 300), tanpa `includeSubDomains`/`preload`. Mode `https` tetap mulai dari 300. Pasang dengan `sudo deploy/production/bin/install-nginx.sh tunnel`.
+-   Tes: berkas tes dijalankan berurutan untuk menghilangkan gagal acak pada database bersama.
+-   Prompt frontend dan tes penerimaan (`npm run test:accept:privacy`) untuk nama penanggung jawab, email kontak, dan penjelasan Telegram di `/privacy`.
+
 ## Unreleased --- Perbaikan Content-Type `/site.webmanifest` (2026-12-04)
 
 -   Nginx (templat tunnel dan TLS): `/site.webmanifest` kini `application/manifest+json` (sebelumnya `application/octet-stream`), dengan header keamanan yang sama seperti halaman dashboard. Diuji di `test-tunnel-vhost.sh`.

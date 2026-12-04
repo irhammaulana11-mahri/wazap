@@ -42,9 +42,9 @@ test('robots.txt dan sitemap.xml hanya memuat halaman publik', () => {
   assert.deepEqual(locs.sort(), ['/login', '/privacy', '/register']);
 });
 
-test('privasi publik, ditandai draf dengan placeholder, ditautkan dari login dan daftar', () => {
+test('privasi publik, ditandai draf, ditautkan dari login dan daftar', () => {
   const app = src('App.tsx'); assert.match(app, /path="\/privacy"\s+element=\{<PrivacyPage/);
-  const p = src('pages/PrivacyPage.tsx'); assert.match(p, /Draf/); assert.match(p, /\[NAMA PENANGGUNG JAWAB\]/); assert.match(p, /\[EMAIL KONTAK\]/); assert.doesNotMatch(p, /[\w.+-]+@[\w-]+\.[a-z]{2,}/i, 'email karangan');
+  const p = src('pages/PrivacyPage.tsx'); assert.match(p, /Draf/); for (const m of p.match(/[\w.+-]+@[\w-]+\.[a-z]{2,}/gi) ?? []) assert.equal(m, 'irhammaulana11@gmail.com', 'email di luar kontak yang ditetapkan pemilik');
   for (const f of ['pages/LoginPage.tsx', 'pages/RegisterPage.tsx']) assert.match(src(f), /to=["']\/privacy["']|href=["']\/privacy["']/);
 });
 

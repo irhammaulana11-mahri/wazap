@@ -5,7 +5,7 @@
 #   sudo install-nginx.sh tunnel -> UNTUK CLOUDFLARE TUNNEL: vhost HTTP:80 hanya dari loopback (cloudflared); tanpa sertifikat/443/certbot. Satu langkah.
 #   sudo install-nginx.sh https  -> vhost TLS penuh (butuh sertifikat); `nginx -t` sebelum reload, rollback bila gagal.
 # Env: CLOUDFLARE(0|1; 1 bila DNS lewat proxy Cloudflare: IP pengunjung dibaca dari CF-Connecting-IP, hanya dari rentang Cloudflare resmi)
-#      DASH_HOST API_HOST CERT_DIR API_PORT HSTS_MAX_AGE(300; naikkan ke 31536000 setelah verify.sh lulus dan Anda yakin)
+#      DASH_HOST API_HOST CERT_DIR API_PORT HSTS_MAX_AGE(tunnel: 31536000; https: 300 dulu, naikkan ke 31536000 setelah verify.sh lulus dan Anda yakin)
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "jalankan dengan sudo" >&2; exit 1; }
 mode="${1:?http|https}"; D="$(cd "$(dirname "$0")/.." && pwd)"
@@ -44,7 +44,7 @@ E2
     sed -i "s#$tmp#$LOCDIR#g" "$tmp/wazap.conf"; cp "$tmp/wazap.conf" "$CONF.new"; rm -rf "$tmp"
     ;;
   tunnel)
-    tmp="$(mktemp -d)"; TUNNEL=1 DASH_HOST="$DASH" API_HOST="$API" WEB_ROOT="$WEB" "$D/bin/render-nginx.sh" "$tmp" "${HSTS_MAX_AGE:-300}"
+    tmp="$(mktemp -d)"; TUNNEL=1 DASH_HOST="$DASH" API_HOST="$API" WEB_ROOT="$WEB" "$D/bin/render-nginx.sh" "$tmp" "${HSTS_MAX_AGE:-31536000}"
     install -m 644 "$tmp/wazap-locations.conf" "$LOCDIR/wazap-locations.conf"
     sed -i "s#$tmp#$LOCDIR#g" "$tmp/wazap.conf"; cp "$tmp/wazap.conf" "$CONF.new"; rm -rf "$tmp"
     touch /var/log/nginx/wazap-access.log

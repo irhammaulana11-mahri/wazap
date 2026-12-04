@@ -38,3 +38,16 @@ test('berkas tidak disimpan di storage; pratinjau blob dilepas', () => {
   const all = ui().map(([, s]) => s).join('\n');
   assert.doesNotMatch(all, /(localStorage|sessionStorage)\.setItem\([^)]*(media|file|blob)/i); assert.match(all, /revokeObjectURL/); assert.doesNotMatch(all, /dangerouslySetInnerHTML/);
 });
+
+test('berpindah percakapan atau sesi mengosongkan lampiran, teks, nama berkas, dan kunci idempotensi (mencegah salah penerima)', () => {
+  const chats = read('pages/ChatsPage.tsx');
+  const effects = [...chats.matchAll(/useEffect\(\s*\(\)\s*=>\s*\{([\s\S]*?)\}\s*,\s*\[([^\]]*)\]\s*\)/g)].filter((m) => /selectedChat\?*\.id/.test(m[2]!));
+  assert.ok(effects.length >= 1, 'tidak ada useEffect yang bergantung pada selectedChat?.id');
+  const body = effects.map((m) => m[1]).join('\n');
+  for (const call of [/setReplyMedia\(null\)/, /setReplyText\(''\)/, /setReplyDocFilename\(''\)/, /setReplyIdemKey\(/]) assert.match(body, call, `saat ganti percakapan harus memanggil ${call}`);
+});
+
+test('IDEMPOTENCY_CONFLICT dijelaskan dan tipe priority sesuai kontrak (angka)', () => {
+  const all = ui().map(([, s]) => s).join('\n'); assert.match(all, /IDEMPOTENCY_CONFLICT/);
+  const api = read('services/api.ts'); const b = api.slice(api.search(/sendMedia\s*[:(=]/)).slice(0, 600); assert.doesNotMatch(b, /'HIGH'|'NORMAL'|'LOW'/, 'priority backend = angka 0-9');
+});

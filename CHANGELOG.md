@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased --- Review frontend kirim media dan kelengkapan web (2026-12-04)
+
+-   Hasil: tes penerimaan lulus (5/5, 6/6) dan build hijau, tetapi review kode menemukan lampiran **tidak direset saat berpindah percakapan** (berkas dapat terkirim ke penerima yang salah), nomor berawalan `+` diberi kode negara kedua kali, `IDEMPOTENCY_CONFLICT` tidak dijelaskan, tipe `priority` salah, dan halaman privasi belum menyebut Telegram, IP, serta nama kontak. Prompt perbaikan `FRONTEND_SENDMEDIA_FIXES_PROMPT.md`; 2 tes ditambahkan (gagal pada kode sekarang, lulus pada salinan yang diperbaiki). **Frontend belum boleh dirilis** sebelum butir 1 diperbaiki.
+
 ## Unreleased --- Prompt frontend: kirim media dan kelengkapan web (2026-12-04)
 
 -   Baru: `FRONTEND_SENDMEDIA_AGENT_PROMPT.md` (dashboard belum punya tempat mengirim gambar/berkas) dan `FRONTEND_WEBPOLISH_AGENT_PROMPT.md` (pemeriksaan 12 item: 404, judul/deskripsi, Open Graph, ikon, robots.txt, sitemap.xml, loading, privasi; alt text sudah lengkap; analytics ditahan menunggu keputusan karena token di fragmen URL dan data pribadi).

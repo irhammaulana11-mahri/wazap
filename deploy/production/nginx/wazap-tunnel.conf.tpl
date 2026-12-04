@@ -72,6 +72,18 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
         try_files $uri =404;
     }
+    # mime.types bawaan Nginx tidak mengenal .webmanifest (tanpa ini: application/octet-stream)
+    location = /site.webmanifest {
+        root @WEB_ROOT@;
+        types { }
+        default_type application/manifest+json;
+        add_header Cache-Control "no-cache" always;
+        add_header Strict-Transport-Security "max-age=@HSTS_MAX_AGE@" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "no-referrer" always;
+        try_files $uri =404;
+    }
     location / {
         root @WEB_ROOT@;
         add_header Cache-Control "no-cache" always;

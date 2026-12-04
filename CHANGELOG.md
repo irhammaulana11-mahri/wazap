@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased --- Perbaikan Content-Type `/site.webmanifest` (2026-12-04)
+
+-   Nginx (templat tunnel dan TLS): `/site.webmanifest` kini `application/manifest+json` (sebelumnya `application/octet-stream`), dengan header keamanan yang sama seperti halaman dashboard. Diuji di `test-tunnel-vhost.sh`.
+-   Pemasangan di server: `sudo deploy/production/bin/install-nginx.sh tunnel` (`release.sh` tidak memasang templat Nginx).
+
 ## Unreleased --- Frontend: kirim media dari dashboard dan kelengkapan web (2026-12-04)
 
 -   Baru: lampiran gambar/berkas di Chats dan tombol **Kirim** di Pustaka Media; halaman 404 dan `/privacy` (draf, penanggung jawab dan email kontak masih placeholder); judul dan deskripsi tiap halaman, Open Graph, ikon dan manifest, `robots.txt`, `sitemap.xml`; logo diperkecil. Analytics sengaja tidak dipasang.

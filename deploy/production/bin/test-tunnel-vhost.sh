@@ -11,6 +11,7 @@ command -v nginx >/dev/null && command -v node >/dev/null && command -v curl >/d
 T="$(mktemp -d)"; PORT=18081; UP=13995
 trap 'nginx -c "$T/nginx.conf" -s stop >/dev/null 2>&1; [ -f "$T/node.pid" ] && kill "$(cat "$T/node.pid")" 2>/dev/null; rm -rf "$T"' EXIT
 mkdir -p "$T/web" "$T/other"; echo '<div id="root"></div>' > "$T/web/index.html"; echo 'SITUS-LAIN' > "$T/other/index.html"
+echo '{"name":"WAZAP"}' > "$T/web/site.webmanifest"
 node -e "require('http').createServer((q,r)=>r.end('XFF='+q.headers['x-forwarded-for'])).listen($UP,'127.0.0.1')" & echo $! > "$T/node.pid"
 fail=0; ok(){ printf '  LULUS   %s\n' "$1"; }; bad(){ printf '  GAGAL   %s\n' "$1"; fail=1; }
 chk(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (didapat: '$2', diharapkan: '$3')"; fi; }
@@ -37,6 +38,12 @@ echo "== 1. Bawaan (127.0.0.1:80) berdampingan dengan situs lain pada 127.0.0.1:
 setup bawaan 127.0.0.1:80 specific && {
   chk "WAZAP dijangkau lewat 127.0.0.1" "$(body -H "$H" $U/)" '<div id="root"></div>'
   chk "situs lain tetap dilayani" "$(body -H "$B" $U/)" 'SITUS-LAIN'
+  m="$(curl -s -m 5 -D - -H "$H" $U/site.webmanifest | tr -d '\r')"
+  chk "site.webmanifest berjenis application/manifest+json" "$(printf '%s\n' "$m" | grep -i '^content-type:' | cut -d' ' -f2-)" 'application/manifest+json'
+  chk "site.webmanifest berisi berkasnya (bukan index.html)" "$(printf '%s\n' "$m" | tail -1)" '{"name":"WAZAP"}'
+  for h in strict-transport-security x-content-type-options x-frame-options referrer-policy cache-control; do
+    printf '%s\n' "$m" | grep -qi "^$h:" && ok "site.webmanifest membawa header $h" || bad "site.webmanifest tanpa header $h"
+  done
   chk "host API: / = 404 JSON" "$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H 'Host: api-wazap.bolinggo.org' $U/)" 404
   chk "IP pengunjung dari CF-Connecting-IP (koneksi loopback)" "$(body -H "$H" -H 'CF-Connecting-IP: 9.9.9.9' $U/api/v1/x)" 'XFF=9.9.9.9'
   chk "tanpa header: XFF = 127.0.0.1" "$(body -H "$H" $U/api/v1/x)" 'XFF=127.0.0.1'

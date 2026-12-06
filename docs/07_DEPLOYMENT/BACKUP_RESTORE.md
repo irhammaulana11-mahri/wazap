@@ -13,6 +13,9 @@
 
 Tidak dicadangkan: `node_modules`, `dist/`, log, data retensi yang sudah dibersihkan. Target yang disarankan (sesuaikan bisnis): RPO 24 jam (dump harian) atau menit (PITR), RTO 2 jam, retensi 14 hari harian + 8 mingguan, salinan di host/lokasi berbeda.
 
+**Berkas pustaka media** tidak ada di dump database. Salinan hariannya ke disk sistem diatur lewat `MEDIA_BACKUP_DIR` (ADR-066);
+pemasangan dan pemulihan: RUNBOOK P28.
+
 ## PERINGATAN: hanya role yang melewati RLS dapat membuat cadangan lengkap
 
 Semua tabel memakai `ENABLE` + `FORCE ROW LEVEL SECURITY`. Terbukti di staging (PostgreSQL 18):

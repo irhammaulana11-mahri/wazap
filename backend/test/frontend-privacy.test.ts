@@ -21,3 +21,7 @@ test('penjelasan Telegram sesuai yang benar-benar dikirim', () => {
   assert.match(p, /nama workspace/i);
   assert.match(p, /alarm[\s\S]{0,200}(tujuan|Telegram)/i, 'alarm yang diatur pengguna workspace harus disebut');
 });
+
+test('cadangan berkas media disebut (ADR-066): berkas yang dihapus masih ada hingga 14 hari', () => {
+  assert.match(p, /berkas media yang (sudah )?dihapus[\s\S]{0,120}cadangan[\s\S]{0,80}14 hari/i);
+});

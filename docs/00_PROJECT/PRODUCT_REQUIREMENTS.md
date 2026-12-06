@@ -3,12 +3,24 @@
 ## 1. Aktor
 
 -   Visitor: melihat halaman publik dan mendaftar.
--   Tenant Owner: pemilik workspace.
--   Tenant Admin: mengelola anggota, API key, session, webhook.
--   Operator: mengelola session dan pesan sesuai izin.
--   Viewer: membaca data sesuai izin.
--   Super Admin: mengelola platform dan tenant untuk keperluan
-    operasional.
+-   OWNER: pemilik workspace. Satu workspace boleh punya beberapa OWNER;
+    OWNER terakhir tidak dapat diturunkan atau dikeluarkan.
+-   MEMBER (agent): mengoperasikan sesi, pesan, dan media.
+-   VIEWER: hanya membaca.
+-   Platform admin: pemilik platform, mengelola semua workspace lewat
+    konsol `/platform` dengan TOTP; akunnya hanya dibuat lewat CLI di
+    server (ADR-054).
+
+Peran Admin dan Operator dari rancangan awal sudah tidak ada (ADR-053).
+
+| Kemampuan | OWNER | MEMBER | VIEWER |
+|---|---|---|---|
+| Lihat sesi, chat, kontak, pesan, media, pemakaian | ya | ya | ya |
+| Kelola sesi dan QR, kirim pesan, unggah/hapus media | ya | ya | tidak |
+| Lihat daftar API key | ya | ya | ya |
+| Kelola API key, webhook, notifikasi alarm | ya | tidak | tidak |
+| Kelola tim, lihat audit log, ekspor data | ya | tidak | tidak |
+| Ganti nama atau hapus workspace | ya | tidak | tidak |
 
 ## 2. Modul produk
 
@@ -16,7 +28,11 @@
 
 -   Registrasi, login, logout, refresh token.
 -   Pembuatan tenant otomatis saat registrasi.
--   Keanggotaan tenant dan role.
+-   Keanggotaan tenant dan role; undangan dan permintaan bergabung.
+-   Persetujuan pendaftaran workspace oleh platform admin (opsional,
+    `REGISTRATION_APPROVAL`).
+-   Kode pemulihan, ganti kata sandi/email, hapus dan pulihkan
+    workspace.
 -   API key per tenant dengan scopes dan revoke.
 
 ### WhatsApp sessions
@@ -32,6 +48,8 @@
 -   Kirim teks dan media sesuai kemampuan adapter.
 -   Terima pesan dan event yang didukung.
 -   Riwayat chat dan pesan.
+-   Pustaka media: unggah sekali, kirim lewat `media_id`, dengan kuota
+    penyimpanan.
 -   Job asynchronous, status, attempt, retry terkontrol.
 -   Idempotency key pada endpoint pengiriman.
 -   Status `UNKNOWN` untuk hasil pengiriman ambigu.
@@ -48,6 +66,8 @@
 -   Audit log.
 -   Health check dan worker heartbeat.
 -   Backup dan restore.
+-   Ekspor data workspace dan notifikasi alarm (Telegram/Slack).
+-   Konsol platform: persetujuan, penangguhan, kuota, dan akun OWNER.
 -   Monitoring resource dan queue.
 
 ## 3. Persyaratan non-fungsional
@@ -70,7 +90,8 @@
 ## 4. Prinsip batas penggunaan
 
 Batas session, pesan, concurrency, dan kapasitas harus dikonfigurasi dan
-dapat diubah tanpa mengubah source code. Default awal harus konservatif
+dapat diubah tanpa mengubah source code. Kuota workspace diatur
+platform admin; OWNER hanya dapat melihatnya. Default awal harus konservatif
 dan tidak boleh dianggap sebagai kapasitas produksi sebelum load test.
 
 Pengiriman harus mengikuti kebijakan WhatsApp dan hukum yang berlaku.

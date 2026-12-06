@@ -75,6 +75,7 @@ export const PrivacyPage: React.FC = () => {
               <li>Log audit keamanan disimpan selama <strong>365 hari</strong>.</li>
               <li>Berkas media disimpan hingga dihapus oleh pengguna workspace.</li>
               <li>Cadangan basis data disimpan selama <strong>14 hari</strong>.</li>
+              <li>Berkas media juga dicadangkan harian; berkas media yang dihapus masih ada di cadangan hingga <strong>14 hari</strong>.</li>
             </ul>
           </section>
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased --- Salinan harian pustaka media (2026-12-07)
+
+-   Ops (ADR-066): `backup-media.sh` dipanggil `backup-run.sh` bila `MEDIA_BACKUP_DIR` diisi; menyalin media ke disk sistem, menyimpan berkas terhapus paling lama 14 hari. Pemasangan dan pemulihan: RUNBOOK P28. Belum dipasang di server.
+-   Frontend: `/privacy` menyebut cadangan berkas media; label "Kewenangan Admin" di Pengaturan diganti "Hanya Lihat".
+
+## Unreleased --- Dokumen disesuaikan dengan keadaan sekarang (2026-12-07)
+
+-   README (cara menjalankan), PRODUCT_REQUIREMENTS dan PAGE_SPECIFICATION (peran OWNER/MEMBER/VIEWER, halaman media dan konsol platform), SOCKET_EVENTS, INTEGRATION_PROGRESS, dan PRODUCTION_READINESS. Tanpa perubahan kode.
+-   Dicatat sebagai risiko terbuka: berkas pustaka media tidak ikut cadangan harian.
+
 ## Unreleased --- Kelola akun pemilik dari konsol platform (2026-12-04)
 
 -   Backend (ADR-065, tanpa migrasi): nonaktifkan/aktifkan akun OWNER dan terbitkan kode pemulihan, dengan TOTP segar, alasan, audit, dan notifikasi Telegram. Detail workspace memuat status akun. RUNBOOK P27.

@@ -196,3 +196,28 @@ Lewat konsol platform (`POST /platform/workspaces/:id/suspend` dan `/activate`, 
 3. Periksa log audit workspace (anggota, undangan, API key, webhook baru). Setelah identitas pemilik pasti: aktifkan akun, terbitkan kode pemulihan, pemilik mengganti kata sandi dan mencabut API key serta webhook asing, lalu aktifkan workspace.
 
 **Akun admin platform** tidak dapat diubah dari konsol; gunakan CLI di server (P18).
+
+### P28. Salinan harian pustaka media ke disk sistem (ADR-066)
+
+`backup-run.sh` menyalin media setelah cadangan database, hanya bila `MEDIA_BACKUP_DIR` diisi. Aktifkan SETELAH halaman `/privacy` yang menyebut cadangan media tayang.
+
+**Memasang** (sekali, sebagai pengguna pemilik cron cadangan):
+```bash
+sudo install -d -m 700 -o "$(id -un)" -g "$(id -gn)" /var/backups/wazap-media
+printf 'MEDIA_BACKUP_SOURCE=/srv/data/wazap/media\nMEDIA_BACKUP_DIR=/var/backups/wazap-media\n' >> ~/.config/wazap-backup/backup.env
+deploy/production/bin/backup-run.sh; echo "kode $?"; tail -n 5 ~/.local/state/wazap-backup/backup.log
+find /srv/data/wazap/media -type f ! -name '*.tmp-*' | wc -l; find /var/backups/wazap-media/current -type f | wc -l
+```
+Kode 0 dan kedua jumlah sama = berhasil.
+
+**Bila ada alarm "salinan media gagal"** (cadangan database tetap jadi; tidak ada salinan yang dihapus):
+- *sumber media kosong padahal salinan berisi*: periksa drive (`mountpoint /srv/data`) dan folder media. Kosongkan `current/` HANYA bila semua berkas memang dihapus pelanggan.
+- *tidak dapat dibaca* / *tidak dapat ditulis*: periksa pemilik dan izin folder.
+- *ruang bebas*: periksa `df -h /`.
+
+**Memulihkan** (drive data rusak, setelah drive pengganti ter-mount di `/srv/data`):
+```bash
+deploy/production/bin/media-setup.sh
+rsync -a /var/backups/wazap-media/current/ /srv/data/wazap/media/
+```
+Jalankan sebagai pengguna aplikasi. Jangan menjalankan `backup-run.sh` sebelum berkas dikembalikan. Bila database dipulihkan ke cadangan yang lebih lama, ambil berkas yang diperlukan dari `/var/backups/wazap-media/deleted/<tanggal>/`. Salinan ini tidak melindungi dari kehilangan seluruh server.

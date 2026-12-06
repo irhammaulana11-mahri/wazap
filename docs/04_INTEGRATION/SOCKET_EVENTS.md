@@ -53,7 +53,7 @@ auth: { token: '<access token atau API key>' } })`. Token HANYA via `auth.token`
 `TOO_MANY_CONNECTIONS` (maks `REALTIME_MAX_SOCKETS_PER_TENANT` per instans).
 
 **Room (ditentukan server, klien tidak bisa memilih/join):**
-`sessions` (semua yang punya akses baca sesi), `messages`, `qr` (hanya OWNER/ADMIN/MEMBER
+`sessions` (semua yang punya akses baca sesi), `messages`, `qr` (hanya OWNER/MEMBER
 atau scope `sessions:write`). VIEWER mendapat `sessions`+`messages`. API key: `sessions:read`
 => sessions, `messages:read` => messages, `sessions:write` => qr. Klien tidak dapat mengirim
 event (tanpa handler; buffer masuk 4 KB).

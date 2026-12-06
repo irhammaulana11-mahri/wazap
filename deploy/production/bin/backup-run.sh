@@ -63,6 +63,12 @@ else
     log "PERINGATAN: cadangan satu perangkat dengan OS/data PostgreSQL dan tanpa salinan di luar host (isi OFFSITE_* atau arahkan BACKUP_DIR ke drive terpisah); disk rusak = semua data hilang"
   fi
 fi
+# 3. salinan pustaka media ke perangkat lain (opsional, ADR-066); gagal = alarm, dump database di atas tetap ada
+if [ -n "${MEDIA_BACKUP_DIR:-}" ]; then
+  out="$(bash "$HERE/backup-media.sh" 2>&1)"; rc=$?
+  printf '%s\n' "$out" | while IFS= read -r l; do log "backup-media.sh: $(redact "$l")"; done
+  [ "$rc" -eq 0 ] || { alert "salinan media gagal: $(printf '%s' "$out" | tail -n1 | cut -c1-200)"; exit 1; }
+fi
 write_status ok "" "$(basename "$newest")" "$(stat -c %s "$newest" 2>/dev/null)"
 log "selesai OK"
 exit 0

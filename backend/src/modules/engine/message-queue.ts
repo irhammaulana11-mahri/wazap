@@ -1,12 +1,16 @@
 import type { GatewayDb } from '../../database/gateway.js';
 import { config } from '../../config/env.js';
+import { GROUP_BLOCK_JOB, groupBlock } from '../groups/group-send.js';
 import { FencedError, type Lease, type LeaseService } from './lease.service.js';
 
 export interface ClaimedJob {
   id: string;
   attemptNumber: number;
   maxAttempts: number;
+  /** Nomor tujuan, atau JID grup. */
   recipient: string;
+  /** Grup tidak lagi dapat dikirimi (dimatikan/ditinggalkan setelah antre): jangan kirim. */
+  blocked?: string;
   type: 'text' | 'image' | 'video' | 'audio' | 'document';
   /** Teks (type=text) atau caption (media). */
   text: string;
@@ -76,13 +80,15 @@ export function createMessageQueue(db: GatewayDb, leases: LeaseService, o: Queue
             `UPDATE message_queue SET status = 'PROCESSING', attempts = attempts + 1, processing_at = now(),
                processing_expires_at = now() + make_interval(secs => $2), processing_engine_id = $3
              WHERE id = $1 AND status = 'PENDING'
-             RETURNING id, attempts, max_attempts, recipient, message_type AS type, COALESCE(payload->>'text', payload->>'caption') AS text,
+             RETURNING id, attempts, max_attempts, recipient, group_id, message_type AS type, COALESCE(payload->>'text', payload->>'caption') AS text,
                payload->>'url' AS url, payload->>'media_id' AS media_id, payload->>'filename' AS filename, payload->>'mimetype' AS mimetype`,
             [cand.id, timeoutSec(), lease.engineId]
           )
         ).rows[0];
         await c.query('INSERT INTO message_attempts (tenant_id, job_id, attempt_number, engine_id) VALUES ($1,$2,$3,$4)', [tenantId, job.id, job.attempts, lease.engineId]);
-        return { kind: 'job', job: { id: job.id, attemptNumber: job.attempts, maxAttempts: job.max_attempts, recipient: job.recipient, type: job.type, text: job.text,
+        const group = job.group_id ? (await c.query('SELECT group_jid, enabled, left_at, announce_only, is_admin FROM wa_groups WHERE id = $1', [job.group_id])).rows[0] : undefined;
+        const block = group ? groupBlock(group) : null;
+        return { kind: 'job', job: { id: job.id, attemptNumber: job.attempts, maxAttempts: job.max_attempts, recipient: group?.group_jid ?? job.recipient, ...(block ? { blocked: GROUP_BLOCK_JOB[block] } : {}), type: job.type, text: job.text,
           ...(job.url || job.media_id ? { media: { url: job.url ?? undefined, mediaId: job.media_id ?? undefined, filename: job.filename ?? undefined, mimetype: job.mimetype ?? undefined } } : {}) } };
       });
     },
@@ -130,7 +136,8 @@ export function createMessageQueue(db: GatewayDb, leases: LeaseService, o: Queue
     receipt(lease: Lease, providerMessageId: string, status: 'DELIVERED' | 'READ'): Promise<boolean> {
       return leases.withFence(lease, async (c) => {
         const u = await c.query(
-          `UPDATE message_queue SET status = $3 WHERE session_id = $1 AND provider_message_id = $2
+          // Pesan grup berhenti di SENT: tanda terima satu anggota bukan status seluruh grup.
+          `UPDATE message_queue SET status = $3 WHERE session_id = $1 AND provider_message_id = $2 AND group_id IS NULL
              AND (status = 'SENT' OR (status = 'DELIVERED' AND $3 = 'READ'))`,
           [lease.sessionId, providerMessageId, status]
         );

@@ -8,16 +8,17 @@ import { actorOf } from '../sessions/sessions.service.js';
 import { assertPublicHost, BlockedTargetError, parseWebhookUrl, type Resolver, type UrlPolicy } from '../../security/ssrf.js';
 
 import { mediaLock } from '../media/media-lock.js';
+import { GROUP_BLOCK_API, GROUP_BLOCK_MESSAGE, groupBlock } from '../groups/group-send.js';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Sesi yang boleh menerima antrean: sedang/akan tersambung. Lainnya ditolak cepat (409) daripada kedaluwarsa diam-diam. */
 const SENDABLE = ['PENDING_ASSIGNMENT', 'INITIALIZING', 'CONNECTING', 'CONNECTED', 'RECONNECTING'];
-const COLS = `id, session_id, recipient, message_type, COALESCE(payload->>'text', payload->>'caption') AS text,
+const COLS = `id, session_id, recipient, group_id, (SELECT subject FROM wa_groups g WHERE g.id = message_queue.group_id) AS group_name, message_type, COALESCE(payload->>'text', payload->>'caption') AS text,
   payload->>'url' AS media_url, payload->>'media_id' AS media_id, payload->>'filename' AS media_filename, payload->>'mimetype' AS media_mimetype, status, priority, attempts, max_attempts,
   provider_message_id, last_error_code, scheduled_at, completed_at, content_purged_at, created_at, updated_at`;
 const notFound = () => new AppError('NOT_FOUND', 404, 'Pesan tidak ditemukan');
 
 const view = (r: any) => ({
-  id: r.id, session_id: r.session_id, to: r.recipient, type: r.message_type, message: r.content_purged_at ? null : r.text,
+  id: r.id, session_id: r.session_id, to: r.recipient, group_id: r.group_id, group_name: r.group_name, type: r.message_type, message: r.content_purged_at ? null : r.text,
   media: (r.media_url || r.media_id) && !r.content_purged_at ? { url: r.media_url ?? null, media_id: r.media_id ?? null, filename: r.media_filename, mimetype: r.media_mimetype } : null, status: r.status,
   priority: r.priority, attempts: r.attempts, max_attempts: r.max_attempts, provider_message_id: r.provider_message_id,
   last_error_code: r.last_error_code, scheduled_at: r.scheduled_at, completed_at: r.completed_at, content_purged: r.content_purged_at != null,
@@ -26,7 +27,9 @@ const view = (r: any) => ({
 
 export interface SendInput {
   sessionId: string;
-  to: string;
+  /** Tepat satu dari `to` (nomor) atau `groupId` (grup yang diaktifkan). */
+  to?: string;
+  groupId?: string;
   text: string;
   priority: number;
   scheduledAt?: Date;
@@ -65,7 +68,7 @@ export interface MessageServiceOpts {
 /** Layanan pesan jalur tenant. tenantId selalu dari principal; semua query memakai konteks RLS tenant. */
 export function createMessageService(db: GatewayDb, svcOpts: MessageServiceOpts = {}) {
   const mediaPolicy = (): UrlPolicy => svcOpts.mediaPolicy ?? { allowHttp: config.MEDIA_ALLOW_HTTP === 'true', allowPrivate: config.MEDIA_ALLOW_PRIVATE_TARGETS === 'true' };
-  interface EnqueueArgs { sessionId: string; to: string; type: string; payload: Record<string, string>; priority: number; scheduledAt?: Date; idempotencyKey?: string;
+  interface EnqueueArgs { sessionId: string; to?: string; groupId?: string; type: string; payload: Record<string, string>; priority: number; scheduledAt?: Date; idempotencyKey?: string;
     /** Dijalankan di DALAM transaksi pengantrean (setelah cek replay): memeriksa rujukan dan boleh melengkapi payload. */
     prepare?: (c: pg.PoolClient, payload: Record<string, string>) => Promise<void> }
   async function enqueueOne(p: Principal, i: EnqueueArgs, hash: string): Promise<{ job_id: string; status: string; replay: boolean }> {
@@ -80,15 +83,16 @@ export function createMessageService(db: GatewayDb, svcOpts: MessageServiceOpts 
       if (i.idempotencyKey) { const r = await replayOf(); if (r) return r; }
       if (i.prepare) await i.prepare(c, i.payload);
       await assertSendable(c, tenantId, i.sessionId);
+      if (i.groupId) await assertGroupSendable(c, tenantId, i.groupId, i.sessionId);
       await assertQueueRoom(c, tenantId, 1);
       const ins = (
         await c.query(
-          `INSERT INTO message_queue (tenant_id, session_id, idempotency_key, request_hash, recipient, message_type, payload, priority, max_attempts, scheduled_at, actor)
-           VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9, COALESCE($10::timestamptz, now()), $11)
+          `INSERT INTO message_queue (tenant_id, session_id, idempotency_key, request_hash, recipient, message_type, payload, priority, max_attempts, scheduled_at, actor, group_id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9, COALESCE($10::timestamptz, now()), $11, $12)
            ON CONFLICT (tenant_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
            RETURNING id, status`,
-          [tenantId, i.sessionId, i.idempotencyKey ?? null, i.idempotencyKey ? hash : null, i.to, i.type, JSON.stringify(i.payload),
-           i.priority, config.MESSAGE_MAX_ATTEMPTS, i.scheduledAt ?? null, actorOf(p)]
+          [tenantId, i.sessionId, i.idempotencyKey ?? null, i.idempotencyKey ? hash : null, i.to ?? null, i.type, JSON.stringify(i.payload),
+           i.priority, config.MESSAGE_MAX_ATTEMPTS, i.scheduledAt ?? null, actorOf(p), i.groupId ?? null]
         )
       ).rows[0];
       if (ins) return { job_id: ins.id as string, status: ins.status as string, replay: false };
@@ -106,6 +110,15 @@ export function createMessageService(db: GatewayDb, svcOpts: MessageServiceOpts 
     const s = (await c.query(`SELECT status, desired_state FROM wa_sessions WHERE id = $1 AND tenant_id = $2 AND status <> 'DELETED'`, [sessionId, tenantId])).rows[0];
     if (!s) throw new AppError('NOT_FOUND', 404, 'Session tidak ditemukan');
     if (!SENDABLE.includes(s.status) || s.desired_state !== 'CONNECTED') throw new AppError('SESSION_UNAVAILABLE', 409, `Session tidak dapat menerima pesan pada status ${s.status}`);
+  }
+  /** Grup harus milik tenant DAN sesi ini, serta dapat dikirimi (aturan di group-send.ts). */
+  async function assertGroupSendable(c: pg.PoolClient, tenantId: string, groupId: string, sessionId: string) {
+    const g = UUID_RE.test(groupId)
+      ? (await c.query('SELECT enabled, left_at, announce_only, is_admin FROM wa_groups WHERE id = $1 AND tenant_id = $2 AND session_id = $3', [groupId, tenantId, sessionId])).rows[0]
+      : undefined;
+    if (!g) throw new AppError('GROUP_NOT_FOUND', 422, 'group_id tidak ditemukan pada session ini');
+    const block = groupBlock(g);
+    if (block) throw new AppError(GROUP_BLOCK_API[block], 409, GROUP_BLOCK_MESSAGE[block]);
   }
   async function assertQueueRoom(c: pg.PoolClient, tenantId: string, adding: number) {
     const pending = (await c.query(`SELECT count(*)::int n FROM message_queue WHERE tenant_id = $1 AND status = 'PENDING'`, [tenantId])).rows[0].n;
@@ -125,8 +138,8 @@ export function createMessageService(db: GatewayDb, svcOpts: MessageServiceOpts 
      * Tidak ada pengiriman di sini: engine pemilik sesi yang mengirim (lane serial per sesi).
      */
     async send(p: Principal, i: SendInput): Promise<{ job_id: string; status: string; replay: boolean }> {
-      const hash = crypto.createHash('sha256').update(JSON.stringify([i.sessionId, i.to, 'text', i.text, i.priority, i.scheduledAt?.toISOString() ?? null])).digest('hex');
-      return enqueueOne(p, { sessionId: i.sessionId, to: i.to, type: 'text', payload: { text: i.text }, priority: i.priority, scheduledAt: i.scheduledAt, idempotencyKey: i.idempotencyKey }, hash);
+      const hash = crypto.createHash('sha256').update(JSON.stringify([i.sessionId, i.to ?? `group:${i.groupId}`, 'text', i.text, i.priority, i.scheduledAt?.toISOString() ?? null])).digest('hex');
+      return enqueueOne(p, { sessionId: i.sessionId, to: i.to, groupId: i.groupId, type: 'text', payload: { text: i.text }, priority: i.priority, scheduledAt: i.scheduledAt, idempotencyKey: i.idempotencyKey }, hash);
     },
 
     /**
@@ -274,6 +287,7 @@ export function createMessageService(db: GatewayDb, svcOpts: MessageServiceOpts 
         }
         const sess = (await c.query(`SELECT status, desired_state FROM wa_sessions WHERE id = $1 AND tenant_id = $2`, [cur.session_id, p.tenantId])).rows[0];
         if (!sess || !SENDABLE.includes(sess.status) || sess.desired_state !== 'CONNECTED') throw new AppError('SESSION_UNAVAILABLE', 409, 'Session tidak dapat menerima pesan');
+        if (cur.group_id) await assertGroupSendable(c, p.tenantId, cur.group_id, cur.session_id);
         await c.query(
           `UPDATE message_queue SET status = 'PENDING', max_attempts = attempts + $3, scheduled_at = now(), completed_at = NULL, last_error_code = NULL
            WHERE id = $1 AND tenant_id = $2`, [id, p.tenantId, config.MESSAGE_MAX_ATTEMPTS]);

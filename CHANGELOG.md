@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased --- Chat grup tahap 2: kirim teks (2026-12-07)
+
+-   Backend (ADR-067, migrasi 0027): `POST /messages/send` menerima `group_id`; grup mati/ditinggalkan menggagalkan pesan antre; pemeriksaan anggota dan hanya-admin sebelum kirim; pesan grup berhenti di `SENT`.
+-   Dashboard: membalas chat grup dengan teks; log antrean menampilkan nama grup.
+-   Tes: `groups-send.test.ts`; suite mode kontrak 623 lulus, build frontend lulus. Belum diuji dengan WhatsApp nyata.
+
 ## Unreleased --- Chat grup tahap 1 (baca) dan pesan dari ponsel (2026-12-07)
 
 -   Backend (ADR-067, migrasi 0026): daftar grup per sesi, aktifkan per grup (OWNER), pesan grup tersimpan dengan pengirim, event `message.group_incoming`; pesan yang diketik di ponsel tampil sebagai pesan keluar (1:1 dan grup aktif) tanpa webhook.

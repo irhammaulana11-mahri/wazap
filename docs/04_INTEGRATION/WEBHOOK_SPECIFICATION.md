@@ -106,3 +106,4 @@ status ini (`GET /webhooks`) atau pantau lonjakan `DEAD` di `GET /webhooks/:id/d
 
 `message.group_incoming`: pesan masuk dari grup yang diaktifkan. `data`: `message_id, session_id, chat_id, group_id, group_name, from` (nomor pengirim, dapat `null`), `from_name, type, text, provider_message_id, received_at`.
 `message.incoming` tetap hanya chat 1:1. Endpoint berlangganan `*` menerima keduanya. Pesan yang diketik di ponsel tidak memicu webhook.
+Status kiriman ke grup (`message.sent`, `message.failed`, dst.): `to` = `null` dan ada `group_id`; tidak ada `message.delivered`/`message.read`.

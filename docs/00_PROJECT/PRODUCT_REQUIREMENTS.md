@@ -48,8 +48,8 @@ Peran Admin dan Operator dari rancangan awal sudah tidak ada (ADR-053).
 -   Kirim teks dan media sesuai kemampuan adapter.
 -   Terima pesan dan event yang didukung.
 -   Riwayat chat dan pesan, termasuk pesan yang diketik di ponsel.
--   Grup yang diaktifkan satu per satu oleh OWNER: baca (tahap 1);
-    kirim menyusul (ADR-067).
+-   Grup yang diaktifkan satu per satu oleh OWNER: baca dan balas dengan teks;
+    media menyusul (ADR-067).
 -   Pustaka media: unggah sekali, kirim lewat `media_id`, dengan kuota
     penyimpanan.
 -   Job asynchronous, status, attempt, retry terkontrol.

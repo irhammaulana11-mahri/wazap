@@ -249,7 +249,10 @@ export interface MediaListMeta {
 export interface MessageItem {
   id: string;
   session_id: string;
-  to: string;
+  /** null untuk pesan ke grup. */
+  to: string | null;
+  group_id: string | null;
+  group_name: string | null;
   type: 'text' | 'image' | 'video' | 'audio' | 'document';
   message: string | null;
   media?: MessageMedia | null;
@@ -272,6 +275,7 @@ export interface ChatItem {
   session_id: string;
   type: 'private' | 'group';
   group_id: string | null;
+  group_reply_blocked: 'DISABLED' | 'LEFT' | 'ADMIN_ONLY' | null;
   jid: string;
   phone: string | null;
   name: string;

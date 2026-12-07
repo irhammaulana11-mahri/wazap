@@ -558,7 +558,7 @@ export const DashboardPage: React.FC = () => {
                     <div className="min-w-0 pr-3">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-medium text-slate-900 truncate">
-                          +{msg.to}
+                          {msg.to ? `+${msg.to}` : msg.group_name || 'Grup'}
                         </span>
                         <span className="text-[10px] text-slate-400">
                           {new Date(msg.created_at).toLocaleTimeString([], {

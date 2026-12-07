@@ -37,7 +37,10 @@ export const GroupsDrawer: React.FC<{ session: Session; onClose: () => void }> =
   });
   const toggle = useMutation({
     mutationFn: (g: GroupItem) => api.setGroupEnabled(g.id, !g.enabled),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['session-groups', session.id] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['session-groups', session.id] });
+      queryClient.invalidateQueries({ queryKey: ['chats'] });
+    },
     onError: (err: Error) => showToast('error', err.message),
   });
 
@@ -74,7 +77,7 @@ export const GroupsDrawer: React.FC<{ session: Session; onClose: () => void }> =
 
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 space-y-2">
           <p className="text-xs text-slate-600 dark:text-slate-300">
-            Hanya pesan dari grup yang aktif yang disimpan. Grup dapat dibaca; membalas dari WAZAP belum tersedia.
+            Hanya pesan dari grup yang aktif yang disimpan. Grup aktif dapat dibaca dan dibalas dengan teks.
           </p>
           {isOwner ? (
             <button

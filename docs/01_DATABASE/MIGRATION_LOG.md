@@ -197,3 +197,7 @@ Tabel `media_files` (metadata berkas pustaka media: `kind`, `mimetype`, `filenam
 ## 0026_groups (2026-12-07, ADR-067)
 
 Tabel `wa_groups` (RLS ENABLE+FORCE); `wa_chats.group_id`; `wa_messages.sender_name/sender_phone`; `wa_sessions.groups_sync_requested_at/groups_synced_at/groups_sync_error`; trigger `outbox_from_incoming` membedakan grup; jenis target audit `group`. Hanya menambah: aman untuk data yang ada.
+
+## 0027_group_send (2026-12-07, ADR-067)
+
+`message_queue.recipient` boleh NULL, kolom `group_id` (CHECK tepat satu tujuan); `wa_groups.is_admin`; trigger cermin keluar dan event status mengenal grup; mematikan/meninggalkan grup menggagalkan pesan antre. Data lama tidak berubah. Mundur ke kode sebelumnya setelah ada pesan grup antre tidak didukung (job tanpa nomor).

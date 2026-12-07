@@ -53,7 +53,7 @@ export const SessionQr = z.looseObject({ qr: str, qr_data_url: str, expires_at: 
 
 const Media = z.looseObject({ url: nl(str), media_id: nl(Uuid).optional(), filename: nl(str), mimetype: nl(str) });
 export const Message = named('Message', z.looseObject({
-  id: Uuid, session_id: Uuid, to: str, type: MessageType, message: nl(str), media: nl(Media), status: MessageStatus, priority: int,
+  id: Uuid, session_id: Uuid, to: nl(str), group_id: nl(Uuid), group_name: nl(str), type: MessageType, message: nl(str), media: nl(Media), status: MessageStatus, priority: int,
   attempts: int, max_attempts: int, provider_message_id: nl(str), last_error_code: nl(str), scheduled_at: Dt, completed_at: nl(Dt),
   content_purged: bool, created_at: Dt, updated_at: Dt,
 }));
@@ -64,8 +64,8 @@ export const MessageStatusView = z.looseObject({ id: Uuid, status: MessageStatus
 export const Job = z.looseObject({ job_id: Uuid, status: MessageStatus });
 export const BulkResult = z.looseObject({ count: int, jobs: z.array(z.looseObject({ index: int, to: str, job_id: Uuid, status: MessageStatus })) });
 
-export const Chat = named('Chat', z.looseObject({ id: Uuid, session_id: Uuid, type: z.enum(['private', 'group']), group_id: nl(Uuid), jid: str, phone: nl(str), name: nl(str), last_message_at: nl(Dt), created_at: Dt }));
-export const Group = named('Group', z.looseObject({ id: Uuid, session_id: Uuid, name: nl(str), participant_count: int, announce_only: bool, enabled: bool, left: bool, updated_at: Dt }));
+export const Chat = named('Chat', z.looseObject({ id: Uuid, session_id: Uuid, type: z.enum(['private', 'group']), group_id: nl(Uuid), jid: str, phone: nl(str), name: nl(str), last_message_at: nl(Dt), created_at: Dt, group_reply_blocked: nl(z.enum(['DISABLED', 'LEFT', 'ADMIN_ONLY'])) }));
+export const Group = named('Group', z.looseObject({ id: Uuid, session_id: Uuid, name: nl(str), participant_count: int, announce_only: bool, enabled: bool, left: bool, can_send: bool, updated_at: Dt }));
 export const ChatMessage = z.looseObject({
   id: Uuid, direction: z.enum(['IN', 'OUT']), type: str, text: nl(str), text_purged: bool, status: str, provider_message_id: nl(str), job_id: nl(Uuid), occurred_at: Dt, sender_name: nl(str), sender_phone: nl(str),
 });

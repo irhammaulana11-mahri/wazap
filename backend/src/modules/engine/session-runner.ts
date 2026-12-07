@@ -311,7 +311,8 @@ export class SessionRunner {
   private async deliver(job: ClaimedJob): Promise<void> {
     let result: JobResult;
     const adapter = this.adapter;
-    if (!adapter) result = { kind: 'retry', errorCode: 'NOT_CONNECTED' };
+    if (job.blocked) result = { kind: 'failed', errorCode: job.blocked };
+    else if (!adapter) result = { kind: 'retry', errorCode: 'NOT_CONNECTED' };
     else {
       try {
         const opts = { timeoutMs: this.d.send.timeoutMs, verifyRecipient: this.d.send.verifyRecipient };

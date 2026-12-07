@@ -85,7 +85,7 @@ export const OPERATIONS: Record<string, Operation> = {
   'DELETE /sessions/:sessionId': O('Sesi', 'Hapus sesi (kredensial dihapus)', { 202: ok(S.Session) }),
 
   // ---- Pesan ----
-  'POST /messages/send': O('Pesan', 'Kirim pesan teks (diantrekan)', { 202: ok(S.Job) }, { idempotency: true, errors: [409] }),
+  'POST /messages/send': O('Pesan', 'Kirim pesan teks (diantrekan) ke nomor (`to`) atau grup aktif (`group_id`); isi tepat satu', { 202: ok(S.Job) }, { idempotency: true, errors: [409] }),
   'POST /messages/send-media': O('Pesan', 'Kirim media (gambar, video, audio, dokumen) dari URL https publik', { 202: ok(S.Job) }, { idempotency: true, errors: [409, 422] }),
   'POST /messages/bulk': O('Pesan', 'Kirim banyak pesan teks', { 202: ok(S.BulkResult) }, { idempotency: true, errors: [409] }),
   'GET /messages': O('Pesan', 'Riwayat antrean/kirim', { 200: list(S.Message) }),

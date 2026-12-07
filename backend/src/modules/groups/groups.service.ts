@@ -2,12 +2,13 @@ import type { GatewayDb } from '../../database/gateway.js';
 import { AppError } from '../../http/errors.js';
 import { recordAudit } from '../audit/audit.js';
 import { readMembership } from '../team/team-lock.js';
+import { groupBlock } from './group-send.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const notFound = (what: string) => new AppError('NOT_FOUND', 404, `${what} tidak ditemukan`);
 const view = (r: any) => ({
   id: r.id, session_id: r.session_id, name: r.subject, participant_count: r.participant_count, announce_only: r.announce_only,
-  enabled: r.enabled, left: r.left_at !== null, updated_at: r.updated_at,
+  enabled: r.enabled, left: r.left_at !== null, can_send: groupBlock(r) === null, updated_at: r.updated_at,
 });
 const SESSION = `SELECT status, groups_sync_requested_at, groups_synced_at, groups_sync_error,
     (groups_sync_requested_at IS NOT NULL AND (groups_synced_at IS NULL OR groups_synced_at < groups_sync_requested_at)) AS pending

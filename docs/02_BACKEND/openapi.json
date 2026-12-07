@@ -3900,7 +3900,7 @@
         "tags": [
           "Pesan"
         ],
-        "summary": "Kirim pesan teks (diantrekan)",
+        "summary": "Kirim pesan teks (diantrekan) ke nomor (`to`) atau grup aktif (`group_id`); isi tepat satu",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -3943,6 +3943,10 @@
                     "type": "string",
                     "maxLength": 32
                   },
+                  "group_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
                   "type": {
                     "type": "string",
                     "const": "text"
@@ -3965,7 +3969,6 @@
                 },
                 "required": [
                   "session_id",
-                  "to",
                   "type",
                   "message"
                 ],
@@ -4644,7 +4647,27 @@
                           "format": "uuid"
                         },
                         "to": {
-                          "type": "string"
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "group_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "group_name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "type": {
                           "type": "string",
@@ -4836,6 +4859,8 @@
                         "id",
                         "session_id",
                         "to",
+                        "group_id",
+                        "group_name",
                         "type",
                         "message",
                         "media",
@@ -15398,6 +15423,21 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "group_reply_blocked": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "DISABLED",
+                  "LEFT",
+                  "ADMIN_ONLY"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -15409,7 +15449,8 @@
           "phone",
           "name",
           "last_message_at",
-          "created_at"
+          "created_at",
+          "group_reply_blocked"
         ],
         "additionalProperties": {}
       },
@@ -15483,6 +15524,9 @@
           "left": {
             "type": "boolean"
           },
+          "can_send": {
+            "type": "boolean"
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time"
@@ -15496,6 +15540,7 @@
           "announce_only",
           "enabled",
           "left",
+          "can_send",
           "updated_at"
         ],
         "additionalProperties": {}
@@ -15737,7 +15782,27 @@
             "format": "uuid"
           },
           "to": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "type": {
             "type": "string",
@@ -15874,6 +15939,8 @@
           "id",
           "session_id",
           "to",
+          "group_id",
+          "group_name",
           "type",
           "message",
           "media",

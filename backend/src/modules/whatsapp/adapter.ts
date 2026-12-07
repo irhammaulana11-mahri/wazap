@@ -77,6 +77,8 @@ export interface GroupInfo {
   participantCount: number;
   /** Hanya admin grup yang boleh mengirim. */
   announceOnly: boolean;
+  /** Apakah nomor sesi admin grup; undefined bila nomor tidak dikenali di daftar anggota. */
+  isAdmin?: boolean;
 }
 
 export interface SessionAdapter {
@@ -84,7 +86,7 @@ export interface SessionAdapter {
   listGroups(): Promise<GroupInfo[]>;
   /** Kirim media (sudah diunduh & divalidasi oleh engine). Semantik galat sama dengan sendText. */
   sendMedia(to: string, media: MediaPayload, opts: SendOptions): Promise<{ providerMessageId?: string }>;
-  /** Kirim teks. Melempar SendError. Hanya yang dikonfirmasi adapter yang dilaporkan sebagai sukses (SENT, bukan delivered). */
+  /** Kirim teks ke nomor (digit) atau grup (JID `...@g.us`). Melempar SendError. Hanya yang dikonfirmasi adapter yang dilaporkan sebagai sukses (SENT, bukan delivered). */
   sendText(to: string, text: string, opts: SendOptions): Promise<{ providerMessageId?: string }>;
   /** Mulai koneksi. Event dikirim ke handlers. Aman dipanggil sekali per instans. */
   connect(): Promise<void>;

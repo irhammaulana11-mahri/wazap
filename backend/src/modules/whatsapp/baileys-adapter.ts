@@ -1,6 +1,6 @@
 import { config } from '../../config/env.js';
 import { createWaVersionResolver, type WaVersionLog, type WaVersionResolver } from './wa-version.js';
-import makeWASocket, { Browsers, DisconnectReason, normalizeMessageContent, type proto, type WASocket } from '@whiskeysockets/baileys';
+import makeWASocket, { Browsers, DisconnectReason, normalizeMessageContent, type GroupMetadata, type proto, type WASocket } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import { SendError, type AdapterContext, type AdapterFactory, type DisconnectKind, type GroupInfo, type IncomingMessage, type IncomingType, type MediaPayload, type ReceiptUpdate, type SendOptions, type SessionAdapter } from './adapter.js';
 
@@ -69,6 +69,17 @@ export function extractReceipt(u: { key: proto.IMessageKey; update: { status?: n
   return null;
 }
 
+const bare = (jid: string | undefined) => jid?.replace(/:\d+@/, '@'); // buang nomor perangkat
+
+/** Apakah nomor sesi admin grup. Anggota bisa disebut dengan nomor atau LID; undefined bila tidak ditemukan. */
+export function selfAdmin(participants: { id?: string; phoneNumber?: string; lid?: string; admin?: string | null }[], me: { id?: string; lid?: string } | undefined): boolean | undefined {
+  const mine = [bare(me?.id), bare(me?.lid)].filter(Boolean);
+  const p = participants.find((x) => [x.id, x.phoneNumber, x.lid].some((j) => j && mine.includes(bare(j))));
+  return p ? !!p.admin : undefined;
+}
+
+const GROUP_CACHE_MS = 5 * 60_000;
+
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('timeout')), ms);
@@ -80,6 +91,8 @@ class BaileysSession implements SessionAdapter {
   private sock?: WASocket;
   private closed = false;
   private opened = false;
+  /** Metadata grup untuk pemeriksaan kirim dan enkripsi Baileys; dibuang saat grup berubah. */
+  private readonly groupCache = new Map<string, { meta: GroupMetadata; at: number }>();
   constructor(private readonly ctx: AdapterContext, private readonly versions: WaVersionResolver) {}
 
   async connect(): Promise<void> {
@@ -92,6 +105,7 @@ class BaileysSession implements SessionAdapter {
       browser: Browsers.ubuntu('Chrome'),
       syncFullHistory: false,
       markOnlineOnConnect: false,
+      cachedGroupMetadata: async (jid) => this.cachedGroup(jid),
       logger: pino({ level: 'silent' }), // log Baileys dapat memuat material sensitif
     });
     this.sock = sock;
@@ -99,6 +113,8 @@ class BaileysSession implements SessionAdapter {
     sock.ev.on('creds.update', () => {
       if (!this.closed) void auth.saveCreds().catch(() => {}); // kegagalan fencing ditangani engine lewat onFenced
     });
+    sock.ev.on('groups.update', (ups) => { for (const u of ups) if (u.id) this.groupCache.delete(u.id); });
+    sock.ev.on('group-participants.update', (u) => { this.groupCache.delete(u.id); });
     sock.ev.on('messages.upsert', ({ messages, type }) => {
       if (this.closed || type !== 'notify') return; // 'append' = sinkronisasi riwayat: bukan pesan baru
       for (const m of messages) { const im = extractIncoming(m as any); if (im) handlers.onMessage(im); }
@@ -132,7 +148,31 @@ class BaileysSession implements SessionAdapter {
     const all = await withTimeout(s.groupFetchAllParticipating(), config.SEND_TIMEOUT_MS);
     return Object.values(all)
       .filter((g) => !g.isCommunity) // induk komunitas bukan ruang obrolan
-      .map((g) => ({ jid: g.id, subject: g.subject || undefined, participantCount: g.participants?.length ?? 0, announceOnly: g.announce === true }));
+      .map((g) => {
+        this.groupCache.set(g.id, { meta: g, at: Date.now() });
+        return { jid: g.id, subject: g.subject || undefined, participantCount: g.participants?.length ?? 0, announceOnly: g.announce === true, isAdmin: selfAdmin(g.participants ?? [], s.user) };
+      });
+  }
+
+  private cachedGroup(jid: string): GroupMetadata | undefined {
+    const c = this.groupCache.get(jid);
+    return c && Date.now() - c.at < GROUP_CACHE_MS ? c.meta : undefined;
+  }
+
+  /** Pengganti cek "nomor terdaftar" untuk grup: masih anggota dan boleh menulis. Dipanggil sebelum apa pun terkirim. */
+  private async checkGroup(s: WASocket, jid: string, timeoutMs: number): Promise<void> {
+    let meta = this.cachedGroup(jid);
+    if (!meta) {
+      try {
+        meta = await withTimeout(s.groupMetadata(jid), timeoutMs);
+      } catch (err) {
+        const code = (err as { data?: unknown }).data;
+        if (code === 401 || code === 403 || code === 404) throw new SendError('permanent', 'GROUP_NOT_MEMBER');
+        throw new SendError('transient', 'GROUP_CHECK_FAILED');
+      }
+      this.groupCache.set(jid, { meta, at: Date.now() });
+    }
+    if (meta.announce && selfAdmin(meta.participants ?? [], s.user) === false) throw new SendError('permanent', 'GROUP_ADMIN_ONLY');
   }
 
   async sendText(to: string, text: string, opts: SendOptions): Promise<{ providerMessageId?: string }> {
@@ -151,8 +191,10 @@ class BaileysSession implements SessionAdapter {
   private async deliver(to: string, content: any, opts: SendOptions): Promise<{ providerMessageId?: string }> {
     const s = this.sock;
     if (!s || this.closed || !this.opened) throw new SendError('not_connected', 'NOT_CONNECTED');
-    const jid = `${to}@s.whatsapp.net`;
-    if (opts.verifyRecipient) {
+    const group = to.endsWith('@g.us');
+    const jid = group ? to : `${to}@s.whatsapp.net`;
+    if (group) await this.checkGroup(s, jid, opts.timeoutMs);
+    else if (opts.verifyRecipient) {
       let exists: boolean | undefined;
       try {
         exists = (await withTimeout(s.onWhatsApp(jid), opts.timeoutMs))?.[0]?.exists;
@@ -180,6 +222,8 @@ class BaileysSession implements SessionAdapter {
       s.ev.removeAllListeners('creds.update');
       s.ev.removeAllListeners('messages.upsert');
       s.ev.removeAllListeners('messages.update');
+      s.ev.removeAllListeners('groups.update');
+      s.ev.removeAllListeners('group-participants.update');
       s.end(undefined);
     } catch {
       /* socket sudah tertutup */

@@ -22,12 +22,16 @@ test('pengaturan grup: hanya OWNER yang mengubah, dan mengaktifkan meminta konfi
   assert.match(d, /anggota grup/i);
 });
 
-test('chat grup tidak dapat dibalas, menampilkan pengirim, dan tidak pernah "+null"', () => {
+test('chat grup dibalas dengan teks lewat group_id, tanpa lampiran, terkunci bila tidak boleh; tidak pernah "+null"', () => {
+  assert.match(read('services/api.ts'), /session_id, group_id, type: 'text'/);
   const c = read('pages/ChatsPage.tsx');
-  assert.match(c, /if \(!selectedChat \|\| selectedChat\.type === 'group'\) return/, 'mutasi kirim menolak grup');
-  assert.match(c, /Membalas di grup belum tersedia/);
+  assert.match(c, /selectedChat\.type === 'group'\) \{[\s\S]{0,250}api\.sendGroupMessage/, 'grup tidak memakai jalur nomor');
+  assert.match(c, /selectedChat\.type !== 'group' && \(\s*<button[\s\S]{0,200}Lampirkan berkas/);
+  assert.match(c, /isViewer \|\| replyBlocked\) return/);
+  assert.match(c, /GROUP_BLOCKED_TEXT\[replyBlocked\]/);
   assert.match(c, /msg\.sender_name/);
   assert.doesNotMatch(c, /\|\| `\+\$\{(chat|selectedChat)\.phone\}` \|\|/);
+  for (const f of ['pages/ChatsPage.tsx', 'pages/DashboardPage.tsx']) assert.doesNotMatch(read(f), /\+\{(msg|detailMessage)\.to\}/, f);
 });
 
 test('realtime, webhook, dan label audit mengenal grup', () => {

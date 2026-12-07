@@ -435,6 +435,15 @@ export const api = {
   // ==========================================
   // MESSAGES
   // ==========================================
+  sendGroupMessage: async (session_id: string, group_id: string, message: string) => {
+    const res = await request<ApiResponse<{ job_id: string; status: string }>>('/api/v1/messages/send', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': crypto.randomUUID() },
+      body: JSON.stringify({ session_id, group_id, type: 'text', message }),
+    });
+    return res.data;
+  },
+
   sendMessage: async (session_id: string, to: string, message: string) => {
     // Generate unique Idempotency-Key
     const idempotencyKey = crypto.randomUUID();

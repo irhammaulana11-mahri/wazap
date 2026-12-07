@@ -77,7 +77,8 @@ test('request: body/query berasal dari skema route (strict, wajib/opsional, bata
   const send = doc.paths['/api/v1/messages/send'].post;
   const body = send.requestBody.content['application/json'].schema;
   assert.equal(body.additionalProperties, false, 'strictObject => additionalProperties:false');
-  assert.deepEqual([...body.required].sort(), ['message', 'session_id', 'to', 'type']);
+  assert.deepEqual([...body.required].sort(), ['message', 'session_id', 'type']); // tujuan: tepat satu dari `to` atau `group_id` (diperiksa server)
+  assert.ok(body.properties.to && body.properties.group_id);
   assert.equal(body.properties.type.const, 'text');
   assert.ok(send.parameters.some((p: any) => p.name === 'Idempotency-Key' && p.in === 'header'));
   const list = doc.paths['/api/v1/sessions'].get.parameters;

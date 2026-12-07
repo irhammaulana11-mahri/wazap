@@ -12,12 +12,13 @@ const To = z.string().max(32).transform((v) => v.trim().replace(/^\+/, '').repla
 const Idem = z.string().min(1).max(255).regex(/^[\x21-\x7e]+$/, 'hanya karakter ASCII tercetak tanpa spasi');
 const SendSchema = z.strictObject({
   session_id: z.string().max(64),
-  to: To,
+  to: To.optional(),
+  group_id: z.uuid().optional(),   // grup yang diaktifkan (ADR-067); tepat satu dari to atau group_id
   type: z.literal('text'),
   message: z.string().min(1).max(config.MESSAGE_MAX_LENGTH),
   priority: z.number().int().min(0).max(9).default(5),
   scheduled_at: z.iso.datetime({ offset: true }).optional(),
-});
+}).refine((v) => (v.to !== undefined) !== (v.group_id !== undefined), { message: 'isi tepat satu dari to atau group_id', path: ['to'] });
 const Sched = z.iso.datetime({ offset: true });
 const MediaSchema = z.strictObject({
   session_id: z.string().max(64),
@@ -76,7 +77,7 @@ export async function messageRoutes(app: FastifyInstance, { messages, authentica
 
   app.post('/messages/send', { preHandler: write }, async (req, reply) => {
     const b = SendSchema.parse(req.body);
-    const r = await messages.send(req.auth!, { sessionId: b.session_id, to: b.to, text: b.message, priority: b.priority, scheduledAt: parseSchedule(b.scheduled_at), idempotencyKey: idemKey(req) });
+    const r = await messages.send(req.auth!, { sessionId: b.session_id, to: b.to, groupId: b.group_id, text: b.message, priority: b.priority, scheduledAt: parseSchedule(b.scheduled_at), idempotencyKey: idemKey(req) });
     if (r.replay) reply.header('Idempotent-Replayed', 'true');
     return reply.code(202).send(ok({ job_id: r.job_id, status: r.status }));
   });

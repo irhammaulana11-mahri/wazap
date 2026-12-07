@@ -85,6 +85,11 @@ const STATUS_CONFIG: Record<
 // Grup tidak punya nomor; chat 1:1 ber-LID bisa belum punya nomor.
 const chatTitle = (c: ChatItem) => c.name || (c.phone ? `+${c.phone}` : c.type === 'group' ? 'Grup tanpa nama' : c.jid);
 const chatSubtitle = (c: ChatItem) => (c.type === 'group' ? 'Grup WhatsApp' : c.phone ? `+${c.phone}` : c.jid);
+const GROUP_BLOCKED_TEXT = {
+  DISABLED: 'Grup ini dimatikan. Aktifkan lagi di Koneksi untuk membalas.',
+  LEFT: 'Nomor sesi sudah tidak berada di grup ini.',
+  ADMIN_ONLY: 'Hanya admin grup yang boleh mengirim ke grup ini.',
+};
 
 export const ChatsPage: React.FC = () => {
   usePageMeta(
@@ -187,6 +192,8 @@ export const ChatsPage: React.FC = () => {
   });
 
   const chats = chatsResult?.data || [];
+  // selectedChat adalah salinan saat diklik; status balasan diambil dari daftar terbaru bila ada.
+  const replyBlocked = (chats.find((c) => c.id === selectedChat?.id) ?? selectedChat)?.group_reply_blocked ?? null;
   const chatMeta = chatsResult?.meta;
   const totalChatPages =
     chatMeta?.total && chatMeta?.page_size ? Math.ceil(chatMeta.total / chatMeta.page_size) : 1;
@@ -242,7 +249,12 @@ export const ChatsPage: React.FC = () => {
   // Send message mutation from chat view
   const sendReplyMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedChat || selectedChat.type === 'group') return;
+      if (!selectedChat) return;
+      if (selectedChat.type === 'group') {
+        // Grup hanya teks; lampiran menyusul.
+        if (!selectedChat.group_id || !replyText.trim()) return;
+        return api.sendGroupMessage(selectedChat.session_id, selectedChat.group_id, replyText.trim());
+      }
       const targetPhone = selectedChat.phone || selectedChat.jid.replace(/@.+/, '');
       if (replyMedia) {
         return api.sendMedia(
@@ -356,7 +368,7 @@ export const ChatsPage: React.FC = () => {
 
   const handleSendReply = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isViewer || selectedChat?.type === 'group') return;
+    if (isViewer || replyBlocked) return;
     if ((!replyMedia && !replyText.trim()) || sendReplyMutation.isPending) return;
     sendReplyMutation.mutate();
   };
@@ -597,7 +609,7 @@ export const ChatsPage: React.FC = () => {
                         className="p-2.5 bg-slate-50 dark:bg-slate-900/60 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-800 text-xs space-y-1 transition"
                       >
                         <div className="flex items-center justify-between">
-                          <span className="font-mono font-bold text-slate-900 dark:text-slate-100">+{msg.to}</span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-slate-100 truncate">{msg.to ? `+${msg.to}` : msg.group_name || 'Grup'}</span>
                           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 ${cfg.bg} ${cfg.text}`}>
                             {cfg.icon}
                             {cfg.label}
@@ -790,9 +802,9 @@ export const ChatsPage: React.FC = () => {
 
               {/* Message Composer Footer with WA Toolbar */}
               <div className="p-3 bg-[#F0F2F5] dark:bg-[#111b21] border-t border-slate-200 dark:border-slate-800 space-y-2">
-                {selectedChat.type === 'group' ? (
+                {replyBlocked ? (
                   <div className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs text-slate-500 dark:text-slate-400 text-center">
-                    Membalas di grup belum tersedia. Balas lewat WhatsApp di ponsel; pesannya akan tampil di sini.
+                    {GROUP_BLOCKED_TEXT[replyBlocked]}
                   </div>
                 ) : isViewer ? (
                   <div className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs text-slate-500 dark:text-slate-400 text-center">
@@ -875,6 +887,7 @@ export const ChatsPage: React.FC = () => {
                     )}
 
                     <form onSubmit={handleSendReply} className="flex items-center gap-2">
+                      {selectedChat.type !== 'group' && (
                       <button
                         type="button"
                         aria-label="Lampirkan berkas"
@@ -885,6 +898,7 @@ export const ChatsPage: React.FC = () => {
                       >
                         <Paperclip className="w-4 h-4" />
                       </button>
+                      )}
 
                       {replyMedia?.kind !== 'audio' ? (
                         <input
@@ -1126,8 +1140,8 @@ export const ChatsPage: React.FC = () => {
                   <span className="font-mono text-slate-800 dark:text-slate-200 text-[11px]">{detailMessage.id}</span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-slate-50 dark:border-slate-800/80">
-                  <span className="text-slate-500 dark:text-slate-400">Nomor Tujuan:</span>
-                  <span className="font-medium text-slate-800 dark:text-slate-200">+{detailMessage.to}</span>
+                  <span className="text-slate-500 dark:text-slate-400">Tujuan:</span>
+                  <span className="font-medium text-slate-800 dark:text-slate-200">{detailMessage.to ? `+${detailMessage.to}` : `Grup ${detailMessage.group_name || ''}`}</span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-slate-50 dark:border-slate-800/80">
                   <span className="text-slate-500 dark:text-slate-400">Status Gateway:</span>

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased --- Pemberitahuan versi baru di dashboard (2026-12-07)
+
+-   Tab yang masih menjalankan versi lama menampilkan "Versi baru dashboard tersedia" dengan tombol Muat ulang; tidak memuat ulang sendiri.
+-   Tes: `frontend-update-notice.test.ts`; dicek di Chrome pada hasil build (desktop dan ponsel).
+
 ## Unreleased --- Chat grup tahap 3: media, ekspor, dokumentasi (2026-12-07)
 
 -   `POST /messages/send-media` menerima `group_id`; dashboard dapat mengirim lampiran ke chat grup.

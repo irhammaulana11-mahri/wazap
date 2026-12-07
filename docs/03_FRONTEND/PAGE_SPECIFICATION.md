@@ -24,6 +24,10 @@
 | **Konsol Platform: Workspace** | `/platform/workspaces`, `/platform/workspaces/:id` | Daftar dan detail; setujui/tolak, tangguhkan/aktifkan, kuota, akun OWNER (nonaktifkan, aktifkan, kode pemulihan) | `GET /api/v1/platform/workspaces[/:id]`, `PATCH .../quotas`, `POST .../approve|reject|suspend|activate`, `POST .../owners/:userId/disable|enable|recovery-codes` | Platform admin (tindakan perlu TOTP) |
 | **Konsol Platform: Lainnya** | `/platform/defaults`, `/platform/audit`, `/platform/backup` | Kuota bawaan, audit platform, status cadangan | `GET|PATCH /api/v1/platform/defaults`, `GET /api/v1/platform/audit`, `GET /api/v1/platform/backup-status` | Platform admin |
 
+## Pemberitahuan versi baru (semua halaman)
+
+Bila server menyajikan bundel utama yang berbeda dari yang sedang berjalan, tampil "Versi baru dashboard tersedia." dengan tombol **Muat ulang**. Diperiksa tiap 5 menit dan saat tab terlihat lagi; tidak pernah memuat ulang sendiri.
+
 ## Checklist Kepatuhan Kontrak Halaman
 
 - **Zero Storage Leaks:** Tidak ada data rahasia (QR code, token JWT, webhook secret, API key plain-text) yang disimpan di `localStorage` atau `sessionStorage`.

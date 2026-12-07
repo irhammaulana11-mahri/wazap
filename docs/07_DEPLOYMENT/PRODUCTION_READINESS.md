@@ -28,7 +28,7 @@ Paket penyiapan: `deploy/production/README.md` (ADR-050). Status server di bawah
 -   **Salinan media** ada di server yang sama (disk lain). Jalan otomatis pertama lewat cron dan pemulihan media belum tercatat.
 -   **Chat grup** (ADR-067): pesan yang diketik di ponsel, mematikan grup, grup hanya-admin, dan kolom grup pada ekspor belum dikonfirmasi di produksi.
 -   **Berkas di chat**: dashboard tidak menampilkan atau mengunduh foto/dokumen, hanya keterangannya; berkas masuk tidak disimpan.
--   **Tab lama setelah rilis**: dashboard yang sedang terbuka tetap versi lama sampai dimuat ulang (terjadi 2026-12-07).
+-   **Tab lama setelah rilis**: dashboard memberi tahu "versi baru tersedia" (diperiksa tiap 5 menit dan saat tab dibuka lagi), tetapi tidak memuat ulang sendiri. Tab yang dibuka sebelum rilis pemberitahuan ini belum memilikinya.
 -   **Beban**: belum ada uji beban (`LOAD_TEST_PLAN.md` baru rencana); ambang alarm A11/A12/A17/A23 masih sementara.
 -   **Ekspor besar**: belum diuji pada 200 ribu baris atau DB jarak jauh.
 -   **Latihan rotasi kunci** belum dilakukan (prosedur dan CLI ada dan bertes).

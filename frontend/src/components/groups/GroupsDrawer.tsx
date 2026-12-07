@@ -77,7 +77,7 @@ export const GroupsDrawer: React.FC<{ session: Session; onClose: () => void }> =
 
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 space-y-2">
           <p className="text-xs text-slate-600 dark:text-slate-300">
-            Hanya pesan dari grup yang aktif yang disimpan. Grup aktif dapat dibaca dan dibalas dengan teks.
+            Hanya pesan dari grup yang aktif yang disimpan. Grup aktif dapat dibaca dan dibalas.
           </p>
           {isOwner ? (
             <button

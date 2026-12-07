@@ -43,7 +43,7 @@ function messageConds(tenantId: string, f: Filters, p: (v: unknown) => string) {
   return w;
 }
 const messages: ExportDef = {
-  columns: ['occurred_at', 'direction', 'session_id', 'session_name', 'chat_id', 'contact_phone', 'contact_name', 'type', 'text', 'text_purged', 'status', 'provider_message_id', 'job_id'],
+  columns: ['occurred_at', 'direction', 'session_id', 'session_name', 'chat_id', 'contact_phone', 'contact_name', 'type', 'text', 'text_purged', 'status', 'provider_message_id', 'job_id', 'chat_type', 'group_name', 'sender_name', 'sender_phone'],
   needsRange: true,
   async count(c, tenantId, f, cap) {
     const { a, p } = params();
@@ -54,8 +54,10 @@ const messages: ExportDef = {
     const w = messageConds(tenantId, f, p);
     if (cursor) w.push(`(m.occurred_at, m.id) > (${p(cursor[0])}::timestamptz, ${p(cursor[1])}::uuid)`);
     const r = await c.query(
-      `SELECT m.occurred_at, m.direction, m.session_id, s.session_name, m.chat_id, ch.contact_phone, ch.display_name AS contact_name,
+      `SELECT m.occurred_at, m.direction, m.session_id, s.session_name, m.chat_id, ch.contact_phone, CASE WHEN ch.group_id IS NULL THEN ch.display_name END AS contact_name,
               m.message_type AS type, m.body AS text, (m.body_purged_at IS NOT NULL) AS text_purged, m.status, m.provider_message_id, m.queue_id AS job_id,
+              CASE WHEN ch.group_id IS NULL THEN 'private' ELSE 'group' END AS chat_type, CASE WHEN ch.group_id IS NOT NULL THEN ch.display_name END AS group_name,
+              m.sender_name, m.sender_phone,
               to_char(m.occurred_at AT TIME ZONE 'UTC', ${ISO_US}) AS _c1, m.id AS _c2
          FROM wa_messages m
          JOIN wa_chats ch ON ch.tenant_id = m.tenant_id AND ch.id = m.chat_id
@@ -73,7 +75,7 @@ function outboundConds(tenantId: string, f: Filters, p: (v: unknown) => string) 
   return w;
 }
 const outbound: ExportDef = {
-  columns: ['created_at', 'job_id', 'session_id', 'to', 'type', 'status', 'attempts', 'last_error_code', 'provider_message_id', 'scheduled_at', 'completed_at', 'content_purged'],
+  columns: ['created_at', 'job_id', 'session_id', 'to', 'type', 'status', 'attempts', 'last_error_code', 'provider_message_id', 'scheduled_at', 'completed_at', 'content_purged', 'group_name'],
   needsRange: true,
   async count(c, tenantId, f, cap) {
     const { a, p } = params();
@@ -86,6 +88,7 @@ const outbound: ExportDef = {
     const r = await c.query(
       `SELECT q.created_at, q.id AS job_id, q.session_id, q.recipient AS "to", q.message_type AS type, q.status, q.attempts, q.last_error_code,
               q.provider_message_id, q.scheduled_at, q.completed_at, (q.content_purged_at IS NOT NULL) AS content_purged,
+              (SELECT g.subject FROM wa_groups g WHERE g.tenant_id = q.tenant_id AND g.id = q.group_id) AS group_name,
               to_char(q.created_at AT TIME ZONE 'UTC', ${ISO_US}) AS _c1, q.id AS _c2
          FROM message_queue q WHERE ${w.join(' AND ')} ORDER BY q.created_at, q.id LIMIT ${p(limit)}`, a);
     return finish(r.rows, ['_c1', '_c2']);
@@ -99,7 +102,7 @@ function chatConds(tenantId: string, f: Filters, p: (v: unknown) => string) {
   return w;
 }
 const chats: ExportDef = {
-  columns: ['chat_id', 'session_id', 'contact_phone', 'contact_name', 'jid', 'last_message_at', 'created_at'],
+  columns: ['chat_id', 'session_id', 'contact_phone', 'contact_name', 'jid', 'last_message_at', 'created_at', 'chat_type', 'group_name'],
   needsRange: false,
   async count(c, tenantId, f, cap) {
     const { a, p } = params();
@@ -110,7 +113,8 @@ const chats: ExportDef = {
     const w = chatConds(tenantId, f, p);
     if (cursor) w.push(`c.id > ${p(cursor[0])}::uuid`);
     const r = await c.query(
-      `SELECT c.id AS chat_id, c.session_id, c.contact_phone, c.display_name AS contact_name, c.remote_jid AS jid, c.last_message_at, c.created_at, c.id AS _c1
+      `SELECT c.id AS chat_id, c.session_id, c.contact_phone, CASE WHEN c.group_id IS NULL THEN c.display_name END AS contact_name, c.remote_jid AS jid, c.last_message_at, c.created_at,
+              CASE WHEN c.group_id IS NULL THEN 'private' ELSE 'group' END AS chat_type, CASE WHEN c.group_id IS NOT NULL THEN c.display_name END AS group_name, c.id AS _c1
          FROM wa_chats c WHERE ${w.join(' AND ')} ORDER BY c.id LIMIT ${p(limit)}`, a);
     return finish(r.rows, ['_c1']);
   },

@@ -22,7 +22,8 @@ const SendSchema = z.strictObject({
 const Sched = z.iso.datetime({ offset: true });
 const MediaSchema = z.strictObject({
   session_id: z.string().max(64),
-  to: To,
+  to: To.optional(),
+  group_id: z.uuid().optional(),   // grup yang diaktifkan; tepat satu dari to atau group_id
   type: z.enum(['image', 'video', 'audio', 'document']),
   url: z.string().max(2048).optional(),
   media_id: z.uuid().optional(),   // berkas pustaka media (ADR-059); tepat satu dari url atau media_id
@@ -31,7 +32,8 @@ const MediaSchema = z.strictObject({
   mimetype: z.string().max(100).regex(/^[\w.+-]+\/[\w.+-]+$/, 'mimetype tidak valid').optional(),
   priority: z.number().int().min(0).max(9).default(5),
   scheduled_at: Sched.optional(),
-}).refine((v) => (v.url !== undefined) !== (v.media_id !== undefined), { message: 'isi tepat satu dari url atau media_id', path: ['media_id'] })
+}).refine((v) => (v.to !== undefined) !== (v.group_id !== undefined), { message: 'isi tepat satu dari to atau group_id', path: ['to'] })
+  .refine((v) => (v.url !== undefined) !== (v.media_id !== undefined), { message: 'isi tepat satu dari url atau media_id', path: ['media_id'] })
   .refine((v) => !(v.media_id && v.mimetype), { message: 'mimetype tidak dipakai bersama media_id (jenis berasal dari isi berkas)', path: ['mimetype'] })
   .refine((v) => !(v.type === 'audio' && v.caption), { message: 'audio tidak mendukung caption', path: ['caption'] })
   .refine((v) => v.type === 'document' || !v.filename, { message: 'filename hanya untuk document', path: ['filename'] });
@@ -85,7 +87,7 @@ export async function messageRoutes(app: FastifyInstance, { messages, authentica
   app.post('/messages/send-media', { preHandler: write }, async (req, reply) => {
     const b = MediaSchema.parse(req.body);
     const r = await messages.sendMedia(req.auth!, {
-      sessionId: b.session_id, to: b.to, type: b.type, url: b.url, mediaId: b.media_id, caption: b.caption, filename: b.filename, mimetype: b.mimetype,
+      sessionId: b.session_id, to: b.to, groupId: b.group_id, type: b.type, url: b.url, mediaId: b.media_id, caption: b.caption, filename: b.filename, mimetype: b.mimetype,
       priority: b.priority, scheduledAt: parseSchedule(b.scheduled_at), idempotencyKey: idemKey(req),
     });
     if (r.replay) reply.header('Idempotent-Replayed', 'true');

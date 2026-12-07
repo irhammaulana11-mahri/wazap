@@ -250,17 +250,14 @@ export const ChatsPage: React.FC = () => {
   const sendReplyMutation = useMutation({
     mutationFn: async () => {
       if (!selectedChat) return;
-      if (selectedChat.type === 'group') {
-        // Grup hanya teks; lampiran menyusul.
-        if (!selectedChat.group_id || !replyText.trim()) return;
-        return api.sendGroupMessage(selectedChat.session_id, selectedChat.group_id, replyText.trim());
-      }
+      const group = selectedChat.type === 'group';
+      if (group && !selectedChat.group_id) return;
       const targetPhone = selectedChat.phone || selectedChat.jid.replace(/@.+/, '');
       if (replyMedia) {
         return api.sendMedia(
           {
             session_id: selectedChat.session_id,
-            to: targetPhone,
+            ...(group ? { group_id: selectedChat.group_id! } : { to: targetPhone }),
             type: replyMedia.kind as 'image' | 'video' | 'audio' | 'document',
             media_id: replyMedia.id,
             caption: replyMedia.kind !== 'audio' ? replyText.trim() || undefined : undefined,
@@ -271,6 +268,10 @@ export const ChatsPage: React.FC = () => {
           },
           replyIdemKey
         );
+      }
+      if (group) {
+        if (!replyText.trim()) return;
+        return api.sendGroupMessage(selectedChat.session_id, selectedChat.group_id!, replyText.trim());
       }
       if (!replyText.trim()) return;
       return api.sendMessage(
@@ -887,7 +888,6 @@ export const ChatsPage: React.FC = () => {
                     )}
 
                     <form onSubmit={handleSendReply} className="flex items-center gap-2">
-                      {selectedChat.type !== 'group' && (
                       <button
                         type="button"
                         aria-label="Lampirkan berkas"
@@ -898,7 +898,6 @@ export const ChatsPage: React.FC = () => {
                       >
                         <Paperclip className="w-4 h-4" />
                       </button>
-                      )}
 
                       {replyMedia?.kind !== 'audio' ? (
                         <input

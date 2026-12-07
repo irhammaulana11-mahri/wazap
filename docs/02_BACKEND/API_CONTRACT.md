@@ -582,7 +582,7 @@ Workspace `SUSPENDED` (oleh platform): token akses, API key, refresh, pindah wor
 -   Galat: `404` (bukan OWNER workspace itu), `409 PROTECTED_ACCOUNT` (admin platform), `409 INVALID_STATE` (status akun tidak cocok), `401 INVALID_OTP`, `429`.
 -   Aksi audit baru: `account.disabled`, `account.enabled`, `account.recovery_issued`.
 
-## Grup dan pesan dari ponsel (ADR-067, tahap 1-2)
+## Grup dan pesan dari ponsel (ADR-067, tahap 1-3)
 
 | Endpoint | Akses | Catatan |
 |---|---|---|
@@ -594,8 +594,9 @@ Workspace `SUSPENDED` (oleh platform): token akses, API key, refresh, pindah wor
 -   `GET /chats`: tambahan `type` (`private`|`group`) dan `group_id`; untuk grup `phone` kosong dan `name` = nama grup.
 -   `GET /chats/:chatId/messages`: tambahan `sender_name`, `sender_phone` (pesan grup masuk).
 -   Pesan dari ponsel: `direction=OUT`, `status=SENT`, `job_id=null`.
--   **Kirim teks ke grup (tahap 2):** `POST /messages/send` menerima `group_id` sebagai ganti `to` (tepat satu; keduanya atau tidak ada = 400). Izin sama dengan kirim biasa (OWNER/MEMBER, scope `messages:send`). `send-media` dan `bulk` menolak grup.
+-   **Kirim teks ke grup (tahap 2):** `POST /messages/send` menerima `group_id` sebagai ganti `to` (tepat satu; keduanya atau tidak ada = 400). Izin sama dengan kirim biasa (OWNER/MEMBER, scope `messages:send`). `send-media` juga menerima `group_id` (tahap 3); `bulk` menolak grup.
 -   Galat: `GROUP_NOT_FOUND` 422 (bukan grup pada session itu), `GROUP_NOT_ENABLED`, `GROUP_LEFT`, `GROUP_ADMIN_ONLY` 409.
 -   Grup dimatikan/ditinggalkan: pesan antre menjadi `FAILED` (`GROUP_DISABLED`/`GROUP_LEFT`). Galat saat kirim: `GROUP_NOT_MEMBER`, `GROUP_ADMIN_ONLY` (permanen), `GROUP_CHECK_FAILED` (diulang).
 -   Pesan grup berhenti di `SENT`; tidak ada `DELIVERED`/`READ`.
+-   Ekspor (kolom baru di ujung): `messages` + `chat_type, group_name, sender_name, sender_phone`; `chats` + `chat_type, group_name`; `outbound` + `group_name`. Untuk grup `contact_name`/`contact_phone` kosong; `contacts` tidak memuat grup.
 -   Job: `to` = `null` untuk grup; tambahan `group_id`, `group_name`. `Group` memuat `can_send`; `Chat` memuat `group_reply_blocked` (`DISABLED`|`LEFT`|`ADMIN_ONLY`|`null`).

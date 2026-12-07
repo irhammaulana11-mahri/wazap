@@ -4057,7 +4057,7 @@
         "tags": [
           "Pesan"
         ],
-        "summary": "Kirim media (gambar, video, audio, dokumen) dari URL https publik",
+        "summary": "Kirim media (gambar, video, audio, dokumen) dari URL https publik ke nomor (`to`) atau grup aktif (`group_id`)",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -4099,6 +4099,10 @@
                   "to": {
                     "type": "string",
                     "maxLength": 32
+                  },
+                  "group_id": {
+                    "type": "string",
+                    "format": "uuid"
                   },
                   "type": {
                     "type": "string",
@@ -4144,7 +4148,6 @@
                 },
                 "required": [
                   "session_id",
-                  "to",
                   "type"
                 ],
                 "additionalProperties": false

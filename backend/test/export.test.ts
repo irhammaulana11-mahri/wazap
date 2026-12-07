@@ -357,3 +357,30 @@ test('HTTP sungguhan: klien memutus unduhan di tengah jalan => loop server berhe
     assert.equal(again.statusCode, 200, 'slot workspace sudah dilepas');
   } finally { await a.close(); }
 });
+
+test('ekspor memuat grup: jenis chat, nama grup, pengirim (dinetralkan), kolom lama tidak bergeser', { skip }, async () => {
+  const o = await reg(); const base = now() - 2 * HOUR;
+  const s = await seed(o, { phone: '6281010101010', name: 'Dewi', msgs: [{ dir: 'IN', body: 'privat', at: base }] });
+  const g = (await plat(`INSERT INTO wa_groups (tenant_id, session_id, group_jid, subject, enabled) VALUES ($1,$2,'99@g.us','Tim Lapangan',true) RETURNING id`, [o.tenantId, s.sessionId]))[0].id;
+  const chat = (await plat(`INSERT INTO wa_chats (tenant_id, session_id, remote_jid, group_id, display_name, last_message_at) VALUES ($1,$2,'99@g.us',$3,'Tim Lapangan',now()) RETURNING id`, [o.tenantId, s.sessionId, g]))[0].id;
+  await plat(`INSERT INTO wa_messages (tenant_id, session_id, chat_id, direction, provider_message_id, message_type, body, status, occurred_at, sender_name, sender_phone)
+              VALUES ($1,$2,$3,'IN','G1','text','dari grup','RECEIVED',$4,'=SUM(A1)','628550000111')`, [o.tenantId, s.sessionId, chat, iso(base + 1000)]);
+  await plat(`INSERT INTO message_queue (tenant_id, session_id, group_id, payload, actor, status, created_at) VALUES ($1,$2,$3,'{"text":"x"}','USER','SENT',$4)`, [o.tenantId, s.sessionId, g, iso(base)]);
+  const rows = async (type: string, body: any = {}) => {
+    const r = await exp(app, type, o.tok, body); assert.equal(r.statusCode, 200, r.body);
+    const [head, ...rest] = parseCsv(r.body);
+    return rest.map((x) => Object.fromEntries(head!.map((h, i) => [h, x[i]])));
+  };
+  assert.deepEqual(DEFS.messages.columns.slice(-4), ['chat_type', 'group_name', 'sender_name', 'sender_phone']);
+  assert.deepEqual(DEFS.chats.columns.slice(-2), ['chat_type', 'group_name']);
+  assert.equal(DEFS.outbound.columns.at(-1), 'group_name');
+  const [priv, grp] = await rows('messages', range());
+  assert.deepEqual([priv!.chat_type, priv!.group_name, priv!.contact_name, priv!.sender_name], ['private', '', 'Dewi', '']);
+  assert.deepEqual([grp!.chat_type, grp!.group_name, grp!.contact_name, grp!.contact_phone, grp!.sender_phone], ['group', 'Tim Lapangan', '', '', '628550000111']);
+  assert.ok(!grp!.sender_name!.startsWith('='), 'injeksi rumus dinetralkan');
+  const chats = await rows('chats');
+  assert.deepEqual(chats.map((c) => [c.chat_type, c.group_name, c.contact_name]).sort(), [['group', 'Tim Lapangan', ''], ['private', '', 'Dewi']]);
+  const [out] = await rows('outbound', range());
+  assert.deepEqual([out!.to, out!.group_name], ['', 'Tim Lapangan']);
+  assert.equal((await rows('contacts')).length, 1, 'grup bukan kontak');
+});

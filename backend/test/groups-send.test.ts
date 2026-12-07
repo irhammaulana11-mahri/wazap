@@ -33,7 +33,7 @@ const leases = skip ? (null as any) : createLeaseService(db);
 const queue = skip ? (null as any) : createMessageQueue(db, leases, { retryBaseMs: 300, retryMaxMs: 300, random: () => 0 });
 const cp = skip ? (null as any) : createControlPlane(db, engines, noLog);
 const svc = skip ? (null as any) : createSessionService(db, { crypto: cr });
-const msgs = skip ? (null as any) : createMessageService(db);
+const msgs = skip ? (null as any) : createMessageService(db, { resolve: async () => ['93.184.216.34'] });
 const app = skip ? (null as any) : buildApp({
   identity: createIdentityService(db), sessions: svc, messages: msgs, chats: createChatService(db), groups: createGroupService(db), checkDb: async () => true,
   limiter: new (class extends RateLimiter { check() { return { allowed: true, retryAfterSec: 0 }; } })(),
@@ -61,6 +61,7 @@ async function setup(groups: { subject: string; announceOnly?: boolean; isAdmin?
   const adapters = new FakeAdapterFactory();
   const rt = createEngineRuntime({
     db, engines, leases, authStore: createAuthStore({ db, leases, crypto: cr }), qrStore: createQrStore({ db, leases, crypto: cr }), queue, adapters, log: noLog,
+    fetchMedia: async () => ({ data: Buffer.from('gambar'), mimetype: 'image/png' }),
     opts: {
       nodeName: `gkeng-${++n}`, version: 't', capacity: { maxSessions: 50 }, heartbeatSeconds: 1, syncIntervalMs: 10_000,
       reconnect: { baseMs: 5, maxMs: 20, maxAttempts: 3, random: () => 0 },
@@ -112,7 +113,7 @@ test('teks terkirim ke JID grup, tercatat di chat grup, event memuat group_id, t
   assert.equal((await s.get('/contacts')).data.length, 0, 'grup bukan kontak');
 });
 
-test('validasi: tepat satu tujuan, grup harus aktif dan milik sesi serta workspace ini; media dan massal menolak grup', { skip }, async () => {
+test('validasi: tepat satu tujuan, grup harus aktif dan milik sesi serta workspace ini; massal menolak grup', { skip }, async () => {
   const s = await setup([{ subject: 'Tim' }, { subject: 'Lain' }]);
   const g = s.byName('Tim');
   const off = await s.send(g.id);
@@ -124,7 +125,6 @@ test('validasi: tepat satu tujuan, grup harus aktif dan milik sesi serta workspa
   const other = await setup();
   await other.enable('Tim');
   assert.equal((await s.send(other.byName('Tim').id)).json().error.code, 'GROUP_NOT_FOUND', 'grup workspace lain');
-  assert.equal((await s.post('/messages/send-media', { session_id: s.sessionId, group_id: g.id, type: 'image', url: 'https://example.com/a.png' })).statusCode, 400);
   assert.equal((await s.post('/messages/bulk', { session_id: s.sessionId, messages: [{ group_id: g.id, message: 'x' }] })).statusCode, 400);
 });
 
@@ -198,6 +198,24 @@ test('retensi memproses job grup (tanpa nomor) tanpa galat', { skip }, async () 
   await createRetention(db).runOnce();
   const j = await s.job(id);
   assert.equal(j.content_purged, true); assert.equal(j.to, null); assert.equal(j.message, null);
+});
+
+test('media ke grup: terkirim dengan caption, tercatat di chat grup, aturan grup dan idempotensi berlaku', { skip }, async () => {
+  const s = await setup([{ subject: 'Tim' }, { subject: 'Mati' }]); await s.enable('Tim');
+  const media = (groupId: string, extra: object = {}, body: object = {}) =>
+    s.post('/messages/send-media', { session_id: s.sessionId, group_id: groupId, type: 'image', url: 'https://example.com/a.png', caption: 'foto', ...body }, extra);
+  const key = { 'idempotency-key': 'media-grup' };
+  const r = await media(s.byName('Tim').id, key);
+  assert.equal(r.statusCode, 202, r.body);
+  await status(s, r.json().data.job_id, 'SENT');
+  assert.deepEqual(s.fake.media.map((m: any) => [m.to, m.kind, m.caption]), [[s.jidOf('Tim'), 'image', 'foto']]);
+  const chat = (await s.get(`/chats?session_id=${s.sessionId}`)).data[0];
+  const [m] = (await s.get(`/chats/${chat.id}/messages`)).data;
+  assert.equal(m.type, 'image'); assert.equal(m.text, 'foto'); assert.equal(chat.type, 'group');
+  assert.equal((await media(s.byName('Tim').id, key)).json().data.job_id, r.json().data.job_id);
+  assert.equal((await media(s.byName('Mati').id)).json().error.code, 'GROUP_NOT_ENABLED');
+  assert.equal((await media(s.byName('Tim').id, {}, { to: '6281234567890' })).statusCode, 400, 'dua tujuan');
+  assert.equal((await s.post('/messages/send-media', { session_id: s.sessionId, type: 'image', url: 'https://example.com/a.png' })).statusCode, 400, 'tanpa tujuan');
 });
 
 // ---------- adapter Baileys dengan socket tiruan ----------

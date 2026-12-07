@@ -467,7 +467,7 @@ export const api = {
   },
 
   sendMedia: async (
-    payload: { session_id: string; to: string; type: 'image' | 'video' | 'audio' | 'document'; media_id: string; caption?: string; filename?: string; priority?: number; scheduled_at?: string },
+    payload: { session_id: string; to?: string; group_id?: string; type: 'image' | 'video' | 'audio' | 'document'; media_id: string; caption?: string; filename?: string; priority?: number; scheduled_at?: string },
     idempotencyKey?: string
   ) => {
     const res = await request<ApiResponse<{ job_id: string; status: string }>>('/api/v1/messages/send-media', {
@@ -475,7 +475,7 @@ export const api = {
       headers: { 'Idempotency-Key': idempotencyKey || crypto.randomUUID() },
       body: JSON.stringify({
         session_id: payload.session_id,
-        to: payload.to,
+        ...(payload.group_id ? { group_id: payload.group_id } : { to: payload.to }),
         type: payload.type,
         media_id: payload.media_id,
         ...(payload.caption?.trim() && payload.type !== 'audio' ? { caption: payload.caption.trim() } : {}),

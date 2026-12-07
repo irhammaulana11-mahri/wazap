@@ -22,11 +22,14 @@ test('pengaturan grup: hanya OWNER yang mengubah, dan mengaktifkan meminta konfi
   assert.match(d, /anggota grup/i);
 });
 
-test('chat grup dibalas dengan teks lewat group_id, tanpa lampiran, terkunci bila tidak boleh; tidak pernah "+null"', () => {
+test('chat grup dibalas dengan teks atau lampiran lewat group_id, terkunci bila tidak boleh; tidak pernah "+null"', () => {
   assert.match(read('services/api.ts'), /session_id, group_id, type: 'text'/);
   const c = read('pages/ChatsPage.tsx');
-  assert.match(c, /selectedChat\.type === 'group'\) \{[\s\S]{0,250}api\.sendGroupMessage/, 'grup tidak memakai jalur nomor');
-  assert.match(c, /selectedChat\.type !== 'group' && \(\s*<button[\s\S]{0,200}Lampirkan berkas/);
+  assert.match(c, /if \(group\) \{[\s\S]{0,200}api\.sendGroupMessage/, 'grup tidak memakai jalur nomor');
+  assert.doesNotMatch(c, /selectedChat\.type !== 'group' && \(\s*<button/, 'lampiran tersedia juga untuk grup');
+  assert.match(c, /api\.sendMedia\([\s\S]{0,160}group_id: selectedChat\.group_id/);
+  assert.match(c, /useEffect\(\(\) => \{\s*setReplyMedia\(null\)[\s\S]{0,300}selectedChat\?\.id/, 'lampiran direset saat pindah chat');
+  assert.match(read('services/api.ts'), /group_id: payload\.group_id \? |\{ group_id: payload\.group_id \}/);
   assert.match(c, /isViewer \|\| replyBlocked\) return/);
   assert.match(c, /GROUP_BLOCKED_TEXT\[replyBlocked\]/);
   assert.match(c, /msg\.sender_name/);

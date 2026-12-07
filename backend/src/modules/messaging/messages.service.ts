@@ -38,7 +38,9 @@ export interface SendInput {
 
 export interface SendMediaInput {
   sessionId: string;
-  to: string;
+  /** Tepat satu dari `to` atau `groupId`. */
+  to?: string;
+  groupId?: string;
   type: 'image' | 'video' | 'audio' | 'document';
   /** Tepat satu dari url (diunduh engine saat kirim) atau mediaId (berkas pustaka media, ADR-059). */
   url?: string;
@@ -147,14 +149,15 @@ export function createMessageService(db: GatewayDb, svcOpts: MessageServiceOpts 
      * dengan perlindungan SSRF, batas ukuran, dan validasi tipe. Kegagalan unduh terjadi sebelum kirim (aman).
      */
     async sendMedia(p: Principal, i: SendMediaInput): Promise<{ job_id: string; status: string; replay: boolean }> {
+      const target = i.to ?? `group:${i.groupId}`; // bagian hash idempotensi; untuk nomor tidak berubah
       if (i.mediaId) {
         // Berkas pustaka media: diverifikasi DI DALAM transaksi pengantrean di bawah kunci media tenant, sehingga penghapusan serentak tidak dapat mendahului (hapus memeriksa rujukan di bawah kunci yang sama).
         const mediaId = i.mediaId.toLowerCase();
         const payload: Record<string, string> = { media_id: mediaId };
         if (i.caption) payload.caption = i.caption;
         if (i.filename) payload.filename = i.filename;
-        const hash = crypto.createHash('sha256').update(JSON.stringify([i.sessionId, i.to, i.type, 'media', mediaId, i.caption ?? null, i.filename ?? null, i.priority, i.scheduledAt?.toISOString() ?? null])).digest('hex');
-        return enqueueOne(p, { sessionId: i.sessionId, to: i.to, type: i.type, payload, priority: i.priority, scheduledAt: i.scheduledAt, idempotencyKey: i.idempotencyKey,
+        const hash = crypto.createHash('sha256').update(JSON.stringify([i.sessionId, target, i.type, 'media', mediaId, i.caption ?? null, i.filename ?? null, i.priority, i.scheduledAt?.toISOString() ?? null])).digest('hex');
+        return enqueueOne(p, { sessionId: i.sessionId, to: i.to, groupId: i.groupId, type: i.type, payload, priority: i.priority, scheduledAt: i.scheduledAt, idempotencyKey: i.idempotencyKey,
           prepare: async (c, pl) => {
             await mediaLock(c, p.tenantId);
             const m = (await c.query('SELECT kind, filename FROM media_files WHERE id = $1 AND tenant_id = $2', [mediaId, p.tenantId])).rows[0];
@@ -177,8 +180,8 @@ export function createMessageService(db: GatewayDb, svcOpts: MessageServiceOpts 
       if (i.caption) payload.caption = i.caption;
       if (i.filename) payload.filename = i.filename;
       if (i.mimetype) payload.mimetype = i.mimetype;
-      const hash = crypto.createHash('sha256').update(JSON.stringify([i.sessionId, i.to, i.type, url, i.caption ?? null, i.filename ?? null, i.mimetype ?? null, i.priority, i.scheduledAt?.toISOString() ?? null])).digest('hex');
-      return enqueueOne(p, { sessionId: i.sessionId, to: i.to, type: i.type, payload, priority: i.priority, scheduledAt: i.scheduledAt, idempotencyKey: i.idempotencyKey }, hash);
+      const hash = crypto.createHash('sha256').update(JSON.stringify([i.sessionId, target, i.type, url, i.caption ?? null, i.filename ?? null, i.mimetype ?? null, i.priority, i.scheduledAt?.toISOString() ?? null])).digest('hex');
+      return enqueueOne(p, { sessionId: i.sessionId, to: i.to, groupId: i.groupId, type: i.type, payload, priority: i.priority, scheduledAt: i.scheduledAt, idempotencyKey: i.idempotencyKey }, hash);
     },
 
     /**

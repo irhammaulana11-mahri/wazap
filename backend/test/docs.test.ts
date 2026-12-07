@@ -30,8 +30,14 @@ test('isi dokumentasi cocok dengan kontrak: setiap rute dan event yang disebut b
     assert.ok(ok, `rute di dokumentasi tidak ada di OpenAPI: ${m[1]} ${m[2]}`);
   }
   const events = spec.paths['/api/v1/webhooks'].post.requestBody.content['application/json'].schema;
-  const enums = JSON.stringify(events).match(/"(message\.[a-z]+|session\.status)"/g)!.map((s) => s.replace(/"/g, ''));
+  const enums = JSON.stringify(events).match(/"(message\.[a-z_]+|session\.status)"/g)!.map((s) => s.replace(/"/g, ''));
   for (const e of new Set(enums)) assert.ok(html.includes(`<code>${e}</code>`), `event belum didokumentasikan: ${e}`);
   for (const sc of ['sessions:read', 'sessions:write', 'messages:send', 'messages:read', 'contacts:read', 'webhooks:manage', 'usage:read']) assert.ok(html.includes(`<code>${sc}</code>`), sc);
   assert.ok(html.includes('X-Wazap-Signature') && html.includes('X-Wazap-Event-Id'));
+});
+
+test('dokumentasi menjelaskan grup: group_id, media, event, dan kode galat', () => {
+  const html = fs.readFileSync(new URL('../public/docs.html', import.meta.url), 'utf8');
+  assert.match(html, /id="grup"/); assert.match(html, /href="#grup"/);
+  for (const code of ['group_id', 'message.group_incoming', 'GROUP_NOT_ENABLED', 'GROUP_NOT_FOUND', 'GROUP_LEFT', 'GROUP_ADMIN_ONLY']) assert.ok(html.includes(code), code);
 });

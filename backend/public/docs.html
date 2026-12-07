@@ -33,7 +33,7 @@ th{background:var(--code)}
 <h1>Dokumentasi WAZAP</h1>
 <p class="mut">Gateway WhatsApp multi-workspace: kirim pesan lewat REST API, terima pesan dan status lewat webhook. Dokumen ini ditulis untuk developer yang mengintegrasikan sistemnya dengan WAZAP.</p>
 <nav>
-<a href="#mulai">Mulai cepat</a><a href="#auth">Autentikasi</a><a href="#sesi">Sesi WhatsApp</a><a href="#kirim">Kirim pesan</a><a href="#media">Media</a><a href="#status">Status pesan</a><a href="#webhook">Webhook</a><a href="#verifikasi">Verifikasi tanda tangan</a><a href="#riwayat">Riwayat pengiriman</a><a href="#galat">Galat dan batas</a><a href="#praktik">Praktik baik</a>
+<a href="#mulai">Mulai cepat</a><a href="#auth">Autentikasi</a><a href="#sesi">Sesi WhatsApp</a><a href="#kirim">Kirim pesan</a><a href="#media">Media</a><a href="#grup">Grup</a><a href="#status">Status pesan</a><a href="#webhook">Webhook</a><a href="#verifikasi">Verifikasi tanda tangan</a><a href="#riwayat">Riwayat pengiriman</a><a href="#galat">Galat dan batas</a><a href="#praktik">Praktik baik</a>
 </nav>
 </header>
 
@@ -130,6 +130,20 @@ curl -X POST https://api-wazap.bolinggo.org/api/v1/messages/send-media \
 <tr><td><code>document</code></td><td><code>filename</code> dan <code>mimetype</code> opsional</td></tr>
 </table>
 
+<h2 id="grup">Grup WhatsApp</h2>
+<p>Pemilik workspace mengaktifkan grup <b>satu per satu</b> di dashboard (<b>Koneksi &amp; API</b>, tombol <b>Grup WhatsApp</b> pada sesi). Hanya grup aktif yang pesannya disimpan dan yang bisa dikirimi. API key tidak dapat mengaktifkan grup.</p>
+<p><span class="m">GET</span> <code>/sessions/:id/groups</code> (scope <code>messages:read</code>) mengembalikan daftar grup: <code>id</code>, <code>name</code>, <code>enabled</code>, <code>can_send</code>.</p>
+<p>Untuk mengirim, pakai <code>group_id</code> (nilai <code>id</code> di atas) <b>sebagai ganti</b> <code>to</code> pada <code>/messages/send</code> atau <code>/messages/send-media</code>. Kirim massal tidak mendukung grup.</p>
+<pre><code>curl -X POST https://api-wazap.bolinggo.org/api/v1/messages/send \
+  -H "X-API-Key: gwk_xxxxxxxx" -H "Content-Type: application/json" \
+  -d '{"session_id":"ID_SESI","group_id":"ID_GRUP","type":"text","message":"Siap, lanjut ke titik 4."}'</code></pre>
+<ul>
+<li>Status berhenti di <code>SENT</code>; tidak ada <code>DELIVERED</code> atau <code>READ</code>. Pada job dan webhook status, <code>to</code> bernilai <code>null</code> dan ada <code>group_id</code>.</li>
+<li>Ditolak saat diantrekan: <code>422 GROUP_NOT_FOUND</code> (bukan grup pada sesi itu), <code>409 GROUP_NOT_ENABLED</code>, <code>409 GROUP_LEFT</code>, <code>409 GROUP_ADMIN_ONLY</code>.</li>
+<li>Bila grup dimatikan atau nomor keluar dari grup, pesan yang masih antre menjadi <code>FAILED</code> (<code>GROUP_DISABLED</code> atau <code>GROUP_LEFT</code>). Saat dikirim dapat muncul <code>GROUP_NOT_MEMBER</code>.</li>
+<li>Pesan anggota datang lewat event <code>message.group_incoming</code>, terpisah dari <code>message.incoming</code>, sehingga balas otomatis 1:1 tidak ikut menjawab di grup.</li>
+</ul>
+
 <h2 id="status">Status pesan</h2>
 <p><span class="m">GET</span> <code>/messages/:id/status</code>, <code>/messages/:id</code> (dengan riwayat percobaan), <code>/messages</code> (daftar, filter <code>status</code>, <code>session_id</code>, <code>page</code>, <code>page_size</code>). Pembatalan: <span class="m">POST</span> <code>/messages/:id/cancel</code> (hanya <code>PENDING</code>). Ulangi: <span class="m">POST</span> <code>/messages/:id/retry</code>.</p>
 <table>
@@ -154,6 +168,7 @@ curl -X POST https://api-wazap.bolinggo.org/api/v1/messages/send-media \
 <table>
 <tr><th>Event</th><th>Kapan</th></tr>
 <tr><td><code>message.incoming</code></td><td>Pesan masuk (chat 1:1). <code>data.text</code> berisi teks atau caption, dapat <code>null</code> untuk media tanpa caption; isi media tidak dibawa</td></tr>
+<tr><td><code>message.group_incoming</code></td><td>Pesan dari anggota grup yang diaktifkan. <code>data</code>: <code>group_id</code>, <code>group_name</code>, <code>from</code> (nomor pengirim, dapat <code>null</code>), <code>from_name</code>, <code>type</code>, <code>text</code></td></tr>
 <tr><td><code>message.sent</code></td><td>Pesan keluar diterima server WhatsApp</td></tr>
 <tr><td><code>message.delivered</code>, <code>message.read</code></td><td>Receipt WhatsApp</td></tr>
 <tr><td><code>message.failed</code></td><td>Gagal pasti</td></tr>

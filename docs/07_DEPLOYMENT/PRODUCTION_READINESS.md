@@ -9,7 +9,7 @@ Paket penyiapan: `deploy/production/README.md` (ADR-050). Status server di bawah
 | Fungsi dan isolasi | suite penuh mode kontrak 536 lulus, 0 dilewati (2026-12-02, sebelum penambahan sesudahnya); RLS ENABLE+FORCE; uji lintas tenant |
 | Daya tahan | uji lama 6 jam di staging: sesi CONNECTED terus, tanpa restart, memori tidak naik (`MONITORING_ALERTING.md` bagian 8) |
 | Tepi jaringan | `verify.sh` dan `verify-db-roles` lulus di produksi |
-| WhatsApp nyata | di produksi: QR, kirim/terima, kirim gambar, riwayat webhook; pesan grup masuk muncul, balasan teks dari dashboard sampai ke grup, grup tidak aktif tidak tersimpan di dashboard (2026-12-07) |
+| WhatsApp nyata | di produksi: QR, kirim/terima, kirim gambar, riwayat webhook; pesan grup masuk muncul, balasan teks dari dashboard sampai ke grup, grup tidak aktif tidak tersimpan di dashboard, kirim lampiran dari dashboard ke grup (2026-12-07) |
 | Cadangan database | harian ke drive terpisah dari disk sistem; latihan pemulihan lulus |
 | Cadangan media | salinan harian ke disk sistem terpasang 2026-12-07; satu jalan manual, jumlah berkas sumber dan salinan sama (1 = 1) |
 | Alarm | pemantau Telegram aktif; notifikasi pendaftaran diuji |
@@ -26,7 +26,9 @@ Paket penyiapan: `deploy/production/README.md` (ADR-050). Status server di bawah
 
 ## Risiko terbuka
 -   **Salinan media** ada di server yang sama (disk lain). Jalan otomatis pertama lewat cron dan pemulihan media belum tercatat.
--   **Chat grup** (ADR-067): pesan yang diketik di ponsel, mematikan grup, dan grup hanya-admin belum dikonfirmasi di produksi.
+-   **Chat grup** (ADR-067): pesan yang diketik di ponsel, mematikan grup, grup hanya-admin, dan kolom grup pada ekspor belum dikonfirmasi di produksi.
+-   **Berkas di chat**: dashboard tidak menampilkan atau mengunduh foto/dokumen, hanya keterangannya; berkas masuk tidak disimpan.
+-   **Tab lama setelah rilis**: dashboard yang sedang terbuka tetap versi lama sampai dimuat ulang (terjadi 2026-12-07).
 -   **Beban**: belum ada uji beban (`LOAD_TEST_PLAN.md` baru rencana); ambang alarm A11/A12/A17/A23 masih sementara.
 -   **Ekspor besar**: belum diuji pada 200 ribu baris atau DB jarak jauh.
 -   **Latihan rotasi kunci** belum dilakukan (prosedur dan CLI ada dan bertes).

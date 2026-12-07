@@ -5,7 +5,7 @@
 -   `POST /messages/send-media` menerima `group_id`; dashboard dapat mengirim lampiran ke chat grup.
 -   Ekspor memuat grup (kolom baru di ujung: jenis chat, nama grup, pengirim).
 -   `/docs` memuat bagian Grup dan event `message.group_incoming` (sebelumnya belum tercantum).
--   Tes: suite mode kontrak 626 lulus, build frontend lulus. Belum diuji dengan WhatsApp nyata.
+-   Tes: suite mode kontrak 626 lulus, build frontend lulus. Dirilis 2026-12-07; di produksi lampiran dari dashboard terkirim ke grup (setelah tab dimuat ulang).
 
 ## Unreleased --- Chat grup tahap 2: kirim teks (2026-12-07)
 

@@ -55,6 +55,8 @@ export function toSocketEvents(e: ChannelEvent): SocketEmit[] {
       return out;
     }
     case 'message.incoming': return [{ name: 'message.incoming', room: 'messages' }];
+    case 'message.group_incoming': return [{ name: 'message.group_incoming', room: 'messages' }];
+    case 'message.phone_sent': return [{ name: 'message.phone_sent', room: 'messages' }];
     case 'message.failed': return [{ name: 'message.status', room: 'messages' }, { name: 'message.failed', room: 'messages' }];
     case 'message.sent': case 'message.delivered': case 'message.read': case 'message.unknown': case 'message.cancelled':
       return [{ name: 'message.status', room: 'messages' }];

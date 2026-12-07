@@ -9,7 +9,7 @@ import { newWebhookSecret, webhookSecretAad } from '../../security/webhook-signa
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const WEBHOOK_EVENTS = [
-  '*', 'session.status', 'message.sent', 'message.delivered', 'message.read', 'message.failed', 'message.unknown', 'message.cancelled', 'message.incoming',
+  '*', 'session.status', 'message.sent', 'message.delivered', 'message.read', 'message.failed', 'message.unknown', 'message.cancelled', 'message.incoming', 'message.group_incoming',
 ] as const;
 
 const COLS = 'id, url, description, events, secret_hint, active, consecutive_failures, disabled_at, disabled_reason, created_at, updated_at';

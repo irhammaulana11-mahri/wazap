@@ -31,6 +31,8 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'invitation.revoked': 'Undangan dibatalkan',
   'member.role_changed': 'Peran anggota diubah',
   'member.removed': 'Anggota dikeluarkan',
+  'group.enabled': 'Grup WhatsApp diaktifkan',
+  'group.disabled': 'Grup WhatsApp dimatikan',
   'tenant.quota_changed': 'Kuota diubah oleh pemilik platform',
   'tenant.suspended': 'Workspace ditangguhkan',
   'tenant.reactivated': 'Workspace diaktifkan kembali',
@@ -172,6 +174,8 @@ export const AuditLogsPage: React.FC = () => {
               <option value="invitation.revoked">Undangan Dibatalkan</option>
               <option value="member.role_changed">Perubahan Peran</option>
               <option value="member.removed">Anggota Dikeluarkan</option>
+              <option value="group.enabled">Grup Diaktifkan</option>
+              <option value="group.disabled">Grup Dimatikan</option>
               <option value="tenant.quota_changed">Kuota Diubah Platform</option>
               <option value="tenant.suspended">Workspace Ditangguhkan</option>
               <option value="tenant.reactivated">Workspace Diaktifkan</option>

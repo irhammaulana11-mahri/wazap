@@ -1,3 +1,5 @@
+import { applyGroupSync, pendingGroupSync } from './group-sync.js';
+import type { GroupInfo } from '../whatsapp/adapter.js';
 import type pg from 'pg';
 import type { GatewayDb } from '../../database/gateway.js';
 import { SendError, type AdapterFactory, type DisconnectKind, type SessionAdapter } from '../whatsapp/adapter.js';
@@ -50,6 +52,7 @@ export class SessionRunner {
   private timer?: NodeJS.Timeout;
   private queue: Promise<unknown> = Promise.resolve();
   private pumpOn = false;
+  private groupsCheckedAt = 0;
   private pumpTimer?: NodeJS.Timeout;
   private inflight?: Promise<void>;
 
@@ -152,6 +155,8 @@ export class SessionRunner {
     try {
       await this.fencedTx(async (c) => {
         await c.query('DELETE FROM session_qr WHERE session_id = $1', [this.sessionId]);
+        // Nama grup dan keanggotaan bisa berubah selama terputus: segarkan bila sesi ini pernah disinkronkan.
+        await c.query('UPDATE wa_sessions SET groups_sync_requested_at = now() WHERE id = $1 AND groups_synced_at IS NOT NULL', [this.sessionId]);
         return this.transition(c, 'CONNECTED', 'connection_open', { set: { phone_number: phoneNumber ?? null } });
       });
     } catch (err) {
@@ -271,17 +276,36 @@ export class SessionRunner {
     let next = this.d.send.pollMs;
     try {
       if (!this.pumpOn || this.stopped || this.status !== 'CONNECTED' || !this.adapter) return;
+      if (Date.now() - this.groupsCheckedAt >= this.groupCheckMs()) {
+        this.groupsCheckedAt = Date.now();
+        await this.syncGroups();
+      }
       const c = await this.d.queue.claim(this.lease, this.tenantId);
       if (c.kind === 'job') {
         await this.deliver(c.job);
         const { intervalMs, random = Math.random } = this.d.send;
         next = Math.round(intervalMs * (1 + random() * 0.5)); // jeda antar kirim + jitter (anti-ban)
-      } else if (c.kind === 'wait') next = Math.min(c.waitMs, 60_000);
+      } else if (c.kind === 'wait') next = Math.min(c.waitMs, this.groupCheckMs()); // permintaan sinkron grup tidak boleh menunggu lama
     } catch (err) {
       if (err instanceof FencedError) return void (await this.lost());
       this.d.log.error({ sessionId: this.sessionId, err: (err as Error).message }, 'runner: pompa kirim gagal');
     }
     this.schedulePump(next);
+  }
+
+  /** Jarak antar pemeriksaan permintaan sinkron grup: jarang, karena tiap pemeriksaan adalah satu transaksi per sesi. */
+  private groupCheckMs(): number {
+    return Math.max(this.d.send.pollMs * 5, 1000);
+  }
+
+  private async syncGroups(): Promise<void> {
+    const at = await this.fencedTx((c) => pendingGroupSync(c, this.sessionId));
+    const adapter = this.adapter;
+    if (!at || !adapter) return;
+    let groups: GroupInfo[] | undefined;
+    try { groups = await adapter.listGroups(); }
+    catch (err) { this.d.log.warn({ sessionId: this.sessionId, err: (err as Error).message }, 'runner: ambil daftar grup gagal'); }
+    await this.fencedTx((c) => applyGroupSync(c, { tenantId: this.tenantId, sessionId: this.sessionId }, at, groups));
   }
 
   private async deliver(job: ClaimedJob): Promise<void> {

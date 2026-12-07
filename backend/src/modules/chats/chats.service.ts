@@ -5,10 +5,10 @@ import { config } from '../../config/env.js';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const notFound = () => new AppError('NOT_FOUND', 404, 'Chat tidak ditemukan');
 
-const chatView = (r: any) => ({ id: r.id, session_id: r.session_id, jid: r.remote_jid, phone: r.contact_phone, name: r.display_name, last_message_at: r.last_message_at, created_at: r.created_at });
+const chatView = (r: any) => ({ id: r.id, session_id: r.session_id, type: r.group_id ? 'group' : 'private', group_id: r.group_id, jid: r.remote_jid, phone: r.contact_phone, name: r.display_name, last_message_at: r.last_message_at, created_at: r.created_at });
 const msgView = (r: any) => ({
   id: r.id, direction: r.direction, type: r.message_type, text: r.body, text_purged: r.body_purged_at !== null, status: r.status,
-  provider_message_id: r.provider_message_id, job_id: r.queue_id, occurred_at: r.occurred_at,
+  provider_message_id: r.provider_message_id, job_id: r.queue_id, occurred_at: r.occurred_at, sender_name: r.sender_name, sender_phone: r.sender_phone,
 });
 
 /** Layanan baca chat/kontak (jalur tenant, RLS). Penulisan hanya oleh engine. */

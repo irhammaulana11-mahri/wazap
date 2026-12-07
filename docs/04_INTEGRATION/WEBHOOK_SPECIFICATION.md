@@ -101,3 +101,8 @@ status ini (`GET /webhooks`) atau pantau lonjakan `DEAD` di `GET /webhooks/:id/d
 -   Replay mengirim ulang event yang sama dengan `event_id` dan `delivery_id` yang sama (sama dengan retry di mata penerima).
 -   Redirect 302 tidak diikuti: dicatat gagal (`HTTP_ERROR`) dan di-retry. Pemeriksaan SSRF juga berlaku saat pendaftaran URL (422 `INVALID_WEBHOOK_URL`).
 -   `message.incoming.text` bisa `null` untuk media tanpa caption (gambar, video, dokumen); isi media tidak dibawa.
+
+## Event grup (ADR-067)
+
+`message.group_incoming`: pesan masuk dari grup yang diaktifkan. `data`: `message_id, session_id, chat_id, group_id, group_name, from` (nomor pengirim, dapat `null`), `from_name, type, text, provider_message_id, received_at`.
+`message.incoming` tetap hanya chat 1:1. Endpoint berlangganan `*` menerima keduanya. Pesan yang diketik di ponsel tidak memicu webhook.

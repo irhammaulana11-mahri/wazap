@@ -270,6 +270,8 @@ export interface MessageItem {
 export interface ChatItem {
   id: string;
   session_id: string;
+  type: 'private' | 'group';
+  group_id: string | null;
   jid: string;
   phone: string | null;
   name: string;
@@ -287,6 +289,28 @@ export interface ChatMessageItem {
   provider_message_id?: string | null;
   job_id?: string | null;
   occurred_at: string;
+  sender_name: string | null;
+  sender_phone: string | null;
+}
+
+export interface GroupItem {
+  id: string;
+  session_id: string;
+  name: string | null;
+  participant_count: number;
+  announce_only: boolean;
+  enabled: boolean;
+  left: boolean;
+  updated_at: string;
+}
+
+export interface GroupListMeta {
+  page: number;
+  page_size: number;
+  total: number;
+  sync_pending: boolean;
+  synced_at: string | null;
+  sync_error: string | null;
 }
 
 export interface ContactItem {

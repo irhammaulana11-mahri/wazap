@@ -12,7 +12,7 @@ export type DisconnectKind =
   | 'bad_session' //       state rusak (final sampai pair ulang)
   | 'connection_lost'; //  jaringan/timeout/tidak dikenal: boleh reconnect dengan backoff
 
-/** Pesan masuk 1:1 (grup/status/broadcast/newsletter dan pesan sendiri TIDAK diteruskan). Media tidak diunduh: hanya tipe (+ caption). */
+/** Pesan 1:1 atau grup, termasuk yang diketik di ponsel (fromMe). Status/broadcast/newsletter TIDAK diteruskan. Media tidak diunduh: hanya tipe (+ caption). */
 export type IncomingType = 'text' | 'image' | 'video' | 'audio' | 'document' | 'sticker' | 'location' | 'contact' | 'other';
 export interface IncomingMessage {
   providerMessageId: string;
@@ -20,6 +20,12 @@ export interface IncomingMessage {
   /** Nomor telepon (digit) bila dapat ditentukan; JID @lid tanpa pasangan nomor => undefined. */
   phone?: string;
   pushName?: string;
+  /** true = dikirim pemilik nomor dari perangkat lain (ponsel/WhatsApp Web), bukan lewat WAZAP. */
+  fromMe?: boolean;
+  /** true = `jid` adalah grup; `phone`/`pushName` kosong dan pengirim ada di sender*. */
+  group?: boolean;
+  senderName?: string;
+  senderPhone?: string;
   type: IncomingType;
   text?: string;
   timestamp: Date;
@@ -65,7 +71,17 @@ export interface MediaPayload {
   caption?: string;
 }
 
+export interface GroupInfo {
+  jid: string;
+  subject?: string;
+  participantCount: number;
+  /** Hanya admin grup yang boleh mengirim. */
+  announceOnly: boolean;
+}
+
 export interface SessionAdapter {
+  /** Semua grup yang diikuti nomor sesi. Melempar bila tidak tersambung atau gagal. */
+  listGroups(): Promise<GroupInfo[]>;
   /** Kirim media (sudah diunduh & divalidasi oleh engine). Semantik galat sama dengan sendText. */
   sendMedia(to: string, media: MediaPayload, opts: SendOptions): Promise<{ providerMessageId?: string }>;
   /** Kirim teks. Melempar SendError. Hanya yang dikonfirmasi adapter yang dilaporkan sebagai sukses (SENT, bukan delivered). */

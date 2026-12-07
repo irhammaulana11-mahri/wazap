@@ -78,3 +78,10 @@ dicabut => `auth.expired` + putus; perubahan role menyesuaikan room tanpa putus.
 **Tidak diimplementasikan:** `queue.updated` (gunakan `message.status`). Tidak ada replay
 berdasarkan event id; klien WAJIB memuat ulang state (`GET /sessions`, `/messages`) setelah
 (re)connect. Dedup per `(event_id, event)`.
+
+## Grup dan pesan dari ponsel (ADR-067)
+
+| Event | Room | `data` |
+|---|---|---|
+| `message.group_incoming` | messages | `{message_id,session_id,chat_id,group_id,group_name,from,from_name,type,text,provider_message_id,received_at}` |
+| `message.phone_sent` | messages | `{message_id,session_id,chat_id,type}`; hanya realtime, tidak ada webhook |

@@ -59,6 +59,8 @@ export const PrivacyPage: React.FC = () => {
             <ul className="list-disc list-inside space-y-1 text-slate-300">
               <li>Email dan nama akun pengguna serta identitas workspace.</li>
               <li>Nomor telepon tujuan, nama kontak, pengirim pesan masuk, dan isi pesan yang dikirim atau diterima melalui gateway.</li>
+              <li>Pesan yang diketik langsung di ponsel atau WhatsApp Web pada nomor yang tersambung, agar riwayat percakapan lengkap.</li>
+              <li>Untuk grup WhatsApp yang diaktifkan oleh pemilik workspace: nama grup serta nama, nomor, dan isi pesan anggota yang mengirim. Grup lain tidak disimpan.</li>
               <li>Berkas media yang diunggah ke Pustaka Media workspace.</li>
               <li>Log audit aktivitas akun, alamat IP pada log keamanan dan server, serta riwayat pengiriman webhook.</li>
               <li>Kredensial sesi WhatsApp yang disimpan dalam bentuk terenkripsi.</li>

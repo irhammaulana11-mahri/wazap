@@ -99,6 +99,11 @@ export const OPERATIONS: Record<string, Operation> = {
   'GET /chats/:chatId/messages': O('Chat', 'Riwayat pesan sebuah chat', { 200: list(S.ChatMessage, S.PageMeta.extend({ chat: S.Chat })) }),
   'GET /contacts': O('Chat', 'Daftar kontak (digabung lintas sesi)', { 200: list(S.Contact) }),
 
+  // ---- Grup (ADR-067) ----
+  'GET /sessions/:sessionId/groups': O('Chat', 'Daftar grup WhatsApp sebuah sesi beserta status sinkron', { 200: list(S.Group, S.PageMeta.extend({ sync_pending: z.boolean(), synced_at: z.iso.datetime().nullable(), sync_error: z.string().nullable() })) }),
+  'POST /sessions/:sessionId/groups/sync': O('Chat', 'Minta pengambilan ulang daftar grup (hanya OWNER; sesi harus CONNECTED)', { 202: ok(z.looseObject({ sync_pending: z.boolean() })) }, { errors: [409] }),
+  'PATCH /groups/:groupId': O('Chat', 'Aktifkan atau matikan penyimpanan pesan sebuah grup (hanya OWNER)', { 200: ok(S.Group) }),
+
   // ---- Webhook ----
   'POST /webhooks': O('Webhook', 'Daftarkan endpoint webhook (secret tampil sekali)', { 201: ok(S.WebhookWithSecret) }, { errors: [409, 422] }),
   'GET /webhooks': O('Webhook', 'Daftar endpoint webhook', { 200: list(S.Webhook) }),

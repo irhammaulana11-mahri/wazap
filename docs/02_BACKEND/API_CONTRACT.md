@@ -581,3 +581,17 @@ Workspace `SUSPENDED` (oleh platform): token akses, API key, refresh, pindah wor
 -   `POST /platform/workspaces/:id/owners/:userId/recovery-codes`, body `{reason, otp}` -> `{user_id, email, recovery_codes[8]}` (sekali tampil; kode lama hangus; dipakai di `POST /auth/reset-password`).
 -   Galat: `404` (bukan OWNER workspace itu), `409 PROTECTED_ACCOUNT` (admin platform), `409 INVALID_STATE` (status akun tidak cocok), `401 INVALID_OTP`, `429`.
 -   Aksi audit baru: `account.disabled`, `account.enabled`, `account.recovery_issued`.
+
+## Grup dan pesan dari ponsel (ADR-067, tahap 1)
+
+| Endpoint | Akses | Catatan |
+|---|---|---|
+| `GET /sessions/:sessionId/groups?page&page_size` | semua peran; API key `messages:read` | `data[]`: `{id, session_id, name, participant_count, announce_only, enabled, left, updated_at}`; `meta`: `{page, page_size, total, sync_pending, synced_at, sync_error}` |
+| `POST /sessions/:sessionId/groups/sync` | OWNER (bukan API key) | 202; 409 `SESSION_NOT_CONNECTED`. Hasil diambil dengan polling daftar sampai `sync_pending=false`. `sync_error=GROUP_FETCH_FAILED` = daftar lama dipertahankan |
+| `PATCH /groups/:groupId` `{enabled}` | OWNER (bukan API key) | audit `group.enabled` / `group.disabled` |
+
+-   Pesan grup disimpan hanya selama grup aktif; tidak ada riwayat sebelum diaktifkan.
+-   `GET /chats`: tambahan `type` (`private`|`group`) dan `group_id`; untuk grup `phone` kosong dan `name` = nama grup.
+-   `GET /chats/:chatId/messages`: tambahan `sender_name`, `sender_phone` (pesan grup masuk).
+-   Pesan dari ponsel: `direction=OUT`, `status=SENT`, `job_id=null`.
+-   Mengirim ke grup belum tersedia (tahap 2).

@@ -29,7 +29,11 @@ export async function createTestDb(poolMax = 5) {
     db,
     schema,
     async drop() {
-      await db.pool.query(`DROP SCHEMA ${schema} CASCADE`);
+      // Engine tiruan yang di-"crash" dapat masih menyelesaikan satu transaksi: DROP bisa kena deadlock sesaat. Ulangi.
+      for (let i = 0; ; i++) {
+        try { await db.pool.query(`DROP SCHEMA ${schema} CASCADE`); break; }
+        catch (err) { if ((err as { code?: string }).code !== '40P01' || i >= 4) throw err; await new Promise((r) => setTimeout(r, 100)); }
+      }
       await db.close();
     },
   };

@@ -8,6 +8,7 @@ import { routeContracts as identityC } from '../../modules/identity/identity.rou
 import { routeContracts as sessionsC } from '../../modules/sessions/sessions.routes.js';
 import { routeContracts as messagesC } from '../../modules/messaging/messages.routes.js';
 import { routeContracts as chatsC } from '../../modules/chats/chats.routes.js';
+import { routeContracts as groupsC } from '../../modules/groups/groups.routes.js';
 import { routeContracts as webhooksC } from '../../modules/webhooks/webhooks.routes.js';
 import { routeContracts as teamC } from '../../modules/team/team.routes.js';
 import { routeContracts as joinC } from '../../modules/team/join.routes.js';
@@ -21,7 +22,7 @@ import { routeContracts as platformC } from '../../modules/platform/platform.rou
 import { routeContracts as mediaC } from '../../modules/media/media.routes.js';
 
 export const CONTRACTS: Record<string, RouteContract> = {
-  ...identityC, ...sessionsC, ...messagesC, ...chatsC, ...webhooksC, ...teamC, ...joinC, ...usageC, ...auditC, ...tenantC, ...settingsC, ...exportC, ...alertsC, ...platformC, ...mediaC,
+  ...identityC, ...sessionsC, ...messagesC, ...chatsC, ...groupsC, ...webhooksC, ...teamC, ...joinC, ...usageC, ...auditC, ...tenantC, ...settingsC, ...exportC, ...alertsC, ...platformC, ...mediaC,
 };
 
 export interface CollectedRoute { key: string; method: string; url: string; guards: GuardMeta[] }

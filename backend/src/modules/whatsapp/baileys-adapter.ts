@@ -2,7 +2,7 @@ import { config } from '../../config/env.js';
 import { createWaVersionResolver, type WaVersionLog, type WaVersionResolver } from './wa-version.js';
 import makeWASocket, { Browsers, DisconnectReason, normalizeMessageContent, type proto, type WASocket } from '@whiskeysockets/baileys';
 import pino from 'pino';
-import { SendError, type AdapterContext, type AdapterFactory, type DisconnectKind, type IncomingMessage, type IncomingType, type MediaPayload, type ReceiptUpdate, type SendOptions, type SessionAdapter } from './adapter.js';
+import { SendError, type AdapterContext, type AdapterFactory, type DisconnectKind, type GroupInfo, type IncomingMessage, type IncomingType, type MediaPayload, type ReceiptUpdate, type SendOptions, type SessionAdapter } from './adapter.js';
 
 const statusOf = (err: unknown): number | undefined => (err as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
 
@@ -25,14 +25,16 @@ const MAX_TEXT = 16_384;
 const digits = (jid: string | undefined) => (jid && jid.endsWith('@s.whatsapp.net') ? jid.split('@')[0]!.split(':')[0]!.replace(/\D/g, '') || undefined : undefined);
 
 /**
- * Ekstrak pesan masuk dari WAMessage. Mengembalikan null untuk: pesan sendiri, grup/status/broadcast/newsletter,
+ * Ekstrak pesan dari WAMessage (1:1 atau grup, termasuk pesan sendiri). Mengembalikan null untuk: status/broadcast/newsletter,
  * pesan sistem (reaksi, protokol, poll, dll.), dan pesan tanpa id/isi. Murni (tanpa I/O) agar mudah diuji.
  */
-export function extractIncoming(m: proto.IWebMessageInfo & { key: proto.IMessageKey & { remoteJidAlt?: string } }): IncomingMessage | null {
+export function extractIncoming(m: proto.IWebMessageInfo & { key: proto.IMessageKey & { remoteJidAlt?: string; participantAlt?: string } }): IncomingMessage | null {
   const key = m.key;
   const jid = key?.remoteJid ?? undefined;
-  if (!key || key.fromMe || !key.id || !jid) return null;
-  if (!(jid.endsWith('@s.whatsapp.net') || jid.endsWith('@lid'))) return null; // grup, status, broadcast, newsletter
+  if (!key || !key.id || !jid) return null;
+  const group = jid.endsWith('@g.us');
+  if (!(group || jid.endsWith('@s.whatsapp.net') || jid.endsWith('@lid'))) return null; // status, broadcast, newsletter
+  const fromMe = key.fromMe === true;
   const c = normalizeMessageContent(m.message);
   if (!c) return null;
   let type: IncomingType; let text: string | undefined;
@@ -49,7 +51,12 @@ export function extractIncoming(m: proto.IWebMessageInfo & { key: proto.IMessage
   else type = 'other';
   const ts = Number((m.messageTimestamp as unknown) ?? 0);
   return {
-    providerMessageId: key.id, jid, phone: digits(jid) ?? digits(key.remoteJidAlt), pushName: m.pushName?.slice(0, 100) || undefined,
+    providerMessageId: key.id, jid, fromMe, group,
+    // pushName pada pesan sendiri adalah nama pemilik nomor, bukan lawan bicara; di grup ia nama pengirim, bukan nama chat.
+    phone: group ? undefined : digits(jid) ?? digits(key.remoteJidAlt),
+    pushName: fromMe || group ? undefined : m.pushName?.slice(0, 100) || undefined,
+    senderName: group && !fromMe ? m.pushName?.slice(0, 100) || undefined : undefined,
+    senderPhone: group && !fromMe ? digits(key.participantAlt) ?? digits(key.participant ?? undefined) : undefined,
     type, text: text ? text.slice(0, MAX_TEXT) : undefined, timestamp: new Date(ts > 0 ? ts * 1000 : Date.now()),
   };
 }
@@ -117,6 +124,15 @@ class BaileysSession implements SessionAdapter {
         handlers.onClose({ kind: classifyDisconnect(code), code });
       }
     });
+  }
+
+  async listGroups(): Promise<GroupInfo[]> {
+    const s = this.sock;
+    if (!s || this.closed || !this.opened) throw new Error('not_connected');
+    const all = await withTimeout(s.groupFetchAllParticipating(), config.SEND_TIMEOUT_MS);
+    return Object.values(all)
+      .filter((g) => !g.isCommunity) // induk komunitas bukan ruang obrolan
+      .map((g) => ({ jid: g.id, subject: g.subject || undefined, participantCount: g.participants?.length ?? 0, announceOnly: g.announce === true }));
   }
 
   async sendText(to: string, text: string, opts: SendOptions): Promise<{ providerMessageId?: string }> {

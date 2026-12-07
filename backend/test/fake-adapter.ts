@@ -30,6 +30,9 @@ export class FakeSession implements SessionAdapter {
       return { providerMessageId: `PM-${++this.seq}` };
     } finally { this.sending--; }
   }
+  groups: import('../src/modules/whatsapp/adapter.js').GroupInfo[] = [];
+  groupsError?: Error;
+  async listGroups() { this.calls.push('listGroups'); if (this.groupsError) throw this.groupsError; return this.groups; }
   async connect() { this.calls.push('connect'); if (this.connectError) throw this.connectError; }
   async disconnect() { this.calls.push('disconnect'); this.closed = true; }
   async logout() { this.calls.push('logout'); this.closed = true; }

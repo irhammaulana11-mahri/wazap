@@ -16,6 +16,7 @@ import {
   formatRecipientPhone,
 } from '../components/media/AttachmentPickerModal';
 import {
+  Users,
   MessageSquare,
   Clock,
   Send,
@@ -80,6 +81,10 @@ const STATUS_CONFIG: Record<
     text: 'text-purple-700',
   },
 };
+
+// Grup tidak punya nomor; chat 1:1 ber-LID bisa belum punya nomor.
+const chatTitle = (c: ChatItem) => c.name || (c.phone ? `+${c.phone}` : c.type === 'group' ? 'Grup tanpa nama' : c.jid);
+const chatSubtitle = (c: ChatItem) => (c.type === 'group' ? 'Grup WhatsApp' : c.phone ? `+${c.phone}` : c.jid);
 
 export const ChatsPage: React.FC = () => {
   usePageMeta(
@@ -237,7 +242,7 @@ export const ChatsPage: React.FC = () => {
   // Send message mutation from chat view
   const sendReplyMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedChat) return;
+      if (!selectedChat || selectedChat.type === 'group') return;
       const targetPhone = selectedChat.phone || selectedChat.jid.replace(/@.+/, '');
       if (replyMedia) {
         return api.sendMedia(
@@ -351,7 +356,7 @@ export const ChatsPage: React.FC = () => {
 
   const handleSendReply = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isViewer) return;
+    if (isViewer || selectedChat?.type === 'group') return;
     if ((!replyMedia && !replyText.trim()) || sendReplyMutation.isPending) return;
     sendReplyMutation.mutate();
   };
@@ -506,12 +511,12 @@ export const ChatsPage: React.FC = () => {
                         }`}
                       >
                         <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
-                          {(chat.name || chat.phone || 'WA').slice(0, 2).toUpperCase()}
+                          {chat.type === 'group' ? <Users className="w-4 h-4" /> : (chat.name || chat.phone || 'WA').slice(0, 2).toUpperCase()}
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between mb-0.5">
                             <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                              {chat.name || `+${chat.phone}` || chat.jid}
+                              {chatTitle(chat)}
                             </h4>
                             {chat.last_message_at && (
                               <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0">
@@ -523,7 +528,7 @@ export const ChatsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">
-                            {chat.phone ? `+${chat.phone}` : chat.jid}
+                            {chatSubtitle(chat)}
                           </p>
                         </div>
                       </div>
@@ -697,14 +702,14 @@ export const ChatsPage: React.FC = () => {
                     <ChevronLeft className="w-5 h-5" />
                   </button>
                   <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0">
-                    {(selectedChat.name || selectedChat.phone || 'WA').slice(0, 2).toUpperCase()}
+                    {selectedChat.type === 'group' ? <Users className="w-4 h-4" /> : (selectedChat.name || selectedChat.phone || 'WA').slice(0, 2).toUpperCase()}
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm leading-tight truncate">
-                      {selectedChat.name || `+${selectedChat.phone}` || selectedChat.jid}
+                      {chatTitle(selectedChat)}
                     </h3>
                     <p className="text-[11px] text-slate-400 dark:text-slate-400 font-mono truncate">
-                      {selectedChat.phone ? `+${selectedChat.phone}` : selectedChat.jid}
+                      {chatSubtitle(selectedChat)}
                     </p>
                   </div>
                 </div>
@@ -724,7 +729,7 @@ export const ChatsPage: React.FC = () => {
                   </div>
                 ) : chatMessages.length === 0 ? (
                   <div className="text-center py-16 text-xs text-slate-400">
-                    Belum ada riwayat pesan di obrolan ini. Ketik pesan di bawah untuk membalas.
+                    Belum ada riwayat pesan di obrolan ini.
                   </div>
                 ) : (
                   chatMessages.map((msg) => {
@@ -742,6 +747,14 @@ export const ChatsPage: React.FC = () => {
                               : 'bg-white dark:bg-[#202c33] text-slate-900 dark:text-[#e9edef] rounded-tl-none border border-slate-200 dark:border-slate-700/60'
                           }`}
                         >
+                          {!isOutbound && (msg.sender_name || msg.sender_phone) && (
+                            <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 mb-0.5">
+                              {msg.sender_name || `+${msg.sender_phone}`}
+                              {msg.sender_name && msg.sender_phone && (
+                                <span className="ml-1.5 font-mono font-normal text-slate-400">+{msg.sender_phone}</span>
+                              )}
+                            </p>
+                          )}
                           <p className="leading-relaxed">
                             {msg.text || (msg.text_purged ? '[Teks dihapus oleh retensi]' : '[Media/Format Khusus]')}
                           </p>
@@ -777,7 +790,11 @@ export const ChatsPage: React.FC = () => {
 
               {/* Message Composer Footer with WA Toolbar */}
               <div className="p-3 bg-[#F0F2F5] dark:bg-[#111b21] border-t border-slate-200 dark:border-slate-800 space-y-2">
-                {isViewer ? (
+                {selectedChat.type === 'group' ? (
+                  <div className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs text-slate-500 dark:text-slate-400 text-center">
+                    Membalas di grup belum tersedia. Balas lewat WhatsApp di ponsel; pesannya akan tampil di sini.
+                  </div>
+                ) : isViewer ? (
                   <div className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs text-slate-500 dark:text-slate-400 text-center">
                     Mode Viewer: Anda hanya dapat melihat riwayat obrolan, tidak dapat mengirim pesan atau lampiran.
                   </div>

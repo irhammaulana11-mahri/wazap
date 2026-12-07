@@ -193,3 +193,7 @@ Kebijakan `api_keys_platform_delete_revoked`: konteks platform (penyapu retensi)
 ## 0025_media_library (2026-12-02)
 
 Tabel `media_files` (metadata berkas pustaka media: `kind`, `mimetype`, `filename`, `size_bytes`, `sha256`, pembuat; RLS ENABLE+FORCE; kebijakan tenant SELECT/INSERT/DELETE, tanpa UPDATE; platform SELECT hanya untuk agregat pemakaian), kolom kuota `tenant_settings.max_storage_mb` dan `platform_defaults.max_storage_mb` (bawaan 100), dan CHECK `message_queue_payload_shape` diperluas: pesan media boleh memuat `url` ATAU `media_id`. Isi berkas ada di sistem berkas (`MEDIA_STORAGE_DIR`), bukan di basis data sehingga TIDAK ikut cadangan database. Backward-compatible.
+
+## 0026_groups (2026-12-07, ADR-067)
+
+Tabel `wa_groups` (RLS ENABLE+FORCE); `wa_chats.group_id`; `wa_messages.sender_name/sender_phone`; `wa_sessions.groups_sync_requested_at/groups_synced_at/groups_sync_error`; trigger `outbox_from_incoming` membedakan grup; jenis target audit `group`. Hanya menambah: aman untuk data yang ada.

@@ -5450,6 +5450,18 @@
                           "occurred_at": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "sender_name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "sender_phone": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -5461,7 +5473,9 @@
                           "status",
                           "provider_message_id",
                           "job_id",
-                          "occurred_at"
+                          "occurred_at",
+                          "sender_name",
+                          "sender_phone"
                         ],
                         "additionalProperties": {}
                       }
@@ -5688,6 +5702,344 @@
         }
       }
     },
+    "/api/v1/sessions/{sessionId}/groups": {
+      "get": {
+        "operationId": "get_sessions_sessionId_groups",
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Daftar grup WhatsApp sebuah sesi beserta status sinkron",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:read"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER",
+          "VIEWER"
+        ],
+        "x-required-scope": "messages:read",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Group"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "page_size": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "total_capped": {
+                          "type": "boolean"
+                        },
+                        "sync_pending": {
+                          "type": "boolean"
+                        },
+                        "synced_at": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sync_error": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "page_size",
+                        "total",
+                        "sync_pending",
+                        "synced_at",
+                        "sync_error"
+                      ],
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{sessionId}/groups/sync": {
+      "post": {
+        "operationId": "post_sessions_sessionId_groups_sync",
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Minta pengambilan ulang daftar grup (hanya OWNER; sesi harus CONNECTED)",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-roles": [
+          "OWNER"
+        ],
+        "x-user-only": true,
+        "responses": {
+          "202": {
+            "description": "Diterima (diproses asinkron)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "sync_pending": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "sync_pending"
+                      ],
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{groupId}": {
+      "patch": {
+        "operationId": "patch_groups_groupId",
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Aktifkan atau matikan penyimpanan pesan sebuah grup (hanya OWNER)",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-roles": [
+          "OWNER"
+        ],
+        "x-user-only": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Group"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/api/v1/webhooks": {
       "post": {
         "operationId": "post_webhooks",
@@ -5729,7 +6081,7 @@
                       "*"
                     ],
                     "minItems": 1,
-                    "maxItems": 9,
+                    "maxItems": 10,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -5742,7 +6094,8 @@
                         "message.failed",
                         "message.unknown",
                         "message.cancelled",
-                        "message.incoming"
+                        "message.incoming",
+                        "message.group_incoming"
                       ]
                     }
                   }
@@ -5796,7 +6149,8 @@
                               "message.failed",
                               "message.unknown",
                               "message.cancelled",
-                              "message.incoming"
+                              "message.incoming",
+                              "message.group_incoming"
                             ]
                           }
                         },
@@ -6068,7 +6422,7 @@
                   },
                   "events": {
                     "minItems": 1,
-                    "maxItems": 9,
+                    "maxItems": 10,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -6081,7 +6435,8 @@
                         "message.failed",
                         "message.unknown",
                         "message.cancelled",
-                        "message.incoming"
+                        "message.incoming",
+                        "message.group_incoming"
                       ]
                     }
                   },
@@ -6309,7 +6664,8 @@
                               "message.failed",
                               "message.unknown",
                               "message.cancelled",
-                              "message.incoming"
+                              "message.incoming",
+                              "message.group_incoming"
                             ]
                           }
                         },
@@ -14995,6 +15351,24 @@
             "type": "string",
             "format": "uuid"
           },
+          "type": {
+            "type": "string",
+            "enum": [
+              "private",
+              "group"
+            ]
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "jid": {
             "type": "string"
           },
@@ -15029,6 +15403,8 @@
         "required": [
           "id",
           "session_id",
+          "type",
+          "group_id",
           "jid",
           "phone",
           "name",
@@ -15073,6 +15449,54 @@
           "success",
           "error",
           "request_id"
+        ],
+        "additionalProperties": {}
+      },
+      "Group": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "participant_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "announce_only": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "left": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "session_id",
+          "name",
+          "participant_count",
+          "announce_only",
+          "enabled",
+          "left",
+          "updated_at"
         ],
         "additionalProperties": {}
       },
@@ -15594,7 +16018,8 @@
                 "message.failed",
                 "message.unknown",
                 "message.cancelled",
-                "message.incoming"
+                "message.incoming",
+                "message.group_incoming"
               ]
             }
           },

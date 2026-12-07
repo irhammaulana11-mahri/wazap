@@ -9,13 +9,14 @@ export type AuditAction =
   | 'account.disabled' | 'account.enabled' | 'account.recovery_issued'
   | 'api_key.created' | 'api_key.revoked' | 'api_key.updated' | 'session.renamed' | 'tenant.renamed' | 'tenant.deleted' | 'tenant.restored'
   | 'settings.updated' | 'data.exported' | 'tenant.quota_changed' | 'tenant.suspended' | 'tenant.reactivated' | 'tenant.approved'
+  | 'group.enabled' | 'group.disabled'
   | 'alert_channel.created' | 'alert_channel.updated' | 'alert_channel.deleted' | 'alert_channel.disabled' | 'alert_rule.updated';
 
 export interface AuditEntry {
   tenantId: string;
   actor: { userId: string; email?: string | null; role?: Role | null };
   action: AuditAction;
-  targetType: 'member' | 'invitation' | 'settings' | 'join_request' | 'join_code' | 'account' | 'api_key' | 'session' | 'tenant' | 'export' | 'alert_channel' | 'alert_rule';
+  targetType: 'member' | 'invitation' | 'settings' | 'join_request' | 'join_code' | 'account' | 'api_key' | 'session' | 'tenant' | 'export' | 'alert_channel' | 'alert_rule' | 'group';
   targetId?: string | null;
   targetEmail?: string | null;
   /** Detail perubahan (mis. peran sebelum/sesudah). JANGAN memasukkan token/rahasia. */

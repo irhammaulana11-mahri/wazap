@@ -18,6 +18,8 @@ import {
   SessionQrResponse,
   MessageItem,
   ChatItem,
+  GroupItem,
+  GroupListMeta,
   ChatMessageItem,
   ContactItem,
   WebhookItem,
@@ -407,6 +409,25 @@ export const api = {
     const res = await request<ApiResponse<WhatsAppSession>>(`/api/v1/sessions/${sessionId}`, {
       method: 'PATCH',
       body: JSON.stringify({ session_name }),
+    });
+    return res.data;
+  },
+
+  getSessionGroups: async (sessionId: string, page = 1, page_size = 20) => {
+    const res = await request<ApiResponse<GroupItem[]>>(`/api/v1/sessions/${sessionId}/groups?page=${page}&page_size=${page_size}`);
+    return { data: res.data, meta: res.meta as unknown as GroupListMeta };
+  },
+
+  syncSessionGroups: async (sessionId: string) => {
+    await request<ApiResponse<{ sync_pending: boolean }>>(`/api/v1/sessions/${sessionId}/groups/sync`, {
+      method: 'POST',
+    });
+  },
+
+  setGroupEnabled: async (groupId: string, enabled: boolean) => {
+    const res = await request<ApiResponse<GroupItem>>(`/api/v1/groups/${groupId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
     });
     return res.data;
   },

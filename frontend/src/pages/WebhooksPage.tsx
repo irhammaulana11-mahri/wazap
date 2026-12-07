@@ -32,6 +32,7 @@ const AVAILABLE_EVENTS = [
   { id: '*', label: 'Semua Event (*)' },
   { id: 'session.status', label: 'Status Sesi (session.status)' },
   { id: 'message.incoming', label: 'Pesan Masuk (message.incoming)' },
+  { id: 'message.group_incoming', label: 'Pesan Grup (message.group_incoming)' },
   { id: 'message.sent', label: 'Pesan Terkirim (message.sent)' },
   { id: 'message.delivered', label: 'Pesan Diterima (message.delivered)' },
   { id: 'message.read', label: 'Pesan Dibaca (message.read)' },

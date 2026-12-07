@@ -95,10 +95,8 @@ test('extractIncoming: tipe pesan, caption, nomor telepon, timestamp, pemotongan
 });
 function Long0() { return { toNumber: () => 0, valueOf: () => 0 }; }
 
-test('extractIncoming: pesan sendiri, grup, status, broadcast, newsletter, sistem, tanpa id/isi => diabaikan', () => {
+test('extractIncoming: status, broadcast, newsletter, sistem, tanpa id/isi => diabaikan (grup dan pesan sendiri: groups.test.ts)', () => {
   const none = (m: any) => assert.equal(extractIncoming(m), null);
-  none({ key: key({ fromMe: true }), message: { conversation: 'a' } });
-  none({ key: key({ remoteJid: '1203630@g.us' }), message: { conversation: 'a' } });
   none({ key: key({ remoteJid: 'status@broadcast' }), message: { conversation: 'a' } });
   none({ key: key({ remoteJid: '1234@newsletter' }), message: { conversation: 'a' } });
   none({ key: key({ remoteJid: '1234@broadcast' }), message: { conversation: 'a' } });

@@ -113,6 +113,18 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       queryClient.invalidateQueries({ queryKey: ['usage-summary'] });
     });
 
+    // Tanpa toast: grup ramai akan membanjiri layar.
+    s.on('message.group_incoming', () => {
+      queryClient.invalidateQueries({ queryKey: ['chats'] });
+      queryClient.invalidateQueries({ queryKey: ['chat-messages'] });
+      queryClient.invalidateQueries({ queryKey: ['usage-summary'] });
+    });
+
+    s.on('message.phone_sent', () => {
+      queryClient.invalidateQueries({ queryKey: ['chats'] });
+      queryClient.invalidateQueries({ queryKey: ['chat-messages'] });
+    });
+
     s.on('message.status', () => {
       queryClient.invalidateQueries({ queryKey: ['messages'] });
       queryClient.invalidateQueries({ queryKey: ['usage-summary'] });

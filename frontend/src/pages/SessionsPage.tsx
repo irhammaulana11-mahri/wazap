@@ -8,9 +8,11 @@ import { useConfirm } from '../context/ConfirmContext';
 import { Session, SessionStatus, QrResponse } from '../types';
 import { LoadingState } from '../components/ui/LoadingState';
 import { ErrorState } from '../components/ui/ErrorState';
+import { GroupsDrawer } from '../components/groups/GroupsDrawer';
 import { EmptyState } from '../components/ui/EmptyState';
 import {
   Smartphone,
+  Users,
   Plus,
   QrCode,
   Trash2,
@@ -131,6 +133,8 @@ export const SessionsPage: React.FC = () => {
   const [qrError, setQrError] = useState('');
   const [isSessionConnected, setIsSessionConnected] = useState(false);
   const [isConnectingEngine, setIsConnectingEngine] = useState(false);
+
+  const [groupsSession, setGroupsSession] = useState<Session | null>(null);
 
   // Rename Session state
   const [editingSession, setEditingSession] = useState<Session | null>(null);
@@ -546,6 +550,17 @@ export const SessionsPage: React.FC = () => {
                   </div>
                 </div>
 
+                {session.status !== 'DELETING' && (
+                  <button
+                    type="button"
+                    onClick={() => setGroupsSession(session)}
+                    className="mt-3 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold transition cursor-pointer"
+                  >
+                    <Users className="w-3.5 h-3.5 text-slate-400" />
+                    Grup WhatsApp
+                  </button>
+                )}
+
                 {/* Actions Footer */}
                 <div className="flex items-center gap-2 mt-4 pt-2">
                   {/* 1. Sesi dalam proses DELETING */}
@@ -672,6 +687,13 @@ export const SessionsPage: React.FC = () => {
       )}
 
       {/* Drawer: Tambah Sesi */}
+      {groupsSession && (
+        <GroupsDrawer
+          session={sessions.find((s) => s.id === groupsSession.id) ?? groupsSession}
+          onClose={() => setGroupsSession(null)}
+        />
+      )}
+
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div

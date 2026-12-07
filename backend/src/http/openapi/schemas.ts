@@ -64,9 +64,10 @@ export const MessageStatusView = z.looseObject({ id: Uuid, status: MessageStatus
 export const Job = z.looseObject({ job_id: Uuid, status: MessageStatus });
 export const BulkResult = z.looseObject({ count: int, jobs: z.array(z.looseObject({ index: int, to: str, job_id: Uuid, status: MessageStatus })) });
 
-export const Chat = named('Chat', z.looseObject({ id: Uuid, session_id: Uuid, jid: str, phone: nl(str), name: nl(str), last_message_at: nl(Dt), created_at: Dt }));
+export const Chat = named('Chat', z.looseObject({ id: Uuid, session_id: Uuid, type: z.enum(['private', 'group']), group_id: nl(Uuid), jid: str, phone: nl(str), name: nl(str), last_message_at: nl(Dt), created_at: Dt }));
+export const Group = named('Group', z.looseObject({ id: Uuid, session_id: Uuid, name: nl(str), participant_count: int, announce_only: bool, enabled: bool, left: bool, updated_at: Dt }));
 export const ChatMessage = z.looseObject({
-  id: Uuid, direction: z.enum(['IN', 'OUT']), type: str, text: nl(str), text_purged: bool, status: str, provider_message_id: nl(str), job_id: nl(Uuid), occurred_at: Dt,
+  id: Uuid, direction: z.enum(['IN', 'OUT']), type: str, text: nl(str), text_purged: bool, status: str, provider_message_id: nl(str), job_id: nl(Uuid), occurred_at: Dt, sender_name: nl(str), sender_phone: nl(str),
 });
 export const Contact = z.looseObject({ phone: str, name: nl(str), last_message_at: nl(Dt), chats: int });
 

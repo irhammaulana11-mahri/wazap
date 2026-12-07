@@ -20,7 +20,7 @@ const ALLOWED_TABLES = new Set([
   'users',                                                                                                // surel/status/versi token akun admin (login)
 ]);
 const FORBIDDEN = [
-  'wa_messages', 'wa_chats', 'message_queue', 'session_auth_state', 'session_credentials', 'session_qr', 'alert_channels', 'alert_rules', 'alert_deliveries',
+  'wa_messages', 'wa_chats', 'wa_groups', 'message_queue', 'session_auth_state', 'session_credentials', 'session_qr', 'alert_channels', 'alert_rules', 'alert_deliveries',
   'webhook_endpoints', 'webhook_deliveries', 'outbox_events', 'tenant_join_codes', 'tenant_join_requests', 'refresh_tokens', 'user_recovery_codes',
   'filename', 'mimetype', 'sha256', 'storage_key', 'key_hash', 'secret_ciphertext', 'target_ciphertext', 'ciphertext', 'token_hash', 'payload', 'session_name', 'contact_phone', 'recipient',
 ];

@@ -9,7 +9,7 @@ Paket penyiapan: `deploy/production/README.md` (ADR-050). Status server di bawah
 | Fungsi dan isolasi | suite penuh mode kontrak 536 lulus, 0 dilewati (2026-12-02, sebelum penambahan sesudahnya); RLS ENABLE+FORCE; uji lintas tenant |
 | Daya tahan | uji lama 6 jam di staging: sesi CONNECTED terus, tanpa restart, memori tidak naik (`MONITORING_ALERTING.md` bagian 8) |
 | Tepi jaringan | `verify.sh` dan `verify-db-roles` lulus di produksi |
-| WhatsApp nyata | di produksi: QR, kirim/terima, kirim gambar, riwayat webhook; pesan grup masuk muncul (2026-12-07) |
+| WhatsApp nyata | di produksi: QR, kirim/terima, kirim gambar, riwayat webhook; pesan grup masuk muncul, balasan teks dari dashboard sampai ke grup, grup tidak aktif tidak tersimpan di dashboard (2026-12-07) |
 | Cadangan database | harian ke drive terpisah dari disk sistem; latihan pemulihan lulus |
 | Cadangan media | salinan harian ke disk sistem terpasang 2026-12-07; satu jalan manual, jumlah berkas sumber dan salinan sama (1 = 1) |
 | Alarm | pemantau Telegram aktif; notifikasi pendaftaran diuji |
@@ -26,7 +26,7 @@ Paket penyiapan: `deploy/production/README.md` (ADR-050). Status server di bawah
 
 ## Risiko terbuka
 -   **Salinan media** ada di server yang sama (disk lain). Jalan otomatis pertama lewat cron dan pemulihan media belum tercatat.
--   **Chat grup** (ADR-067): yang tercatat diuji nyata hanya pesan masuk muncul. Pesan dari ponsel, grup tidak aktif, dan mematikan grup belum dikonfirmasi di produksi.
+-   **Chat grup** (ADR-067): pesan yang diketik di ponsel, mematikan grup, dan grup hanya-admin belum dikonfirmasi di produksi.
 -   **Beban**: belum ada uji beban (`LOAD_TEST_PLAN.md` baru rencana); ambang alarm A11/A12/A17/A23 masih sementara.
 -   **Ekspor besar**: belum diuji pada 200 ribu baris atau DB jarak jauh.
 -   **Latihan rotasi kunci** belum dilakukan (prosedur dan CLI ada dan bertes).

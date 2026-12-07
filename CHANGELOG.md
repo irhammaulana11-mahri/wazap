@@ -4,7 +4,7 @@
 
 -   Backend (ADR-067, migrasi 0027): `POST /messages/send` menerima `group_id`; grup mati/ditinggalkan menggagalkan pesan antre; pemeriksaan anggota dan hanya-admin sebelum kirim; pesan grup berhenti di `SENT`.
 -   Dashboard: membalas chat grup dengan teks; log antrean menampilkan nama grup.
--   Tes: `groups-send.test.ts`; suite mode kontrak 623 lulus, build frontend lulus. Belum diuji dengan WhatsApp nyata.
+-   Tes: `groups-send.test.ts`; suite mode kontrak 623 lulus, build frontend lulus. Dirilis 2026-12-07; di produksi balasan dari dashboard sampai ke grup.
 
 ## Unreleased --- Chat grup tahap 1 (baca) dan pesan dari ponsel (2026-12-07)
 

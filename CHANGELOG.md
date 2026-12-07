@@ -4,12 +4,12 @@
 
 -   Backend (ADR-067, migrasi 0026): daftar grup per sesi, aktifkan per grup (OWNER), pesan grup tersimpan dengan pengirim, event `message.group_incoming`; pesan yang diketik di ponsel tampil sebagai pesan keluar (1:1 dan grup aktif) tanpa webhook.
 -   Frontend: panel Grup WhatsApp di kartu sesi (ambil daftar, aktifkan dengan konfirmasi; OWNER), penanda grup dan nama pengirim di Pesan & Obrolan (composer grup diganti keterangan), event dan label audit baru, teks `/privacy` diperbarui. Rilis bersama backend.
--   Tes: `groups.test.ts`, `frontend-groups.test.ts`; suite mode kontrak 612 lulus, build frontend lulus, tampilan diperiksa di peramban (desktop dan ponsel) dengan data contoh. Belum diuji dengan WhatsApp nyata.
+-   Tes: `groups.test.ts`, `frontend-groups.test.ts`; suite mode kontrak 612 lulus, build frontend lulus, tampilan diperiksa di peramban (desktop dan ponsel) dengan data contoh. Dirilis 2026-12-07; di produksi pesan grup masuk sudah muncul.
 -   Tes: pembersihan schema sementara mengulang bila kena deadlock.
 
 ## Unreleased --- Salinan harian pustaka media (2026-12-07)
 
--   Ops (ADR-066): `backup-media.sh` dipanggil `backup-run.sh` bila `MEDIA_BACKUP_DIR` diisi; menyalin media ke disk sistem, menyimpan berkas terhapus paling lama 14 hari. Pemasangan dan pemulihan: RUNBOOK P28. Belum dipasang di server.
+-   Ops (ADR-066): `backup-media.sh` dipanggil `backup-run.sh` bila `MEDIA_BACKUP_DIR` diisi; menyalin media ke disk sistem, menyimpan berkas terhapus paling lama 14 hari. Pemasangan dan pemulihan: RUNBOOK P28. Dipasang di server 2026-12-07.
 -   Frontend: `/privacy` menyebut cadangan berkas media; label "Kewenangan Admin" di Pengaturan diganti "Hanya Lihat".
 
 ## Unreleased --- Dokumen disesuaikan dengan keadaan sekarang (2026-12-07)

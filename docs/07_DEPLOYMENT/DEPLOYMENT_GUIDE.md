@@ -88,7 +88,7 @@ bukan di berkas ecosystem PM2 yang di-commit:
 
 **Cadangan kunci master (wajib sebelum tenant sungguhan):**
 1.  Salin nilai `CREDENTIAL_ENCRYPTION_KEYS` ke password manager (label versi + tanggal) dan satu salinan offline.
-2.  Catat sidik jari (bukan rahasia): `grep ^CREDENTIAL_ENCRYPTION_KEYS= .env | cut -d= -f2- | sha256sum`. Salinan valid bila sidik jarinya sama.
+2.  Catat sidik jari (bukan rahasia): `grep ^CREDENTIAL_ENCRYPTION_KEYS= .env | cut -d= -f2- | tr -d '\n' | sha256sum | cut -c1-16` (sama dengan yang dicetak `make-env.sh`). Salinan valid bila sidik jarinya sama.
 3.  Cadangan database dan kunci disimpan di TEMPAT BERBEDA. Kehilangan kunci = semua sesi harus dipair ulang (data pesan/tenant tidak hilang).
 4.  Latih `npm run keys:rotate -- --dry-run` lalu rotasi nyata di staging sekali.
 

@@ -13,6 +13,8 @@ import { createEngineRuntime, type EngineRuntime } from '../modules/engine/engin
 import { createRetention } from '../modules/engine/retention.js';
 import { createMediaStorage } from '../modules/media/storage.js';
 import { createOutboxRelay } from '../modules/engine/outbox-relay.js';
+import { createBlastDispatcher } from '../modules/engine/blast-dispatcher.js';
+import { createMessageService } from '../modules/messaging/messages.service.js';
 import { createWebhookDeliverer } from '../modules/engine/webhook-delivery.js';
 import { getCredentialCrypto, tryGetCredentialCrypto } from '../security/credential-crypto.js';
 import { createAlertEvaluator } from '../modules/engine/alert-evaluator.js';
@@ -94,6 +96,10 @@ export async function startWorkers(o: StartWorkersOptions): Promise<{ engine?: E
     await runtime.start();
     sd.register('engine', () => runtime.stop()); // LIFO: engine berhenti lebih dulu daripada kunci singleton/control-plane/db
     out.engine = runtime;
+    // Pengirim kampanye blasting (ADR-069) ikut peran engine: hanya satu engine per database (kunci singleton), jadi hanya satu pengirim. Berhenti lebih dulu daripada engine (LIFO).
+    const blast = createBlastDispatcher({ db, messages: createMessageService(db), log });
+    const pb = startPoller('blast-dispatcher', () => blast.runOnce(), config.BLAST_POLL_MS, log);
+    sd.register('blast-dispatcher', () => pb.stop());
   }
 
   if (roles.webhook) {

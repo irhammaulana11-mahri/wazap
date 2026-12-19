@@ -57,6 +57,8 @@ const baseSchema = z.object({
   // Fase F1: webhook
   ENABLE_EMBEDDED_WEBHOOK_WORKER: z.enum(['true', 'false']).default('true'),
   OUTBOX_POLL_MS: z.coerce.number().int().min(50).default(500),
+  /** Jarak antar putaran pengirim kampanye blasting (ADR-069). */
+  BLAST_POLL_MS: z.coerce.number().int().min(100).default(2000),
   WEBHOOK_POLL_MS: z.coerce.number().int().min(50).default(1000),
   WEBHOOK_BATCH: z.coerce.number().int().min(1).max(200).default(20),
   WEBHOOK_TIMEOUT_MS: z.coerce.number().int().min(500).default(10000),

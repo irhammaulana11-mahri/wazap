@@ -90,6 +90,8 @@ export function createMediaService(db: GatewayDb, o: MediaServiceOptions) {
         if (!f) throw notFound();
         const ref = (await c.query(`SELECT 1 FROM message_queue WHERE tenant_id = $1 AND payload->>'media_id' = $2 AND status IN ('PENDING','PROCESSING') LIMIT 1`, [p.tenantId, id])).rows[0];
         if (ref) throw new AppError('MEDIA_IN_USE', 409, 'Media masih dipakai pesan yang belum terkirim; tunggu selesai atau batalkan pesannya');
+        const tpl = (await c.query('SELECT 1 FROM blast_templates WHERE tenant_id = $1 AND media_id = $2 LIMIT 1', [p.tenantId, id])).rows[0];
+        if (tpl) throw new AppError('MEDIA_IN_USE', 409, 'Media dipakai template blasting; hapus atau ganti templatenya lebih dulu');
         await c.query('DELETE FROM media_files WHERE id = $1 AND tenant_id = $2', [id, p.tenantId]);
       });
       await o.storage.remove(p.tenantId, id).catch(() => {});   // sisa (bila gagal) dibersihkan penyapu yatim

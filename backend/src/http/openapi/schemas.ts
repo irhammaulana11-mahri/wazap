@@ -66,6 +66,21 @@ export const BulkResult = z.looseObject({ count: int, jobs: z.array(z.looseObjec
 
 export const Chat = named('Chat', z.looseObject({ id: Uuid, session_id: Uuid, type: z.enum(['private', 'group']), group_id: nl(Uuid), jid: str, phone: nl(str), name: nl(str), last_message_at: nl(Dt), created_at: Dt, group_reply_blocked: nl(z.enum(['DISABLED', 'LEFT', 'ADMIN_ONLY'])) }));
 export const Group = named('Group', z.looseObject({ id: Uuid, session_id: Uuid, name: nl(str), participant_count: int, announce_only: bool, enabled: bool, left: bool, can_send: bool, updated_at: Dt }));
+export const BlastTemplate = named('BlastTemplate', z.looseObject({ id: Uuid, name: str, message_type: z.enum(['TEXT', 'MEDIA']), body: nl(str), media_id: nl(Uuid), is_active: bool, created_at: Dt, updated_at: Dt }));
+export const BlastSettings = named('BlastSettings', z.looseObject({
+  session_ids: z.array(Uuid), template_ids: z.array(Uuid), sender_strategy: z.enum(['ROUND_ROBIN', 'RANDOM']), delay_min_sec: int, delay_max_sec: int,
+  max_per_session_per_day: int, max_recipients_per_campaign: int, quiet_hours_enabled: bool, send_window_start: str, send_window_end: str, timezone: str, updated_at: nl(Dt),
+}));
+export const BlastCampaign = named('BlastCampaign', z.looseObject({
+  id: Uuid, name: str, status: z.enum(['DRAFT', 'RUNNING', 'PAUSED', 'COMPLETED', 'CANCELLED', 'FAILED']), session_ids: z.array(Uuid), template_ids: z.array(Uuid),
+  sender_strategy: z.enum(['ROUND_ROBIN', 'RANDOM']), delay_min_sec: int, delay_max_sec: int, max_per_session_per_day: int, max_send_limit: int,
+  quiet_hours_enabled: bool, send_window_start: str, send_window_end: str, timezone: str, total_recipients: int, queued_count: int, sent_count: int, failed_count: int, skipped_count: int,
+  pause_reason: nl(str), in_send_window: bool, started_at: nl(Dt), completed_at: nl(Dt), created_at: Dt, updated_at: Dt,
+}));
+export const BlastCampaignCreated = BlastCampaign.extend({ import: z.looseObject({ accepted: int, duplicates: int, invalid: int, skipped_lid_only: int, over_limit: int }) });
+export const BlastRecipient = z.looseObject({
+  id: Uuid, phone: str, name: nl(str), status: z.enum(['PENDING', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED']), assigned_session_id: nl(Uuid), assigned_template_id: nl(Uuid), error_code: nl(str), processed_at: nl(Dt),
+});
 export const ChatMessage = z.looseObject({
   id: Uuid, direction: z.enum(['IN', 'OUT']), type: str, text: nl(str), text_purged: bool, status: str, provider_message_id: nl(str), job_id: nl(Uuid), occurred_at: Dt, sender_name: nl(str), sender_phone: nl(str),
 });

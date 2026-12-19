@@ -104,6 +104,22 @@ export const OPERATIONS: Record<string, Operation> = {
   'POST /sessions/:sessionId/groups/sync': O('Chat', 'Minta pengambilan ulang daftar grup (hanya OWNER; sesi harus CONNECTED)', { 202: ok(z.looseObject({ sync_pending: z.boolean() })) }, { errors: [409] }),
   'PATCH /groups/:groupId': O('Chat', 'Aktifkan atau matikan penyimpanan pesan sebuah grup (hanya OWNER)', { 200: ok(S.Group) }),
 
+  // ---- Blasting (ADR-069) ----
+  'GET /blast/templates': O('Blasting', 'Daftar template pesan blasting (teks dan media)', { 200: list(S.BlastTemplate) }),
+  'POST /blast/templates': O('Blasting', 'Buat template. TEXT wajib body; MEDIA wajib media_id (body = keterangan). Variabel {{name}} dan {{phone}}', { 201: ok(S.BlastTemplate) }, { errors: [422], description: 'OWNER/MEMBER (scope messages:send). 422 MEDIA_NOT_FOUND bila media bukan milik workspace.' }),
+  'PATCH /blast/templates/:id': O('Blasting', 'Ubah template (jenis tidak dapat diubah)', { 200: ok(S.BlastTemplate) }, { errors: [422] }),
+  'DELETE /blast/templates/:id': O('Blasting', 'Hapus template', { 200: ok(S.Deleted) }, { errors: [409], description: '409 TEMPLATE_IN_USE bila dipakai kampanye RUNNING/PAUSED. Template dilepas otomatis dari pengaturan tersimpan.' }),
+  'GET /blast/settings': O('Blasting', 'Pengaturan blasting workspace (nilai bawaan bila belum disimpan; updated_at null)', { 200: ok(S.BlastSettings) }),
+  'PUT /blast/settings': O('Blasting', 'Simpan pengaturan blasting (mengganti seluruhnya)', { 200: ok(S.BlastSettings) }, { errors: [422], description: 'Jeda minimal 10 dtk, maks >= min dan <= 3600; 422 SESSION_NOT_FOUND / TEMPLATE_NOT_FOUND bila bukan milik workspace.' }),
+
+  'GET /blast/campaigns': O('Blasting', 'Daftar kampanye blasting (terbaru dahulu) dengan penghitung', { 200: list(S.BlastCampaign) }),
+  'POST /blast/campaigns': O('Blasting', 'Buat kampanye (DRAFT) dengan penerima dari kontak tersimpan dan/atau nomor tempel; pengaturan tersimpan menjadi snapshot', { 201: ok(S.BlastCampaignCreated) }, { errors: [422],
+    description: 'recipients: all_contacts, contacts (nomor), manual (satu per baris: "nomor" atau "nomor,nama"). Hasil impor di `import`. 422 NO_RECIPIENTS / NO_SENDER_SESSION / NO_TEMPLATE / SESSION_NOT_FOUND / TEMPLATE_NOT_FOUND.' }),
+  'GET /blast/campaigns/:id': O('Blasting', 'Detail kampanye: data = penerima (paginasi, filter status), meta.campaign = kampanye', { 200: list(S.BlastRecipient, S.PageMeta.extend({ campaign: S.BlastCampaign })) }),
+  'POST /blast/campaigns/:id/start': O('Blasting', 'Mulai atau lanjutkan kampanye (DRAFT/PAUSED -> RUNNING)', { 200: ok(S.BlastCampaign) }, { errors: [409, 422], description: '409 INVALID_STATE; 409 NO_CONNECTED_SESSION; 422 NO_TEMPLATE.' }),
+  'POST /blast/campaigns/:id/pause': O('Blasting', 'Jeda kampanye (RUNNING -> PAUSED)', { 200: ok(S.BlastCampaign) }, { errors: [409] }),
+  'POST /blast/campaigns/:id/cancel': O('Blasting', 'Batalkan kampanye; penerima yang belum diproses menjadi SKIPPED', { 200: ok(S.BlastCampaign) }, { errors: [409], description: 'Pesan yang sudah masuk antrean pengiriman tetap diproses engine.' }),
+
   // ---- Webhook ----
   'POST /webhooks': O('Webhook', 'Daftarkan endpoint webhook (secret tampil sekali)', { 201: ok(S.WebhookWithSecret) }, { errors: [409, 422] }),
   'GET /webhooks': O('Webhook', 'Daftar endpoint webhook', { 200: list(S.Webhook) }),

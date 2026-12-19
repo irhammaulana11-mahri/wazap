@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased --- Blasting pesan dan media: frontend (2026-12-20)
+
+-   Frontend (ADR-069, Fase 5): halaman `/blast` (3 tab: Kampanye, Template Pesan, Pengaturan Blasting), wizard kampanye 3 langkah (kontak tersimpan + nomor manual, template acak teks/media, multi-sesi, jeda acak min 10 dtk, jam operasional, estimasi durasi & peringatan risiko Baileys), drawer penerima berfilter, indikator "Di luar jam operasional", pembatasan `VIEWER`, dan 8 label aksi audit `blast.*`.
+-   Tes: `frontend-blast.test.ts` (4) + seluruh suite `frontend-*.test.ts` (98/98 lulus); `frontend` build bersih.
+
+## Unreleased --- Blasting pesan dan media: backend (2026-12-20)
+
+-   Backend (ADR-069, migrasi 0029): template pesan (teks/media dengan `{{name}}`/`{{phone}}`), pengaturan blasting tersimpan, kampanye multi-nomor dengan penerima dari kontak tersimpan dan/atau nomor tempel, jeda acak minimal 10 dtk per nomor, rotasi nomor, template acak, batas harian per nomor, jam operasional (zona waktu), jeda otomatis, `start`/`pause`/`cancel`. Endpoint `/api/v1/blast/*`; `DELETE /media/:id` 409 `MEDIA_IN_USE` bila dipakai template.
+-   Dispatcher ikut peran engine (`BLAST_POLL_MS`, bawaan 2000). Frontend (Fase 5) dikerjakan terpisah; belum dirilis.
+-   Tes: `blast.test.ts`, `blast-campaigns.test.ts`, `blast-schema.test.ts`.
+
 ## Unreleased --- Anggota grup sebagai kontak (2026-12-20)
 
 -   Backend (ADR-068, migrasi 0028): anggota grup yang diaktifkan diambil saat sinkron grup dan digabung ke `GET /contacts` dengan `source` (`chat`/`group`/`both`); anggota tanpa nomor tampil dengan `phone` null dan `lid`. Ekspor `contacts` ikut (kolom `source`, `lid` di ujung). Menonaktifkan grup menghapus anggotanya; mengaktifkan meminta sinkron.

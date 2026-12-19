@@ -69,6 +69,7 @@ Peran Admin dan Operator dari rancangan awal sudah tidak ada (ADR-053).
 -   Health check dan worker heartbeat.
 -   Backup dan restore.
 -   Ekspor data workspace dan notifikasi alarm (Telegram/Slack).
+-   Blasting pesan & media multi-sesi (template acak, jeda acak minimal 10 detik, jam operasional otomatis, batas kirim, dan pengaturan tersimpan; ADR-069).
 -   Konsol platform: persetujuan, penangguhan, kuota, dan akun OWNER.
 -   Monitoring resource dan queue.
 

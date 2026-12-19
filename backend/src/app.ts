@@ -13,6 +13,8 @@ import { createWebhookService, type WebhookService } from './modules/webhooks/we
 import { chatRoutes } from './modules/chats/chats.routes.js';
 import { createChatService, type ChatService } from './modules/chats/chats.service.js';
 import { groupRoutes } from './modules/groups/groups.routes.js';
+import { blastRoutes } from './modules/blast/blast.routes.js';
+import { createBlastService, type BlastService } from './modules/blast/blast.service.js';
 import { createGroupService, type GroupService } from './modules/groups/groups.service.js';
 import { teamRoutes } from './modules/team/team.routes.js';
 import { createTeamService, type TeamService } from './modules/team/team.service.js';
@@ -66,6 +68,7 @@ export interface AppDeps {
   webhooks?: WebhookService;
   chats?: ChatService;
   groups?: GroupService;
+  blast?: BlastService;
   team?: TeamService;
   join?: JoinService;
   tenant?: TenantService;
@@ -156,6 +159,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   const webhooks = deps.webhooks ?? createWebhookService(getGatewayDb(), { crypto: tryGetCredentialCrypto(config) });
   const chats = deps.chats ?? createChatService(getGatewayDb());
   const groups = deps.groups ?? createGroupService(getGatewayDb());
+  const blast = deps.blast ?? createBlastService(getGatewayDb());
   const team = deps.team ?? createTeamService(getGatewayDb());
   const join = deps.join ?? createJoinService(getGatewayDb());
   const tenant = deps.tenant ?? createTenantService(getGatewayDb());
@@ -191,6 +195,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       await scope.register(webhookRoutes, { webhooks, authenticate });
       await scope.register(chatRoutes, { chats, authenticate });
       await scope.register(groupRoutes, { groups, authenticate });
+      await scope.register(blastRoutes, { blast, authenticate });
       await scope.register(teamRoutes, { team, authenticate });
       await scope.register(joinRoutes, { join, authenticate, limiter: deps.limiter });
       await scope.register(usageRoutes, { usage, authenticate });

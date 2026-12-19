@@ -205,3 +205,7 @@ Tabel `wa_groups` (RLS ENABLE+FORCE); `wa_chats.group_id`; `wa_messages.sender_n
 ## 0028_group_members (2026-12-20, ADR-068)
 
 Tabel `wa_group_members` (RLS ENABLE+FORCE; tenant SELECT/DELETE, tulis hanya platform/engine): `group_id` (FK cascade ke `wa_groups`), `member_jid`, `lid_jid`, `phone` (boleh NULL), `name`, `is_admin`; unik `(group_id, member_jid)`; CHECK `phone` atau `lid_jid` terisi. Hanya menambah tabel: aman untuk data yang ada; mundur ke kode sebelumnya membiarkan tabel tak terpakai.
+
+## 0029_blasting (2026-12-20, ADR-069)
+
+Tabel `blast_templates` (teks atau media; FK komposit ke `media_files` dengan `ON DELETE RESTRICT`), `blast_settings` (satu baris per tenant), `blast_campaigns` (snapshot pengaturan, status, penghitung, `session_state` jsonb) dan `blast_recipients` (kolom urutan `seq` identity = urutan kirim; unik `(campaign_id, phone)`, cascade dari kampanye, `queue_job_id` ke `message_queue` `SET NULL`). RLS ENABLE+FORCE dengan kebijakan tenant (platform/engine juga boleh, untuk dispatcher). Batas di basis data: jeda minimal 10 detik, maks >= min dan <= 3600, jendela `HH:MM`, batas harian 1-1000, batas kampanye 1-2000. Jenis target audit `blast_template`, `blast_settings`, `blast_campaign`. Hanya menambah: aman untuk data yang ada; mundur ke kode sebelumnya membiarkan tabel tak terpakai.

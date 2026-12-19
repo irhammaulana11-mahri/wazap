@@ -1,0 +1,90 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { ok } from '../../http/errors.js';
+import { requireAccess } from '../identity/guard.js';
+import type { RouteContract } from '../../http/openapi/types.js';
+import type { BlastService } from './blast.service.js';
+import { actorOf } from './blast.common.js';
+
+const PageSchema = z.object({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
+const IdParam = z.object({ id: z.string().max(64) });
+const Name = z.string().trim().min(1).max(120);
+const Body = z.string().max(4096);
+const Hm = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'format HH:MM');
+
+const Cfg = {
+  session_ids: z.array(z.uuid()).max(50).optional(), template_ids: z.array(z.uuid()).max(50).optional(), sender_strategy: z.enum(['ROUND_ROBIN', 'RANDOM']).optional(),
+  delay_min_sec: z.number().int().min(10).max(3600).optional(), delay_max_sec: z.number().int().min(10).max(3600).optional(),
+  max_per_session_per_day: z.number().int().min(1).max(1000).optional(), max_send_limit: z.number().int().min(1).max(2000).optional(),
+  quiet_hours_enabled: z.boolean().optional(), send_window_start: Hm.optional(), send_window_end: Hm.optional(), timezone: z.string().trim().min(1).max(64).optional(),
+};
+const CampaignCreate = z.strictObject({
+  name: Name,
+  recipients: z.strictObject({ all_contacts: z.boolean().optional(), contacts: z.array(z.string().max(32)).max(5000).optional(), manual: z.string().max(200_000).optional() }),
+  ...Cfg,
+});
+const DetailQuery = PageSchema.extend({ status: z.enum(['PENDING', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED']).optional() });
+const TemplateCreate = z.strictObject({ name: Name, message_type: z.enum(['TEXT', 'MEDIA']), body: Body.nullish(), media_id: z.string().max(64).nullish(), is_active: z.boolean().optional() });
+const TemplatePatch = z.strictObject({ name: Name.optional(), body: Body.nullable().optional(), media_id: z.string().max(64).nullable().optional(), is_active: z.boolean().optional() })
+  .refine((v) => Object.keys(v).length > 0, 'Minimal satu field harus diisi');
+export const SettingsBody = z.strictObject({
+  session_ids: z.array(z.uuid()).max(50), template_ids: z.array(z.uuid()).max(50), sender_strategy: z.enum(['ROUND_ROBIN', 'RANDOM']),
+  delay_min_sec: z.number().int().min(10).max(3600), delay_max_sec: z.number().int().min(10).max(3600),
+  max_per_session_per_day: z.number().int().min(1).max(1000), max_recipients_per_campaign: z.number().int().min(1).max(2000),
+  quiet_hours_enabled: z.boolean(), send_window_start: Hm, send_window_end: Hm, timezone: z.string().trim().min(1).max(64),
+});
+
+export interface BlastRoutesOpts {
+  blast: BlastService;
+  authenticate: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
+}
+
+export async function blastRoutes(app: FastifyInstance, { blast, authenticate }: BlastRoutesOpts) {
+  const read = [authenticate, requireAccess('messages:read', ['OWNER', 'MEMBER', 'VIEWER'])];
+  const write = [authenticate, requireAccess('messages:send', ['OWNER', 'MEMBER'])];
+
+  app.get('/blast/templates', { preHandler: read }, async (req) => {
+    const q = PageSchema.parse(req.query);
+    const r = await blast.templates.list(req.auth!.tenantId, { page: q.page, pageSize: q.page_size });
+    return ok(r.rows, { page: q.page, page_size: q.page_size, total: r.total });
+  });
+  app.post('/blast/templates', { preHandler: write }, async (req, reply) =>
+    reply.code(201).send(ok(await blast.templates.create(actorOf(req.auth!, req), TemplateCreate.parse(req.body)))));
+  app.patch('/blast/templates/:id', { preHandler: write }, async (req) =>
+    ok(await blast.templates.update(actorOf(req.auth!, req), IdParam.parse(req.params).id, TemplatePatch.parse(req.body))));
+  app.delete('/blast/templates/:id', { preHandler: write }, async (req) =>
+    ok(await blast.templates.remove(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
+
+  app.get('/blast/campaigns', { preHandler: read }, async (req) => {
+    const q = PageSchema.parse(req.query);
+    const r = await blast.campaigns.list(req.auth!.tenantId, { page: q.page, pageSize: q.page_size });
+    return ok(r.rows, { page: q.page, page_size: q.page_size, total: r.total });
+  });
+  app.post('/blast/campaigns', { preHandler: write }, async (req, reply) =>
+    reply.code(201).send(ok(await blast.campaigns.create(actorOf(req.auth!, req), CampaignCreate.parse(req.body)))));
+  app.get('/blast/campaigns/:id', { preHandler: read }, async (req) => {
+    const q = DetailQuery.parse(req.query);
+    const r = await blast.campaigns.detail(req.auth!.tenantId, IdParam.parse(req.params).id, { page: q.page, pageSize: q.page_size, status: q.status });
+    return ok(r.rows, { page: q.page, page_size: q.page_size, total: r.total, campaign: r.campaign });
+  });
+  app.post('/blast/campaigns/:id/start', { preHandler: write }, async (req) => ok(await blast.campaigns.start(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
+  app.post('/blast/campaigns/:id/pause', { preHandler: write }, async (req) => ok(await blast.campaigns.pause(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
+  app.post('/blast/campaigns/:id/cancel', { preHandler: write }, async (req) => ok(await blast.campaigns.cancel(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
+
+  app.get('/blast/settings', { preHandler: read }, async (req) => ok(await blast.settings.get(req.auth!.tenantId)));
+  app.put('/blast/settings', { preHandler: write }, async (req) => ok(await blast.settings.put(actorOf(req.auth!, req), SettingsBody.parse(req.body))));
+}
+
+export const routeContracts: Record<string, RouteContract> = {
+  'GET /blast/templates': { query: PageSchema },
+  'POST /blast/templates': { body: TemplateCreate },
+  'PATCH /blast/templates/:id': { params: IdParam, body: TemplatePatch },
+  'DELETE /blast/templates/:id': { params: IdParam },
+  'PUT /blast/settings': { body: SettingsBody },
+  'GET /blast/campaigns': { query: PageSchema },
+  'POST /blast/campaigns': { body: CampaignCreate },
+  'GET /blast/campaigns/:id': { params: IdParam, query: DetailQuery },
+  'POST /blast/campaigns/:id/start': { params: IdParam },
+  'POST /blast/campaigns/:id/pause': { params: IdParam },
+  'POST /blast/campaigns/:id/cancel': { params: IdParam },
+};

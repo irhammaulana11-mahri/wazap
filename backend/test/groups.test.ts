@@ -6,7 +6,7 @@ import { FakeAdapterFactory } from './fake-adapter.js';
 
 const skip = !(await dbAvailable()) && 'PostgreSQL tidak tersedia';
 const { buildApp } = await import('../src/app.js');
-const { extractIncoming, extractReceipt } = await import('../src/modules/whatsapp/baileys-adapter.js');
+const { extractIncoming, extractReceipt, extractMembers } = await import('../src/modules/whatsapp/baileys-adapter.js');
 const { createIdentityService } = await import('../src/modules/identity/identity.service.js');
 const { createSessionService } = await import('../src/modules/sessions/sessions.service.js');
 const { createMessageService } = await import('../src/modules/messaging/messages.service.js');
@@ -195,4 +195,60 @@ test('sinkron ditolak 409 bila sesi tidak tersambung', { skip }, async () => {
   const tn = await newTenant(); const sess = await svc.create(tn.principal, { name: 'mati', autoConnect: false });
   const r = await send(tn.tok, 'POST', `/sessions/${sess.id}/groups/sync`);
   assert.equal(r.statusCode, 409); assert.equal(r.json().error.code, 'SESSION_NOT_CONNECTED');
+});
+
+test('extractMembers: nomor dari phoneNumber atau id; hanya-LID tetap ada tanpa nomor; sesi sendiri dan duplikat dibuang', () => {
+  const me = { id: '6281234567890:12@s.whatsapp.net', lid: '111@lid' };
+  const m = extractMembers([
+    { id: '6285500001111@s.whatsapp.net', name: 'Sari', admin: 'admin' },
+    { id: '222@lid', phoneNumber: '6285500002222@s.whatsapp.net', notify: 'Budi' },
+    { id: '333@lid', notify: 'Tanpa Nomor' },
+    { id: '6281234567890@s.whatsapp.net' }, // nomor sesi sendiri
+    { id: '111@lid' },                       // LID sesi sendiri
+    { id: '6285500001111@s.whatsapp.net' },  // duplikat
+    { id: 'aneh@broadcast' },                // tanpa nomor maupun LID
+  ], me);
+  assert.deepEqual(m.map((x) => [x.jid, x.phone, x.lid, x.name, x.isAdmin]), [
+    ['6285500001111@s.whatsapp.net', '6285500001111', undefined, 'Sari', true],
+    ['222@lid', '6285500002222', '222@lid', 'Budi', false],
+    ['333@lid', undefined, '333@lid', 'Tanpa Nomor', false],
+  ].map((r) => r) as any);
+});
+
+test('anggota grup (ADR-068): hanya grup aktif; digabung ke /contacts dengan source; tanpa nomor tetap tampil; nonaktif menghapus', { skip }, async () => {
+  const { tn, s, group } = await withGroup();
+  s.fake.groups[0]!.members = [
+    { jid: '6285500001111@s.whatsapp.net', phone: '6285500001111', name: 'Sari Grup', isAdmin: true },
+    { jid: '6285500004444@s.whatsapp.net', phone: '6285500004444', name: 'Candra', isAdmin: false },
+    { jid: '333@lid', lid: '333@lid', name: 'Tanpa Nomor', isAdmin: false },
+  ];
+  // Belum aktif: tidak ada anggota tersimpan, tidak ada kontak.
+  assert.equal(await count(tn.tenantId, 'wa_group_members'), 0);
+  // Chat 1:1 untuk salah satu anggota => source "both".
+  s.fake.incoming({ providerMessageId: 'P1', phone: '6285500001111', pushName: 'Sari Chat' });
+  await waitFor(async () => (await get(tn.tok, '/contacts')).json().data.length === 1, 'kontak 1:1');
+  assert.equal((await enable(tn.tok, group.id)).statusCode, 200);
+  const rows = await waitFor(async () => { const d = (await get(tn.tok, '/contacts')).json().data; return d.length === 3 && d; }, 'anggota masuk kontak');
+  const by = (p: string | null) => rows.find((r: any) => r.phone === p);
+  assert.deepEqual([by('6285500001111').source, by('6285500001111').name, by('6285500001111').chats], ['both', 'Sari Chat', 1]);
+  assert.deepEqual([by('6285500004444').source, by('6285500004444').name, by('6285500004444').chats, by('6285500004444').last_message_at], ['group', 'Candra', 0, null]);
+  assert.deepEqual([by(null).source, by(null).lid, by(null).name], ['group', '333@lid', 'Tanpa Nomor']);
+  // Anggota yang keluar dari grup hilang pada sinkron berikutnya.
+  s.fake.groups[0]!.members = s.fake.groups[0]!.members!.filter((m: any) => m.phone !== '6285500004444');
+  assert.equal((await send(tn.tok, 'POST', `/sessions/${s.id}/groups/sync`)).statusCode, 202);
+  await waitFor(async () => (await get(tn.tok, '/contacts')).json().data.length === 2, 'anggota keluar hilang');
+  // Menonaktifkan grup menghapus anggotanya; kontak 1:1 tetap.
+  assert.equal((await enable(tn.tok, group.id, false)).statusCode, 200);
+  assert.equal(await count(tn.tenantId, 'wa_group_members'), 0);
+  const left = (await get(tn.tok, '/contacts')).json().data;
+  assert.deepEqual(left.map((r: any) => [r.phone, r.source]), [['6285500001111', 'chat']]);
+});
+
+test('anggota grup: tenant lain tidak melihatnya', { skip }, async () => {
+  const { tn, s, group } = await withGroup();
+  s.fake.groups[0]!.members = [{ jid: '6285500004444@s.whatsapp.net', phone: '6285500004444', isAdmin: false }];
+  await enable(tn.tok, group.id);
+  await waitFor(async () => (await get(tn.tok, '/contacts')).json().data.length === 1, 'anggota tersimpan');
+  const other = await newTenant();
+  assert.equal((await get(other.tok, '/contacts')).json().meta.total, 0);
 });

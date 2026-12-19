@@ -71,6 +71,15 @@ export interface MediaPayload {
   caption?: string;
 }
 
+/** Satu anggota grup. Setidaknya satu dari phone/lid terisi; phone kosong bila WhatsApp tidak mengungkap nomornya. */
+export interface GroupMemberInfo {
+  jid: string;
+  phone?: string;
+  lid?: string;
+  name?: string;
+  isAdmin: boolean;
+}
+
 export interface GroupInfo {
   jid: string;
   subject?: string;
@@ -79,11 +88,13 @@ export interface GroupInfo {
   announceOnly: boolean;
   /** Apakah nomor sesi admin grup; undefined bila nomor tidak dikenali di daftar anggota. */
   isAdmin?: boolean;
+  /** Anggota selain nomor sesi sendiri; diisi bila `listGroups` diminta untuk grup tersebut (lihat `membersFor`). */
+  members?: GroupMemberInfo[];
 }
 
 export interface SessionAdapter {
-  /** Semua grup yang diikuti nomor sesi. Melempar bila tidak tersambung atau gagal. */
-  listGroups(): Promise<GroupInfo[]>;
+  /** Semua grup yang diikuti nomor sesi; `members` hanya diisi untuk JID di `membersFor`. Melempar bila tidak tersambung atau gagal. */
+  listGroups(membersFor?: ReadonlySet<string>): Promise<GroupInfo[]>;
   /** Kirim media (sudah diunduh & divalidasi oleh engine). Semantik galat sama dengan sendText. */
   sendMedia(to: string, media: MediaPayload, opts: SendOptions): Promise<{ providerMessageId?: string }>;
   /** Kirim teks ke nomor (digit) atau grup (JID `...@g.us`). Melempar SendError. Hanya yang dikonfirmasi adapter yang dilaporkan sebagai sukses (SENT, bukan delivered). */

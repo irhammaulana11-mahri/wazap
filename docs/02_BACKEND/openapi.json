@@ -5579,7 +5579,8 @@
         "tags": [
           "Chat"
         ],
-        "summary": "Daftar kontak (digabung lintas sesi)",
+        "summary": "Daftar kontak (digabung lintas sesi; termasuk anggota grup yang diaktifkan)",
+        "description": "source: chat (lawan bicara 1:1), group (anggota grup yang diaktifkan), both. Anggota yang nomornya tidak diungkap WhatsApp tampil dengan phone null dan lid terisi.",
         "parameters": [
           {
             "name": "page",
@@ -5638,7 +5639,16 @@
                         "type": "object",
                         "properties": {
                           "phone": {
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "lid": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "name": {
                             "type": [
@@ -5661,13 +5671,23 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "chat",
+                              "group",
+                              "both"
+                            ]
                           }
                         },
                         "required": [
                           "phone",
+                          "lid",
                           "name",
                           "last_message_at",
-                          "chats"
+                          "chats",
+                          "source"
                         ],
                         "additionalProperties": {}
                       }

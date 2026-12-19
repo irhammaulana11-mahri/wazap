@@ -2,7 +2,7 @@ import { config } from '../../config/env.js';
 import { createWaVersionResolver, type WaVersionLog, type WaVersionResolver } from './wa-version.js';
 import makeWASocket, { Browsers, DisconnectReason, normalizeMessageContent, type GroupMetadata, type proto, type WASocket } from '@whiskeysockets/baileys';
 import pino from 'pino';
-import { SendError, type AdapterContext, type AdapterFactory, type DisconnectKind, type GroupInfo, type IncomingMessage, type IncomingType, type MediaPayload, type ReceiptUpdate, type SendOptions, type SessionAdapter } from './adapter.js';
+import { SendError, type AdapterContext, type AdapterFactory, type DisconnectKind, type GroupInfo, type GroupMemberInfo, type IncomingMessage, type IncomingType, type MediaPayload, type ReceiptUpdate, type SendOptions, type SessionAdapter } from './adapter.js';
 
 const statusOf = (err: unknown): number | undefined => (err as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
 
@@ -78,6 +78,33 @@ export function selfAdmin(participants: { id?: string; phoneNumber?: string; lid
   return p ? !!p.admin : undefined;
 }
 
+const MAX_MEMBERS = 3000;
+
+/**
+ * Anggota grup selain nomor sesi sendiri. Nomor diambil dari `phoneNumber` atau dari id berbentuk nomor; anggota yang hanya dikenal lewat LID
+ * tetap dipertahankan dengan phone kosong. Murni (tanpa I/O) agar mudah diuji.
+ */
+export function extractMembers(
+  participants: { id?: string; phoneNumber?: string; lid?: string; name?: string; notify?: string; admin?: string | null }[],
+  me: { id?: string; lid?: string } | undefined,
+): GroupMemberInfo[] {
+  const myPhone = digits(bare(me?.id)); const myLid = bare(me?.lid);
+  const out = new Map<string, GroupMemberInfo>();
+  for (const p of participants) {
+    const id = bare(p.id);
+    if (!id) continue;
+    const phone = digits(bare(p.phoneNumber)) ?? digits(id);
+    const lidRaw = bare(p.lid) ?? (id.endsWith('@lid') ? id : undefined);
+    const lid = lidRaw?.slice(0, 96);
+    if (!phone && !lid) continue;
+    if ((phone && phone === myPhone) || (lid && lid === myLid)) continue;
+    if (out.has(id.slice(0, 96))) continue; // entri pertama dipertahankan
+    if (out.size >= MAX_MEMBERS) break;
+    out.set(id.slice(0, 96), { jid: id.slice(0, 96), phone: phone && phone.length <= 20 ? phone : undefined, lid, name: (p.name || p.notify)?.trim().slice(0, 100) || undefined, isAdmin: !!p.admin });
+  }
+  return [...out.values()].filter((m) => m.phone || m.lid);
+}
+
 const GROUP_CACHE_MS = 5 * 60_000;
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
@@ -142,7 +169,7 @@ class BaileysSession implements SessionAdapter {
     });
   }
 
-  async listGroups(): Promise<GroupInfo[]> {
+  async listGroups(membersFor?: ReadonlySet<string>): Promise<GroupInfo[]> {
     const s = this.sock;
     if (!s || this.closed || !this.opened) throw new Error('not_connected');
     const all = await withTimeout(s.groupFetchAllParticipating(), config.SEND_TIMEOUT_MS);
@@ -150,7 +177,8 @@ class BaileysSession implements SessionAdapter {
       .filter((g) => !g.isCommunity) // induk komunitas bukan ruang obrolan
       .map((g) => {
         this.groupCache.set(g.id, { meta: g, at: Date.now() });
-        return { jid: g.id, subject: g.subject || undefined, participantCount: g.participants?.length ?? 0, announceOnly: g.announce === true, isAdmin: selfAdmin(g.participants ?? [], s.user) };
+        return { jid: g.id, subject: g.subject || undefined, participantCount: g.participants?.length ?? 0, announceOnly: g.announce === true, isAdmin: selfAdmin(g.participants ?? [], s.user),
+          members: membersFor?.has(g.id) ? extractMembers(g.participants ?? [], s.user) : undefined };
       });
   }
 

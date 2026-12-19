@@ -336,7 +336,7 @@ kirim = urutan array. Kode baru: `INVALID_MEDIA_URL` 422, `DUPLICATE_ITEM` 422,
 |---|---|---|---|
 | GET | `/chats` | semua role / `messages:read` | paginated `?page&page_size&session_id=`; `{id,session_id,jid,phone,name,last_message_at,created_at}` |
 | GET | `/chats/:chatId/messages` | semua role / `messages:read` | paginated terbaru dulu; `{id,direction IN\|OUT,type,text,text_purged,status,provider_message_id,job_id,occurred_at}`; `meta.chat` |
-| GET | `/contacts` | semua role / `contacts:read` | paginated; `{phone,name,last_message_at,chats}` |
+| GET | `/contacts` | semua role / `contacts:read` | paginated; `{phone,lid,name,last_message_at,chats,source}`; `source` = `chat`\|`group`\|`both` (anggota grup yang diaktifkan ikut, ADR-068); `phone` null bila nomor anggota tidak diungkap WhatsApp (lalu `lid` terisi) |
 
 Status pesan keluar kini dapat `DELIVERED` dan `READ` (dari receipt WhatsApp;
 hanya maju, tidak pernah mundur). Pesan masuk bertipe `text|image|video|audio|
@@ -598,5 +598,6 @@ Workspace `SUSPENDED` (oleh platform): token akses, API key, refresh, pindah wor
 -   Galat: `GROUP_NOT_FOUND` 422 (bukan grup pada session itu), `GROUP_NOT_ENABLED`, `GROUP_LEFT`, `GROUP_ADMIN_ONLY` 409.
 -   Grup dimatikan/ditinggalkan: pesan antre menjadi `FAILED` (`GROUP_DISABLED`/`GROUP_LEFT`). Galat saat kirim: `GROUP_NOT_MEMBER`, `GROUP_ADMIN_ONLY` (permanen), `GROUP_CHECK_FAILED` (diulang).
 -   Pesan grup berhenti di `SENT`; tidak ada `DELIVERED`/`READ`.
--   Ekspor (kolom baru di ujung): `messages` + `chat_type, group_name, sender_name, sender_phone`; `chats` + `chat_type, group_name`; `outbound` + `group_name`. Untuk grup `contact_name`/`contact_phone` kosong; `contacts` tidak memuat grup.
+-   Ekspor (kolom baru di ujung): `messages` + `chat_type, group_name, sender_name, sender_phone`; `chats` + `chat_type, group_name`; `outbound` + `group_name`. Untuk grup `contact_name`/`contact_phone` kosong.
+-   **Anggota grup sebagai kontak (ADR-068):** `GET /contacts` dan ekspor `contacts` memuat anggota grup yang `enabled`, digabung per nomor. Respons: `phone` (null bila hanya LID), `lid`, `source`. Ekspor `contacts`: kolom `source` dan `lid` di ujung. Mengaktifkan grup meminta sinkron; menonaktifkannya menghapus anggotanya.
 -   Job: `to` = `null` untuk grup; tambahan `group_id`, `group_name`. `Group` memuat `can_send`; `Chat` memuat `group_reply_blocked` (`DISABLED`|`LEFT`|`ADMIN_ONLY`|`null`).

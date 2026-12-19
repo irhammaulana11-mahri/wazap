@@ -201,3 +201,7 @@ Tabel `wa_groups` (RLS ENABLE+FORCE); `wa_chats.group_id`; `wa_messages.sender_n
 ## 0027_group_send (2026-12-07, ADR-067)
 
 `message_queue.recipient` boleh NULL, kolom `group_id` (CHECK tepat satu tujuan); `wa_groups.is_admin`; trigger cermin keluar dan event status mengenal grup; mematikan/meninggalkan grup menggagalkan pesan antre. Data lama tidak berubah. Mundur ke kode sebelumnya setelah ada pesan grup antre tidak didukung (job tanpa nomor).
+
+## 0028_group_members (2026-12-20, ADR-068)
+
+Tabel `wa_group_members` (RLS ENABLE+FORCE; tenant SELECT/DELETE, tulis hanya platform/engine): `group_id` (FK cascade ke `wa_groups`), `member_jid`, `lid_jid`, `phone` (boleh NULL), `name`, `is_admin`; unik `(group_id, member_jid)`; CHECK `phone` atau `lid_jid` terisi. Hanya menambah tabel: aman untuk data yang ada; mundur ke kode sebelumnya membiarkan tabel tak terpakai.

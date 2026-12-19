@@ -141,6 +141,7 @@ curl -X POST https://api-wazap.bolinggo.org/api/v1/messages/send-media \
 <li>Status berhenti di <code>SENT</code>; tidak ada <code>DELIVERED</code> atau <code>READ</code>. Pada job dan webhook status, <code>to</code> bernilai <code>null</code> dan ada <code>group_id</code>.</li>
 <li>Ditolak saat diantrekan: <code>422 GROUP_NOT_FOUND</code> (bukan grup pada sesi itu), <code>409 GROUP_NOT_ENABLED</code>, <code>409 GROUP_LEFT</code>, <code>409 GROUP_ADMIN_ONLY</code>.</li>
 <li>Bila grup dimatikan atau nomor keluar dari grup, pesan yang masih antre menjadi <code>FAILED</code> (<code>GROUP_DISABLED</code> atau <code>GROUP_LEFT</code>). Saat dikirim dapat muncul <code>GROUP_NOT_MEMBER</code>.</li>
+<li>Anggota grup yang aktif ikut masuk ke <code>GET /contacts</code> dengan <code>source</code> <code>group</code> atau <code>both</code> (juga ada di ekspor kontak). Anggota yang nomornya tidak diungkap WhatsApp tampil dengan <code>phone</code> <code>null</code> dan <code>lid</code> terisi. Menonaktifkan grup menghapus anggotanya dari kontak.</li>
 <li>Pesan anggota datang lewat event <code>message.group_incoming</code>, terpisah dari <code>message.incoming</code>, sehingga balas otomatis 1:1 tidak ikut menjawab di grup.</li>
 </ul>
 

@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { contactsCte } from '../chats/contacts-sql.js';
 
 /**
  * Definisi tiap jenis ekspor (ADR-048): daftar kolom (DAFTAR PUTIH eksplisit, bukan SELECT *), kueri hitung terbatas, dan kueri batch keyset.
@@ -120,22 +121,21 @@ const chats: ExportDef = {
   },
 };
 
-// ---------------- contacts (digabung per nomor, seperti GET /contacts) ----------------
+// ---------------- contacts (digabung per nomor, seperti GET /contacts; ADR-068) ----------------
 const contacts: ExportDef = {
-  columns: ['phone', 'name', 'chats', 'last_message_at'],
+  // `source` dan `lid` di ujung agar pengolah CSV lama tidak rusak.
+  columns: ['phone', 'name', 'chats', 'last_message_at', 'source', 'lid'],
   needsRange: false,
   async count(c, tenantId, _f, cap) {
     const { a, p } = params();
-    return (await c.query(`SELECT count(*)::int AS n FROM (SELECT DISTINCT contact_phone FROM wa_chats WHERE tenant_id = ${p(tenantId)} AND contact_phone IS NOT NULL LIMIT ${cap + 1}) x`, a)).rows[0].n;
+    return (await c.query(`${contactsCte(p(tenantId))} SELECT count(*)::int AS n FROM (SELECT 1 FROM ct LIMIT ${cap + 1}) x`, a)).rows[0].n;
   },
   async batch(c, tenantId, _f, cursor, limit) {
     const { a, p } = params();
-    const w = [`tenant_id = ${p(tenantId)}`, 'contact_phone IS NOT NULL'];
-    if (cursor) w.push(`contact_phone > ${p(cursor[0])}`);
+    const t = p(tenantId);
+    const where = cursor ? `WHERE k > ${p(cursor[0])}` : '';
     const r = await c.query(
-      `SELECT contact_phone AS phone, (array_agg(display_name ORDER BY last_message_at DESC NULLS LAST) FILTER (WHERE display_name IS NOT NULL))[1] AS name,
-              count(*)::int AS chats, max(last_message_at) AS last_message_at, contact_phone AS _c1
-         FROM wa_chats WHERE ${w.join(' AND ')} GROUP BY contact_phone ORDER BY contact_phone LIMIT ${p(limit)}`, a);
+      `${contactsCte(t)} SELECT phone, name, chats, last_message_at, source, lid, k AS _c1 FROM ct ${where} ORDER BY k LIMIT ${p(limit)}`, a);
     return finish(r.rows, ['_c1']);
   },
 };

@@ -97,7 +97,7 @@ export const OPERATIONS: Record<string, Operation> = {
   // ---- Chat dan kontak ----
   'GET /chats': O('Chat', 'Daftar chat (satu kontak = satu chat per sesi)', { 200: list(S.Chat) }),
   'GET /chats/:chatId/messages': O('Chat', 'Riwayat pesan sebuah chat', { 200: list(S.ChatMessage, S.PageMeta.extend({ chat: S.Chat })) }),
-  'GET /contacts': O('Chat', 'Daftar kontak (digabung lintas sesi)', { 200: list(S.Contact) }),
+  'GET /contacts': O('Chat', 'Daftar kontak (digabung lintas sesi; termasuk anggota grup yang diaktifkan)', { 200: list(S.Contact) }, { description: 'source: chat (lawan bicara 1:1), group (anggota grup yang diaktifkan), both. Anggota yang nomornya tidak diungkap WhatsApp tampil dengan phone null dan lid terisi.' }),
 
   // ---- Grup (ADR-067) ----
   'GET /sessions/:sessionId/groups': O('Chat', 'Daftar grup WhatsApp sebuah sesi beserta status sinkron', { 200: list(S.Group, S.PageMeta.extend({ sync_pending: z.boolean(), synced_at: z.iso.datetime().nullable(), sync_error: z.string().nullable() })) }),

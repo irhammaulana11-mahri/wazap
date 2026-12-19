@@ -1,4 +1,4 @@
-import { applyGroupSync, pendingGroupSync } from './group-sync.js';
+import { applyGroupSync, enabledGroupJids, pendingGroupSync } from './group-sync.js';
 import type { GroupInfo } from '../whatsapp/adapter.js';
 import type pg from 'pg';
 import type { GatewayDb } from '../../database/gateway.js';
@@ -303,7 +303,7 @@ export class SessionRunner {
     const adapter = this.adapter;
     if (!at || !adapter) return;
     let groups: GroupInfo[] | undefined;
-    try { groups = await adapter.listGroups(); }
+    try { groups = await adapter.listGroups(await this.fencedTx((c) => enabledGroupJids(c, this.sessionId))); }
     catch (err) { this.d.log.warn({ sessionId: this.sessionId, err: (err as Error).message }, 'runner: ambil daftar grup gagal'); }
     await this.fencedTx((c) => applyGroupSync(c, { tenantId: this.tenantId, sessionId: this.sessionId }, at, groups));
   }

@@ -69,7 +69,7 @@ export const Group = named('Group', z.looseObject({ id: Uuid, session_id: Uuid, 
 export const ChatMessage = z.looseObject({
   id: Uuid, direction: z.enum(['IN', 'OUT']), type: str, text: nl(str), text_purged: bool, status: str, provider_message_id: nl(str), job_id: nl(Uuid), occurred_at: Dt, sender_name: nl(str), sender_phone: nl(str),
 });
-export const Contact = z.looseObject({ phone: str, name: nl(str), last_message_at: nl(Dt), chats: int });
+export const Contact = z.looseObject({ phone: nl(str), lid: nl(str), name: nl(str), last_message_at: nl(Dt), chats: int, source: z.enum(['chat', 'group', 'both']) });
 
 export const ApiKeyBase = z.looseObject({
   id: Uuid, name: str, key_prefix: str, scopes: z.array(str), expires_at: nl(Dt), created_at: Dt,

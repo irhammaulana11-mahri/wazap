@@ -52,6 +52,9 @@ export function createGroupService(db: GatewayDb) {
         if (!g) throw notFound('Grup');
         if (g.enabled === enabled) return view(g);
         const updated = (await c.query('UPDATE wa_groups SET enabled = $2 WHERE id = $1 RETURNING *', [groupId, enabled])).rows[0];
+        // Anggota hanya diambil untuk grup aktif (ADR-068): nonaktif = hapus; aktif = minta engine menyinkronkan agar anggota terambil.
+        if (!enabled) await c.query('DELETE FROM wa_group_members WHERE group_id = $1', [groupId]);
+        else await c.query(`UPDATE wa_sessions SET groups_sync_requested_at = clock_timestamp() WHERE id = $1 AND status = 'CONNECTED'`, [g.session_id]);
         const m = await readMembership(c, a.tenantId, a.userId);
         await recordAudit(c, {
           tenantId: a.tenantId, actor: { userId: a.userId, email: m?.email ?? null, role: m?.role }, action: enabled ? 'group.enabled' : 'group.disabled',

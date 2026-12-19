@@ -1,4 +1,5 @@
 import type { GatewayDb } from '../../database/gateway.js';
+import { contactsCte } from './contacts-sql.js';
 import { AppError } from '../../http/errors.js';
 import { config } from '../../config/env.js';
 import { groupBlock } from '../groups/group-send.js';
@@ -43,15 +44,13 @@ export function createChatService(db: GatewayDb, opts: { countCap?: number } = {
       });
     },
 
-    /** Kontak = lawan bicara 1:1 yang nomornya diketahui, digabung lintas sesi. */
+    /** Kontak = lawan bicara 1:1 digabung anggota grup yang diaktifkan, digabung lintas sesi dan per nomor (ADR-068). */
     async listContacts(tenantId: string, q: { page: number; pageSize: number }) {
       return db.tx({ tenantId }, async (c) => {
-        const total = (await c.query('SELECT count(DISTINCT contact_phone)::int n FROM wa_chats WHERE tenant_id = $1 AND contact_phone IS NOT NULL', [tenantId])).rows[0].n;
+        const total = (await c.query(`${contactsCte('$1')} SELECT count(*)::int n FROM ct`, [tenantId])).rows[0].n;
         const rows = (await c.query(
-          `SELECT contact_phone AS phone, (array_agg(display_name ORDER BY last_message_at DESC NULLS LAST) FILTER (WHERE display_name IS NOT NULL))[1] AS name,
-                  max(last_message_at) AS last_message_at, count(*)::int AS chats
-           FROM wa_chats WHERE tenant_id = $1 AND contact_phone IS NOT NULL
-           GROUP BY contact_phone ORDER BY max(last_message_at) DESC NULLS LAST, contact_phone LIMIT $2 OFFSET $3`,
+          `${contactsCte('$1')} SELECT phone, lid, name, last_message_at, chats, source FROM ct
+           ORDER BY last_message_at DESC NULLS LAST, k LIMIT $2 OFFSET $3`,
           [tenantId, q.pageSize, (q.page - 1) * q.pageSize])).rows;
         return { rows, total };
       });

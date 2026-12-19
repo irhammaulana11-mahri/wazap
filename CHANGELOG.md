@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased --- Anggota grup sebagai kontak (2026-12-20)
+
+-   Backend (ADR-068, migrasi 0028): anggota grup yang diaktifkan diambil saat sinkron grup dan digabung ke `GET /contacts` dengan `source` (`chat`/`group`/`both`); anggota tanpa nomor tampil dengan `phone` null dan `lid`. Ekspor `contacts` ikut (kolom `source`, `lid` di ujung). Menonaktifkan grup menghapus anggotanya; mengaktifkan meminta sinkron.
+-   Tes: `groups.test.ts` (ekstraksi anggota, alur aktif/nonaktif/keluar, isolasi tenant). Frontend tidak diubah.
+
 ## Unreleased --- Pemberitahuan versi baru di dashboard (2026-12-07)
 
 -   Tab yang masih menjalankan versi lama menampilkan "Versi baru dashboard tersedia" dengan tombol Muat ulang; tidak memuat ulang sendiri.

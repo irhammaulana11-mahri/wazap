@@ -22,7 +22,7 @@
 | **Fase 3** | Backend Kampanye & Blast Dispatcher Worker (Multi-Sesi, Jeda Acak, Batas Kirim) | `DONE` | Claude Code | 2026-12-20 |
 | **Fase 4** | OpenAPI, Audit Log & Tes Otomatis Backend | `DONE` | Claude Code | 2026-12-20 |
 | **Fase 5** | Frontend: API Client, Tipe & Halaman `/blast` (3 Tab, 360px, Dark Mode) | `DONE` | Antigravity | 2026-12-20 |
-| **Fase 6** | Verifikasi End-to-End, Tes Penerimaan Frontend & Pembaruan Dokumen Akhir | `NOT_STARTED` | — | — |
+| **Fase 6** | Verifikasi End-to-End, Tes Penerimaan Frontend & Pembaruan Dokumen Akhir | `REVIEW` | Claude Code | 2026-12-20 |
 
 ---
 
@@ -80,14 +80,23 @@
 - [x] Daftarkan rute `/blast` di `frontend/src/App.tsx`, menu di `frontend/src/components/layout/Sidebar.tsx`, judul breadcrumb di `frontend/src/components/layout/Header.tsx`, dan label aksi audit baru di `frontend/src/pages/AuditLogsPage.tsx`.
 - [x] Verifikasi: `cd frontend && npm run build` dan `cd backend && node --import tsx --test test/frontend-*.test.ts` (98/98 lulus, termasuk `frontend-blast.test.ts`).
 
-### Fase 6 — Verifikasi Akhir & Dokumentasi (`NOT_STARTED`)
-- [ ] Jalankan `cd backend && npm run test:contract` dan seluruh tes frontend (`frontend-contract.test.ts`, `frontend-apikeys.test.ts`, `frontend-roles.test.ts`, `frontend-webpolish.test.ts`, dll.).
-- [ ] Perbarui `docs/02_BACKEND/BACKEND_PROGRESS.md`, `docs/03_FRONTEND/FRONTEND_PROGRESS.md`, dan `CHANGELOG.md`.
-- [ ] Ubah status keseluruhan dokumen ini menjadi `DONE`.
+### Fase 6 — Verifikasi Akhir & Dokumentasi (`REVIEW`)
+- [x] Jalankan `cd backend && npm run test:contract` dan seluruh tes frontend (`frontend-contract.test.ts`, `frontend-apikeys.test.ts`, `frontend-roles.test.ts`, `frontend-webpolish.test.ts`, dll.).
+- [x] Perbarui `docs/02_BACKEND/BACKEND_PROGRESS.md`, `docs/03_FRONTEND/FRONTEND_PROGRESS.md`, dan `CHANGELOG.md`.
+- [ ] Ubah status keseluruhan dokumen ini menjadi `DONE` (menunggu pemeriksaan peramban dan uji kirim nyata di bawah).
+- [x] Bagian Blasting di `/docs` publik (`backend/public/docs.html`) + tes `docs.test.ts`.
+- [ ] Pemeriksaan visual di peramban (desktop dan 360 px, terang/gelap) dengan backend aktif, dan satu uji kirim nyata ke nomor uji.
 
 ---
 
 ## Log Pengerjaan & Handoff
+
+### 2026-12-20 — Fase 6 (Verifikasi Akhir dan Dokumentasi) — `REVIEW`
+- **Status:** `REVIEW`: otomatis selesai, dua pemeriksaan manual belum.
+- **Dikerjakan:** bagian "Blasting" di `/docs` publik (endpoint, peringatan risiko, snapshot, impor penerima, bertahap dan jeda acak, jam operasional, jeda otomatis, status penerima, kode galat) + tes `docs.test.ts` (rute yang disebut diperiksa terhadap rute nyata); `BACKEND_PROGRESS.md`, `CHANGELOG.md`. Backend di-commit terpisah dari frontend (`5c121ec`); perubahan frontend Antigravity masih di working tree.
+- **Pemeriksaan (diulang secara independen oleh Claude Code):** `cd frontend && npm run build` berhasil; `node --import tsx --test test/frontend-*.test.ts` 98/98 lulus; `cd backend && npm run test:contract` **658 lulus, 0 gagal, 0 dilewati**; `docs.test.ts` 4/4.
+- **Belum dilakukan:** (1) pemeriksaan visual di peramban dengan backend aktif; (2) satu uji kirim nyata lewat WhatsApp (dispatcher teruji sampai antrean dengan jam disuntik, tanpa engine WhatsApp sungguhan). Karena itu belum `DONE`.
+- **Sebelum dirilis ke produksi:** migrasi 0028 dan 0029 ikut; `release.sh` me-restart worker (sesi putus 10-15 dtk); frontend baru perlu `release.sh` juga. Disarankan uji nyata kecil (2 nomor penerima milik sendiri, 1 nomor pengirim) sebelum kampanye sungguhan.
 
 ### 2026-12-20 — Fase 5 Selesai (Frontend Blasting `/blast`)
 - **Status:** `DONE` (Fase 5). Keseluruhan: `IN_PROGRESS` (tinggal Fase 6 — verifikasi end-to-end, `/docs` publik, dan finalisasi).

@@ -41,3 +41,10 @@ test('dokumentasi menjelaskan grup: group_id, media, event, dan kode galat', () 
   assert.match(html, /id="grup"/); assert.match(html, /href="#grup"/);
   for (const code of ['group_id', 'message.group_incoming', 'GROUP_NOT_ENABLED', 'GROUP_NOT_FOUND', 'GROUP_LEFT', 'GROUP_ADMIN_ONLY']) assert.ok(html.includes(code), code);
 });
+
+test('dokumentasi menjelaskan blasting: endpoint, peringatan risiko, jam operasional, jeda otomatis, dan kode galat', () => {
+  const html = fs.readFileSync(new URL('../public/docs.html', import.meta.url), 'utf8');
+  assert.match(html, /id="blasting"/); assert.match(html, /href="#blasting"/);
+  for (const t of ['/blast/templates', '/blast/settings', '/blast/campaigns', '/blast/campaigns/:id/start', 'delay_min_sec', 'send_window_start', 'in_send_window', 'ALL_SESSIONS_DISCONNECTED', 'DAILY_LIMIT_REACHED',
+    'NO_RECIPIENTS', 'TEMPLATE_IN_USE', 'MEDIA_IN_USE', 'skipped_lid_only', 'tidak menjamin']) assert.ok(html.includes(t), `docs.html harus memuat ${t}`);
+});

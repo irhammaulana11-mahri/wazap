@@ -10,6 +10,7 @@
 -   Backend (ADR-069, migrasi 0029): template pesan (teks/media dengan `{{name}}`/`{{phone}}`), pengaturan blasting tersimpan, kampanye multi-nomor dengan penerima dari kontak tersimpan dan/atau nomor tempel, jeda acak minimal 10 dtk per nomor, rotasi nomor, template acak, batas harian per nomor, jam operasional (zona waktu), jeda otomatis, `start`/`pause`/`cancel`. Endpoint `/api/v1/blast/*`; `DELETE /media/:id` 409 `MEDIA_IN_USE` bila dipakai template.
 -   Dispatcher ikut peran engine (`BLAST_POLL_MS`, bawaan 2000). Frontend (Fase 5) dikerjakan terpisah; belum dirilis.
 -   Tes: `blast.test.ts`, `blast-campaigns.test.ts`, `blast-schema.test.ts`.
+-   `/docs` publik memuat bagian Blasting (endpoint, risiko, jam operasional, jeda otomatis, kode galat); `docs.test.ts` menjaganya. Suite mode kontrak 658 lulus.
 
 ## Unreleased --- Anggota grup sebagai kontak (2026-12-20)
 

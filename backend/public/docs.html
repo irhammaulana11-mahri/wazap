@@ -33,7 +33,7 @@ th{background:var(--code)}
 <h1>Dokumentasi WAZAP</h1>
 <p class="mut">Gateway WhatsApp multi-workspace: kirim pesan lewat REST API, terima pesan dan status lewat webhook. Dokumen ini ditulis untuk developer yang mengintegrasikan sistemnya dengan WAZAP.</p>
 <nav>
-<a href="#mulai">Mulai cepat</a><a href="#auth">Autentikasi</a><a href="#sesi">Sesi WhatsApp</a><a href="#kirim">Kirim pesan</a><a href="#media">Media</a><a href="#grup">Grup</a><a href="#status">Status pesan</a><a href="#webhook">Webhook</a><a href="#verifikasi">Verifikasi tanda tangan</a><a href="#riwayat">Riwayat pengiriman</a><a href="#galat">Galat dan batas</a><a href="#praktik">Praktik baik</a>
+<a href="#mulai">Mulai cepat</a><a href="#auth">Autentikasi</a><a href="#sesi">Sesi WhatsApp</a><a href="#kirim">Kirim pesan</a><a href="#media">Media</a><a href="#grup">Grup</a><a href="#blasting">Blasting</a><a href="#status">Status pesan</a><a href="#webhook">Webhook</a><a href="#verifikasi">Verifikasi tanda tangan</a><a href="#riwayat">Riwayat pengiriman</a><a href="#galat">Galat dan batas</a><a href="#praktik">Praktik baik</a>
 </nav>
 </header>
 
@@ -143,6 +143,32 @@ curl -X POST https://api-wazap.bolinggo.org/api/v1/messages/send-media \
 <li>Bila grup dimatikan atau nomor keluar dari grup, pesan yang masih antre menjadi <code>FAILED</code> (<code>GROUP_DISABLED</code> atau <code>GROUP_LEFT</code>). Saat dikirim dapat muncul <code>GROUP_NOT_MEMBER</code>.</li>
 <li>Anggota grup yang aktif ikut masuk ke <code>GET /contacts</code> dengan <code>source</code> <code>group</code> atau <code>both</code> (juga ada di ekspor kontak). Anggota yang nomornya tidak diungkap WhatsApp tampil dengan <code>phone</code> <code>null</code> dan <code>lid</code> terisi. Menonaktifkan grup menghapus anggotanya dari kontak.</li>
 <li>Pesan anggota datang lewat event <code>message.group_incoming</code>, terpisah dari <code>message.incoming</code>, sehingga balas otomatis 1:1 tidak ikut menjawab di grup.</li>
+</ul>
+
+<h2 id="blasting">Blasting (kirim ke banyak nomor)</h2>
+<p>Blasting mengirim satu pesan atau media ke banyak penerima secara <b>bertahap</b>, bukan sekaligus: jeda acak per nomor pengirim, beberapa nomor pengirim bergiliran, beberapa template yang dipilih acak, batas kirim per hari, dan jam operasional. Semua diatur di dashboard (<b>Blasting Pesan</b>) atau lewat API di bawah.</p>
+<p><b>Peringatan risiko:</b> WAZAP memakai WhatsApp Web tidak resmi. Variasi template, jeda acak, rotasi nomor, dan batas kirim hanya mengurangi pola massal; <b>tidak menjamin nomor bebas dari pembatasan atau pemblokiran</b>, terutama bila penerima melaporkan pesan sebagai spam. Kirim hanya ke orang yang memang boleh Anda hubungi.</p>
+<table>
+<tr><th>Endpoint</th><th>Fungsi</th><th>Izin</th></tr>
+<tr><td><span class="m">GET POST</span> <code>/blast/templates</code>, <span class="m">PATCH DELETE</span> <code>/blast/templates/:id</code></td><td>Template: <code>message_type</code> <code>TEXT</code> (wajib <code>body</code>) atau <code>MEDIA</code> (wajib <code>media_id</code> dari pustaka media, <code>body</code> = keterangan). Variabel <code>{{name}}</code> dan <code>{{phone}}</code></td><td>baca <code>messages:read</code>; tulis <code>messages:send</code></td></tr>
+<tr><td><span class="m">GET PUT</span> <code>/blast/settings</code></td><td>Pengaturan tersimpan: nomor pengirim, template, strategi (<code>ROUND_ROBIN</code>/<code>RANDOM</code>), jeda <code>delay_min_sec</code> (minimal 10) dan <code>delay_max_sec</code>, <code>max_per_session_per_day</code>, <code>max_recipients_per_campaign</code>, jam operasional (<code>quiet_hours_enabled</code>, <code>send_window_start</code>, <code>send_window_end</code>, <code>timezone</code>)</td><td>sama</td></tr>
+<tr><td><span class="m">GET POST</span> <code>/blast/campaigns</code>, <span class="m">GET</span> <code>/blast/campaigns/:id</code></td><td>Buat kampanye dan lihat kemajuannya (penerima per status)</td><td>sama</td></tr>
+<tr><td><span class="m">POST</span> <code>/blast/campaigns/:id/start</code> <code>/pause</code> <code>/cancel</code></td><td>Mulai atau lanjutkan, jeda, batalkan</td><td><code>messages:send</code></td></tr>
+</table>
+<p>Membuat kampanye menyalin pengaturan tersimpan sebagai <b>snapshot</b>; mengubah pengaturan sesudahnya tidak memengaruhi kampanye yang sudah dibuat. Setiap isian pengaturan dapat ditimpa di body.</p>
+<pre><code>curl -X POST https://api-wazap.bolinggo.org/api/v1/blast/campaigns \
+  -H "X-API-Key: gwk_xxxxxxxx" -H "Content-Type: application/json" \
+  -d '{"name":"Promo Desember",
+       "session_ids":["ID_SESI_1","ID_SESI_2"], "template_ids":["ID_TEMPLATE_1","ID_TEMPLATE_2"],
+       "recipients":{"manual":"081234567890,Dewi\n082233334444"}}'</code></pre>
+<p><code>recipients</code> berisi satu atau lebih dari: <code>all_contacts</code> (semua kontak bernomor), <code>contacts</code> (daftar nomor dari <code>GET /contacts</code>), <code>manual</code> (teks, satu penerima per baris: <code>nomor</code> atau <code>nomor,nama</code>). Nomor dinormalisasi (<code>0812...</code> menjadi <code>62812...</code>), duplikat dan nomor tidak valid dibuang, kontak yang hanya dikenal lewat LID (tanpa nomor) dilewati, dan kelebihan dari <code>max_send_limit</code> tidak dimasukkan. Hasilnya ada di <code>import</code>: <code>accepted</code>, <code>duplicates</code>, <code>invalid</code>, <code>skipped_lid_only</code>, <code>over_limit</code>. Kampanye baru berstatus <code>DRAFT</code> sampai Anda memanggil <code>start</code>.</p>
+<ul>
+<li><b>Berjalan bertahap:</b> tiap nomor pengirim mengirim satu pesan, lalu menunggu jeda acak <code>delay_min_sec</code> sampai <code>delay_max_sec</code> sebelum pesan berikutnya. Pesan masuk antrean pengiriman biasa dengan prioritas lebih rendah daripada pesan biasa, sehingga status dan batas laju yang sama berlaku.</li>
+<li><b>Jam operasional:</b> bila <code>quiet_hours_enabled</code>, di luar jendela <code>send_window_start</code> sampai <code>send_window_end</code> (pada <code>timezone</code>, mis. <code>Asia/Jakarta</code>) kampanye tetap <code>RUNNING</code> tetapi tidak mengirim (<code>in_send_window: false</code>) dan lanjut sendiri saat jendela dibuka.</li>
+<li><b>Dijeda otomatis</b> (<code>status: PAUSED</code>, lihat <code>pause_reason</code>): <code>ALL_SESSIONS_DISCONNECTED</code> (semua nomor pengirim terputus), <code>DAILY_LIMIT_REACHED</code> (semua nomor mencapai batas hariannya), <code>NO_ACTIVE_TEMPLATE</code>. Lanjutkan dengan <code>start</code> setelah masalahnya teratasi. Jeda dari Anda: <code>USER</code>.</li>
+<li><b>Status penerima:</b> <code>PENDING</code>, <code>QUEUED</code> (sudah di antrean), <code>SENT</code>, <code>FAILED</code> (dengan <code>error_code</code>), <code>SKIPPED</code>. Kampanye menjadi <code>COMPLETED</code> bila tidak ada lagi yang <code>PENDING</code> atau <code>QUEUED</code>.</li>
+<li><b>Batal:</b> penerima yang belum diproses menjadi <code>SKIPPED</code>; pesan yang sudah masuk antrean tetap dikirim.</li>
+<li>Galat: <code>422 NO_RECIPIENTS</code>, <code>422 NO_SENDER_SESSION</code>, <code>422 NO_TEMPLATE</code>, <code>422 SESSION_NOT_FOUND</code>, <code>422 TEMPLATE_NOT_FOUND</code>, <code>422 MEDIA_NOT_FOUND</code>, <code>409 INVALID_STATE</code>, <code>409 NO_CONNECTED_SESSION</code>, <code>409 TEMPLATE_IN_USE</code> (template dipakai kampanye berjalan atau dijeda), dan <code>409 MEDIA_IN_USE</code> saat menghapus media yang dipakai template.</li>
 </ul>
 
 <h2 id="status">Status pesan</h2>

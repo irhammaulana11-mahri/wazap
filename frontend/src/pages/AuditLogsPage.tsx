@@ -39,6 +39,14 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'account.disabled': 'Akun pemilik dinonaktifkan',
   'account.enabled': 'Akun pemilik diaktifkan',
   'account.recovery_issued': 'Kode pemulihan diterbitkan',
+  'blast.settings_updated': 'Pengaturan blasting diubah',
+  'blast.template_created': 'Template blasting dibuat',
+  'blast.template_updated': 'Template blasting diubah',
+  'blast.template_deleted': 'Template blasting dihapus',
+  'blast.campaign_created': 'Kampanye blasting dibuat',
+  'blast.campaign_started': 'Kampanye blasting dimulai',
+  'blast.campaign_paused': 'Kampanye blasting dijeda',
+  'blast.campaign_cancelled': 'Kampanye blasting dibatalkan',
 };
 
 const getAuditActionLabel = (log: AuditLogItem): string => {
@@ -182,6 +190,14 @@ export const AuditLogsPage: React.FC = () => {
               <option value="account.disabled">Akun Pemilik Dinonaktifkan</option>
               <option value="account.enabled">Akun Pemilik Diaktifkan</option>
               <option value="account.recovery_issued">Kode Pemulihan Diterbitkan</option>
+              <option value="blast.settings_updated">Pengaturan Blasting Diubah</option>
+              <option value="blast.template_created">Template Blasting Dibuat</option>
+              <option value="blast.template_updated">Template Blasting Diubah</option>
+              <option value="blast.template_deleted">Template Blasting Dihapus</option>
+              <option value="blast.campaign_created">Kampanye Blasting Dibuat</option>
+              <option value="blast.campaign_started">Kampanye Blasting Dimulai</option>
+              <option value="blast.campaign_paused">Kampanye Blasting Dijeda</option>
+              <option value="blast.campaign_cancelled">Kampanye Blasting Dibatalkan</option>
             </select>
           </div>
 

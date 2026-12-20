@@ -47,6 +47,18 @@ import {
   AlertDeliveryItem,
   MediaItem,
   MediaListMeta,
+  BlastTemplateItem,
+  CreateBlastTemplateBody,
+  UpdateBlastTemplateBody,
+  BlastSettings,
+  PutBlastSettingsBody,
+  BlastCampaignItem,
+  CreateBlastCampaignBody,
+  CreateBlastCampaignResult,
+  BlastRecipientItem,
+  BlastRecipientStatus,
+  BlastPaginationMeta,
+  BlastCampaignDetailMeta,
 } from '../types';
 
 // RULE 2.2: Access token disimpan DI MEMORI (variabel modul), BUKAN localStorage/sessionStorage
@@ -1141,6 +1153,133 @@ export const api = {
       0,
       'blob'
     );
+  },
+
+  // ==========================================
+  // BLASTING (ADR-069)
+  // ==========================================
+  listBlastTemplates: async (
+    page = 1,
+    pageSize = 50
+  ): Promise<{ items: BlastTemplateItem[]; meta: BlastPaginationMeta }> => {
+    const q = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+    const res = await request<ApiResponse<BlastTemplateItem[]>>(
+      `/api/v1/blast/templates?${q.toString()}`
+    );
+    return {
+      items: res.data || [],
+      meta: (res.meta as BlastPaginationMeta) || { page, page_size: pageSize, total: (res.data || []).length },
+    };
+  },
+
+  createBlastTemplate: async (body: CreateBlastTemplateBody): Promise<BlastTemplateItem> => {
+    const res = await request<ApiResponse<BlastTemplateItem>>('/api/v1/blast/templates', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    return res.data;
+  },
+
+  updateBlastTemplate: async (
+    id: string,
+    body: UpdateBlastTemplateBody
+  ): Promise<BlastTemplateItem> => {
+    const res = await request<ApiResponse<BlastTemplateItem>>(
+      `/api/v1/blast/templates/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }
+    );
+    return res.data;
+  },
+
+  deleteBlastTemplate: async (id: string): Promise<{ id: string; deleted: boolean }> => {
+    const res = await request<ApiResponse<{ id: string; deleted: boolean }>>(
+      `/api/v1/blast/templates/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      }
+    );
+    return res.data;
+  },
+
+  getBlastSettings: async (): Promise<BlastSettings> => {
+    const res = await request<ApiResponse<BlastSettings>>('/api/v1/blast/settings');
+    return res.data;
+  },
+
+  updateBlastSettings: async (body: PutBlastSettingsBody): Promise<BlastSettings> => {
+    const res = await request<ApiResponse<BlastSettings>>('/api/v1/blast/settings', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    });
+    return res.data;
+  },
+
+  listBlastCampaigns: async (
+    page = 1,
+    pageSize = 20
+  ): Promise<{ items: BlastCampaignItem[]; meta: BlastPaginationMeta }> => {
+    const q = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+    const res = await request<ApiResponse<BlastCampaignItem[]>>(
+      `/api/v1/blast/campaigns?${q.toString()}`
+    );
+    return {
+      items: res.data || [],
+      meta: (res.meta as BlastPaginationMeta) || { page, page_size: pageSize, total: (res.data || []).length },
+    };
+  },
+
+  createBlastCampaign: async (
+    body: CreateBlastCampaignBody
+  ): Promise<CreateBlastCampaignResult> => {
+    const res = await request<ApiResponse<CreateBlastCampaignResult>>('/api/v1/blast/campaigns', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    return res.data;
+  },
+
+  getBlastCampaignDetail: async (
+    id: string,
+    params?: { page?: number; page_size?: number; status?: BlastRecipientStatus }
+  ): Promise<{ items: BlastRecipientItem[]; meta: BlastCampaignDetailMeta }> => {
+    const q = new URLSearchParams();
+    q.set('page', String(params?.page ?? 1));
+    q.set('page_size', String(params?.page_size ?? 25));
+    if (params?.status) q.set('status', params.status);
+    const res = await request<ApiResponse<BlastRecipientItem[]>>(
+      `/api/v1/blast/campaigns/${encodeURIComponent(id)}?${q.toString()}`
+    );
+    return {
+      items: res.data || [],
+      meta: res.meta as BlastCampaignDetailMeta,
+    };
+  },
+
+  startBlastCampaign: async (id: string): Promise<BlastCampaignItem> => {
+    const res = await request<ApiResponse<BlastCampaignItem>>(
+      `/api/v1/blast/campaigns/${encodeURIComponent(id)}/start`,
+      { method: 'POST' }
+    );
+    return res.data;
+  },
+
+  pauseBlastCampaign: async (id: string): Promise<BlastCampaignItem> => {
+    const res = await request<ApiResponse<BlastCampaignItem>>(
+      `/api/v1/blast/campaigns/${encodeURIComponent(id)}/pause`,
+      { method: 'POST' }
+    );
+    return res.data;
+  },
+
+  cancelBlastCampaign: async (id: string): Promise<BlastCampaignItem> => {
+    const res = await request<ApiResponse<BlastCampaignItem>>(
+      `/api/v1/blast/campaigns/${encodeURIComponent(id)}/cancel`,
+      { method: 'POST' }
+    );
+    return res.data;
   },
 };
 

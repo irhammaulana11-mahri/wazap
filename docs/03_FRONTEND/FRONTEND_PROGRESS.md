@@ -62,3 +62,23 @@
 - **Tests executed and results:**
   - `npm --prefix frontend run build`: Kompilasi TypeScript strict dan bundling produksi Vite sukses tanpa error (0 errors).
   - Endpoint `POST /api/v1/auth/register` dan `GET /health` terverifikasi berfungsi sempurna terhadap backend server.
+
+## 2026-12-20 — Fitur Blasting Pesan & Media Multi-Sesi (Fase 5, ADR-069)
+- **Status:** `DONE` (Frontend Fase 5; menunggu verifikasi E2E Fase 6)
+- **Files created/changed:**
+  - `frontend/src/types/index.ts`
+  - `frontend/src/services/api.ts`
+  - `frontend/src/pages/BlastPage.tsx`
+  - `frontend/src/App.tsx`
+  - `frontend/src/components/layout/Sidebar.tsx`
+  - `frontend/src/components/layout/Header.tsx`
+  - `frontend/src/pages/AuditLogsPage.tsx`
+  - `backend/test/frontend-blast.test.ts`
+- **Implementation summary:**
+  - Menambahkan halaman `/blast` dengan 3 tab (Kampanye, Template Pesan, Pengaturan Blasting), wizard kampanye 3 langkah (kontak tersimpan + tempel nomor manual, snapshot pengaturan, estimasi durasi & peringatan risiko Baileys), drawer detail penerima dengan filter status & paginasi, indikator "Di luar jam operasional", polling berhenti saat tab tersembunyi, kontrol peran `VIEWER`, dukungan 360 px & mode gelap, serta 8 label aksi audit `blast.*`.
+- **Commands/tests executed and results:**
+  - `cd frontend && npm run build`: lulus (0 errors).
+  - `cd backend && node --import tsx --test test/frontend-*.test.ts`: **98/98 lulus** (termasuk `frontend-blast.test.ts` dan `frontend-contract.test.ts`).
+- **Known limitations:** Pemeriksaan visual langsung di peramban (desktop & 360 px) dilanjutkan pada Fase 6 bersama uji E2E.
+- **Blockers:** Tidak ada.
+- **Next recommended task:** Fase 6 (`docs/superpowers/plans/2026-12-20-blasting-plan.md`).

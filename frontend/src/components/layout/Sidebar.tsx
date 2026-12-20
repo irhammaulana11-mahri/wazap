@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Users,
   MessageSquare,
+  Megaphone,
   Network,
   BarChart3,
   ShieldCheck,
@@ -30,6 +31,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const primaryItems = [
     { to: '/', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
     { to: '/chats', label: 'Pesan & Obrolan', icon: <MessageSquare className="w-4 h-4" /> },
+    { to: '/blast', label: 'Blasting Pesan', icon: <Megaphone className="w-4 h-4" /> },
     { to: '/contacts', label: 'Kontak WhatsApp', icon: <Users className="w-4 h-4" /> },
   ];
 

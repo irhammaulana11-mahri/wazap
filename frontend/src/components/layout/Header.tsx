@@ -78,6 +78,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
   const getBreadcrumbTitle = (pathname: string) => {
     if (pathname === '/') return 'Dashboard Overview';
     if (pathname.startsWith('/chats')) return 'Pesan & Obrolan';
+    if (pathname.startsWith('/blast')) return 'Blasting Pesan';
     if (pathname.startsWith('/contacts')) return 'Kontak WhatsApp';
     if (pathname.startsWith('/connections')) return 'Koneksi & API Gateway';
     if (pathname.startsWith('/media')) return 'Pustaka Media';

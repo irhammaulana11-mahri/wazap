@@ -17,6 +17,7 @@ import { WebhooksPage } from './pages/WebhooksPage';
 import { ApiKeysPage } from './pages/ApiKeysPage';
 import { ContactsPage } from './pages/ContactsPage';
 import { ChatsPage } from './pages/ChatsPage';
+import { BlastPage } from './pages/BlastPage';
 import { UsagePage } from './pages/UsagePage';
 import { TeamPage } from './pages/TeamPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -134,6 +135,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/api-keys" element={<Navigate to="/connections?tab=apikeys" replace />} />
         <Route path="/webhooks" element={<Navigate to="/connections?tab=webhooks" replace />} />
         <Route path="/chats" element={<ChatsPage />} />
+        <Route path="/blast" element={<BlastPage />} />
         <Route path="/messages" element={<Navigate to="/chats" replace />} />
         <Route path="/contacts" element={<ContactsPage />} />
         <Route path="/usage" element={<UsagePage />} />

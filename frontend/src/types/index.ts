@@ -625,3 +625,146 @@ export interface AlertDeliveryItem {
   created_at: string;
 }
 
+// ==========================================
+// BLASTING (ADR-069)
+// ==========================================
+export type BlastTemplateType = 'TEXT' | 'MEDIA';
+export type BlastSenderStrategy = 'ROUND_ROBIN' | 'RANDOM';
+export type BlastCampaignStatus =
+  | 'DRAFT'
+  | 'RUNNING'
+  | 'PAUSED'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'FAILED';
+export type BlastPauseReason =
+  | 'USER'
+  | 'ALL_SESSIONS_DISCONNECTED'
+  | 'DAILY_LIMIT_REACHED'
+  | 'NO_ACTIVE_TEMPLATE';
+export type BlastRecipientStatus = 'PENDING' | 'QUEUED' | 'SENT' | 'FAILED' | 'SKIPPED';
+
+export interface BlastTemplateItem {
+  id: string;
+  name: string;
+  message_type: BlastTemplateType;
+  body: string | null;
+  media_id: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateBlastTemplateBody {
+  name: string;
+  message_type: BlastTemplateType;
+  body?: string | null;
+  media_id?: string | null;
+  is_active?: boolean;
+}
+
+export interface UpdateBlastTemplateBody {
+  name?: string;
+  body?: string | null;
+  media_id?: string | null;
+  is_active?: boolean;
+}
+
+export interface BlastSettings {
+  session_ids: string[];
+  template_ids: string[];
+  sender_strategy: BlastSenderStrategy;
+  delay_min_sec: number;
+  delay_max_sec: number;
+  max_per_session_per_day: number;
+  max_recipients_per_campaign: number;
+  quiet_hours_enabled: boolean;
+  send_window_start: string;
+  send_window_end: string;
+  timezone: string;
+  updated_at: string | null;
+}
+
+export type PutBlastSettingsBody = Omit<BlastSettings, 'updated_at'>;
+
+export interface BlastImportSummary {
+  accepted: number;
+  duplicates: number;
+  invalid: number;
+  skipped_lid_only: number;
+  over_limit: number;
+}
+
+export interface BlastCampaignItem {
+  id: string;
+  name: string;
+  status: BlastCampaignStatus;
+  session_ids: string[];
+  template_ids: string[];
+  sender_strategy: BlastSenderStrategy;
+  delay_min_sec: number;
+  delay_max_sec: number;
+  max_per_session_per_day: number;
+  max_send_limit: number;
+  quiet_hours_enabled: boolean;
+  send_window_start: string;
+  send_window_end: string;
+  timezone: string;
+  total_recipients: number;
+  queued_count: number;
+  sent_count: number;
+  failed_count: number;
+  skipped_count: number;
+  pause_reason: BlastPauseReason | null;
+  in_send_window: boolean;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateBlastCampaignBody {
+  name: string;
+  recipients: {
+    all_contacts?: boolean;
+    contacts?: string[];
+    manual?: string;
+  };
+  session_ids?: string[];
+  template_ids?: string[];
+  sender_strategy?: BlastSenderStrategy;
+  delay_min_sec?: number;
+  delay_max_sec?: number;
+  max_per_session_per_day?: number;
+  max_send_limit?: number;
+  quiet_hours_enabled?: boolean;
+  send_window_start?: string;
+  send_window_end?: string;
+  timezone?: string;
+}
+
+export interface CreateBlastCampaignResult extends BlastCampaignItem {
+  import: BlastImportSummary;
+}
+
+export interface BlastRecipientItem {
+  id: string;
+  phone: string;
+  name: string | null;
+  status: BlastRecipientStatus;
+  assigned_session_id: string | null;
+  assigned_template_id: string | null;
+  error_code: string | null;
+  processed_at: string | null;
+}
+
+export interface BlastPaginationMeta {
+  page: number;
+  page_size: number;
+  total: number;
+}
+
+export interface BlastCampaignDetailMeta extends BlastPaginationMeta {
+  campaign: BlastCampaignItem;
+}
+

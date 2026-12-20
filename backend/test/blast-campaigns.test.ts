@@ -306,3 +306,40 @@ test('izin dan isolasi kampanye: VIEWER hanya membaca, tenant lain tidak melihat
   const audit = await plat(`SELECT action FROM audit_logs WHERE tenant_id = $1 AND action LIKE 'blast.campaign%' ORDER BY id`, [a.tenantId]);
   assert.deepEqual(audit.map((r: any) => r.action), ['blast.campaign_created']);
 });
+
+test('batal: job antrean PENDING ikut dibatalkan (penerima SKIPPED); job yang sudah diklaim tidak ditarik dan mengikuti hasil antrean (AUD-001)', { skip }, async () => {
+  await reset();
+  const a = await tenant(); const s1 = await session(a), s2 = await session(a), s3 = await session(a);
+  const t1 = await tpl(a, 'Halo {{name}}');
+  const c = await create(a, [s1, s2, s3], [t1], manual(['081111111111', '082222222222', '083333333333', '084444444444']));
+  await start(a, c.id); pick = () => 0;
+  assert.equal(await dispatcher.runOnce(), 3);
+  const q = await queue(c.id);
+  // satu job sudah diklaim engine (PROCESSING), dua masih PENDING, satu penerima belum diantrekan
+  await plat(`UPDATE message_queue SET status = 'PROCESSING', processing_expires_at = now() + interval '5 minutes' WHERE id = $1`, [q[0].id]);
+  const res = (await call('POST', `/blast/campaigns/${c.id}/cancel`, a.tok)).json().data;
+  assert.equal(res.status, 'CANCELLED');
+  const after = await queue(c.id);
+  assert.deepEqual(after.map((x: any) => x.status), ['PROCESSING', 'CANCELLED', 'CANCELLED']);
+  assert.equal(after[1].last_error_code, 'CANCELLED_BY_CLIENT');
+  const d = await campaign(a, c.id);
+  assert.deepEqual(d.data.map((r: any) => r.status), ['QUEUED', 'SKIPPED', 'SKIPPED', 'SKIPPED']);
+  assert.deepEqual([d.meta.campaign.skipped_count, d.meta.campaign.queued_count], [3, 1]);
+  // tidak ada pengantrean baru, dan job yang sudah diklaim tetap mengikuti hasilnya
+  advance(60); assert.equal(await dispatcher.runOnce(), 0);
+  await plat(`UPDATE message_queue SET status = 'SENT', processing_expires_at = NULL WHERE id = $1`, [q[0].id]);
+  assert.equal(await dispatcher.runOnce(), 1);
+  const d2 = await campaign(a, c.id);
+  assert.deepEqual([d2.meta.campaign.status, d2.meta.campaign.sent_count, d2.meta.campaign.queued_count, d2.meta.campaign.skipped_count], ['CANCELLED', 1, 0, 3]);
+  assert.equal((await queue(c.id)).length, 3, 'tidak ada job baru');
+});
+
+test('query dengan key asing ditolak 400 VALIDATION_ERROR di rute utama (AUD-002)', { skip }, async () => {
+  const a = await tenant();
+  for (const u of ['/blast/campaigns', '/blast/templates', '/sessions', '/messages', '/contacts', '/chats', '/media', '/api-keys', '/audit-logs', '/usage/summary', '/webhooks', '/team/members']) {
+    const ok = await call('GET', u, a.tok); assert.notEqual(ok.statusCode, 400, `${u} tanpa key asing: ${ok.body}`);
+    const r = await call('GET', `${u}?bogus_key=1`, a.tok);
+    assert.equal(r.statusCode, 400, `${u}: ${r.body}`);
+    assert.equal(r.json().error.code, 'VALIDATION_ERROR', u);
+  }
+});

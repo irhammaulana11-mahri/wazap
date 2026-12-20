@@ -4,7 +4,7 @@
 
 ## 1. Tujuan dan ruang lingkup
 
-OWNER/ADMIN dapat mengunduh data workspace miliknya sendiri dalam format yang dapat dibuka spreadsheet (CSV) atau diproses mesin (NDJSON), untuk arsip, laporan, perpindahan sistem, dan pemenuhan permintaan akses data pribadi.
+OWNER dapat mengunduh data workspace miliknya sendiri dalam format yang dapat dibuka spreadsheet (CSV) atau diproses mesin (NDJSON), untuk arsip, laporan, perpindahan sistem, dan pemenuhan permintaan akses data pribadi.
 
 **Termasuk:** riwayat pesan (masuk dan keluar), laporan pengiriman (antrean keluar), chat, kontak, log audit, anggota tim.
 **Tidak termasuk (v1):** isi berkas media (backend tidak pernah menyimpannya; hanya tipe dan caption), ekspor terjadwal, ekspor lewat API key, pemulihan/impor data, ekspor lintas workspace, cadangan database (tugas operator, lihat BACKUP_RESTORE.md).
@@ -15,7 +15,7 @@ OWNER/ADMIN dapat mengunduh data workspace miliknya sendiri dalam format yang da
 
 | Aspek | Keputusan | Alasan singkat |
 |---|---|---|
-| Siapa | OWNER dan ADMIN, **hanya pengguna dashboard** (API key ditolak) | data massal berisi data pribadi pelanggan; sama dengan akses audit log |
+| Siapa | OWNER, **hanya pengguna dashboard** (API key ditolak) | data massal berisi data pribadi pelanggan; sama dengan akses audit log |
 | Pengaman tambahan | **konfirmasi kata sandi** pada setiap ekspor | sesi yang dibajak tidak dapat langsung menguras data |
 | Mekanisme v1 | **unduhan streaming langsung dengan batas ketat** (tanpa penyimpanan berkas) | tidak ada berkas berisi data pribadi yang tertinggal di server; cukup untuk mayoritas ukuran |
 | Batas | maks 200.000 baris dan 92 hari per ekspor; lebih besar ditolak **sebelum** byte pertama dikirim (422) | tidak pernah memotong diam-diam; satu instans API tidak boleh terbebani |
@@ -43,7 +43,7 @@ Semua waktu dalam ISO-8601 UTC. Kolom dalam urutan tetap (bagian dari kontrak; p
 
 ## 4. Hak akses dan pengaman
 
-1.  Guard: `authenticate` + `requireRole('OWNER', 'ADMIN')` (API key mendapat 403, seperti endpoint tim). Untuk `audit-logs` dan `members` tetap OWNER/ADMIN (sama dengan aksesnya sekarang).
+1.  Guard: `authenticate` + `requireRole('OWNER')` (API key mendapat 403, seperti endpoint tim). Untuk `audit-logs` dan `members` tetap OWNER (sama dengan aksesnya sekarang).
 2.  Konfirmasi kata sandi di body (`password`), diverifikasi dengan `verifyPassword` yang sudah ada; gagal menghasilkan `403 INVALID_PASSWORD`, dihitung pembatas laju yang sama dengan percobaan kata sandi lain.
 3.  Pembatas laju: 5 ekspor per jam per pengguna (ditagih SETELAH pra-hitung lolos, jadi 400/422 tidak menghabiskan jatah); percobaan kata sandi SALAH dibatasi 5 per 15 menit dan penguncian dicek SEBELUM verifikasi (ekspor sah berturut-turut tidak terkunci); maksimal 1 ekspor berjalan per workspace dan 2 per proses API (409 `EXPORT_IN_PROGRESS` / 429 `RATE_LIMITED` dengan `Retry-After`). Di memori, seperti pembatas lain (catatan: berlaku per instans; API memang satu instans).
 4.  Audit `data.exported` ditulis di blok `finally` dengan `outcome` (`completed`, `aborted`, `failed`), jenis, format, rentang, `rows`, `bytes`, `duration_ms`. Tanpa isi data dan tanpa kata sandi.
@@ -138,7 +138,7 @@ Dampak pada spesifikasi OpenAPI (ADR-045): `Operation` perlu mendukung respons n
 
 | # | Pertanyaan | Usulan bawaan |
 |---|---|---|
-| 1 | Apakah MEMBER boleh mengekspor? | Tidak (hanya OWNER/ADMIN) |
+| 1 | Apakah MEMBER boleh mengekspor? | Tidak (hanya OWNER) |
 | 2 | Apakah ekspor lewat API key dibutuhkan sekarang? | Tidak (fase 3, scope terpisah) |
 | 3 | Batas 200 ribu baris / 92 hari / 5 per jam memadai? | Ya, dapat diubah via env |
 | 4 | Apakah retensi isi pesan 30 hari tetap, atau diperpanjang per paket? | Tetap; UI menjelaskan dan menawarkan ekspor |
@@ -152,7 +152,7 @@ Catatan kepatuhan (bukan nasihat hukum): dalam layanan ini workspace (pelanggan)
 **Endpoint:** `POST /api/v1/exports/{messages|outbound|chats|contacts|audit-logs|members}` dan `GET /api/v1/exports/policy`.
 
 **Bukti:** `test/export.test.ts` (18 tes), `test/perf/export.perf.ts` (3 tes), tes OpenAPI/kontrak otomatis mencakup endpoint baru.
--   *Terbukti oleh tes:* injeksi formula dinetralkan; isolasi tenant (A tidak menerima B, juga dengan `session_id` milik B); hanya OWNER/ADMIN pengguna dashboard (MEMBER, VIEWER, API key, tanpa kredensial ditolak); kata sandi salah 403 dan terkunci 429; jatah 5 per jam; 422 `EXPORT_TOO_LARGE` sebelum byte data dan tanpa menghabiskan jatah; validasi rentang; batas atas terkunci; audit completed/aborted tanpa isi data; pembatalan klien (layanan dan **koneksi HTTP sungguhan**) menghentikan loop; satu ekspor per workspace (409) dan batas bersamaan (429); saklar mati 503.
+-   *Terbukti oleh tes:* injeksi formula dinetralkan; isolasi tenant (A tidak menerima B, juga dengan `session_id` milik B); hanya OWNER pengguna dashboard (MEMBER, VIEWER, API key, tanpa kredensial ditolak); kata sandi salah 403 dan terkunci 429; jatah 5 per jam; 422 `EXPORT_TOO_LARGE` sebelum byte data dan tanpa menghabiskan jatah; validasi rentang; batas atas terkunci; audit completed/aborted tanpa isi data; pembatalan klien (layanan dan **koneksi HTTP sungguhan**) menghentikan loop; satu ekspor per workspace (409) dan batas bersamaan (429); saklar mati 503.
 -   *Performa (30 ribu baris, PostgreSQL lokal):* sekitar 50 ribu baris/dtk, puncak memori +30 MB, nol koneksi `idle in transaction` saat klien lambat; EXPLAIN memakai indeks 0019 tanpa Sort/Seq Scan.
 -   *Uji mutasi:* netralisasi formula dimatikan, pra-hitung dilewati, batas atas tidak dikunci, audit tidak ditulis, guard dicabut, kata sandi tidak diverifikasi, slot tidak dikunci, jatah dihapus, dan indeks dihapus masing-masing menggagalkan tes. **Pertahanan berlapis terbukti:** tanpa filter `tenant_id` di SQL, RLS tetap menahan kebocoran; kebocoran baru terdeteksi bila filter DAN konteks tenant sama-sama dicabut.
 

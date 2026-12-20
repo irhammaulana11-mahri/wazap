@@ -10,11 +10,11 @@ import type { RouteContract } from '../../http/openapi/types.js';
 const Role = z.enum(['OWNER', 'MEMBER', 'VIEWER']);
 const RequestSchema = z.strictObject({ join_code: z.string().min(10).max(40), email: z.email().max(254), password: z.string().min(10, 'minimal 10 karakter').max(128) });
 const ApproveSchema = z.strictObject({ role: Role.default('MEMBER') });
-const ListSchema = z.object({
+const ListSchema = z.strictObject({
   page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20),
   status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED']).optional(),
 });
-const IdParam = z.object({ requestId: z.string().max(64) });
+const IdParam = z.strictObject({ requestId: z.string().max(64) });
 
 export interface JoinRoutesOpts {
   join: JoinService;

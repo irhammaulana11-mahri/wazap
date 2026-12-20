@@ -43,7 +43,7 @@ const BulkSchema = z.strictObject({
   priority: z.number().int().min(0).max(9).default(5),
   scheduled_at: Sched.optional(),
 });
-const PageSchema = z.object({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
+const PageSchema = z.strictObject({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
 const ListSchema = PageSchema.extend({
   status: z.enum(['PENDING', 'PROCESSING', 'SENT', 'DELIVERED', 'READ', 'FAILED', 'CANCELLED', 'UNKNOWN', 'RECONCILIATION_REQUIRED']).optional(),
   session_id: z.uuid().optional(),
@@ -51,7 +51,7 @@ const ListSchema = PageSchema.extend({
   from: Sched.optional(),
   to: Sched.optional(),
 }).refine((v) => !v.from || !v.to || new Date(v.from).getTime() < new Date(v.to).getTime(), { message: '`from` harus lebih awal dari `to`', path: ['from'] });
-const IdParam = z.object({ messageId: z.string().max(64) });
+const IdParam = z.strictObject({ messageId: z.string().max(64) });
 const RetrySchema = z.strictObject({ confirm_duplicate_risk: z.boolean().default(false) });
 
 export interface MessageRoutesOpts {

@@ -34,13 +34,13 @@ const CreateKeySchema = z.strictObject({
   scopes: z.array(z.enum(API_KEY_SCOPES)).min(1).max(API_KEY_SCOPES.length),
   expires_at: z.iso.datetime().optional(),
 });
-const PageSchema = z.object({
+const PageSchema = z.strictObject({
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(100).default(20),
 });
 // include_revoked=true: sertakan kunci yang sudah dicabut (bawaan: disembunyikan).
 const KeyListSchema = PageSchema.extend({ include_revoked: z.enum(['true', 'false']).default('false') });
-const IdParam = z.object({ keyId: z.string().max(64) });
+const IdParam = z.strictObject({ keyId: z.string().max(64) });
 
 export interface IdentityRoutesOpts {
   identity: IdentityService;

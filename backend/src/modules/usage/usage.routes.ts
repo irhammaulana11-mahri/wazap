@@ -6,7 +6,7 @@ import { resolveRange, validTimeZone, type UsageService } from './usage.service.
 
 import type { RouteContract } from '../../http/openapi/types.js';
 const Iso = z.iso.datetime({ offset: true });
-const RangeQ = z.object({ from: Iso.optional(), to: Iso.optional() });
+const RangeQ = z.strictObject({ from: Iso.optional(), to: Iso.optional() });
 const SeriesQ = RangeQ.extend({
   group_by: z.enum(['hour', 'day']).default('day'),
   tz: z.string().max(64).default('UTC'),

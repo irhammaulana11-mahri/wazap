@@ -4,13 +4,13 @@
 > Bukan alarm operator server (itu `docs/07_DEPLOYMENT/MONITORING_ALERTING.md`, dikelola lewat berkas env di host, sengaja di luar aplikasi).
 
 ## 1. Tujuan
-OWNER/ADMIN workspace memilih **kejadian apa** yang diberitahukan dan **ke mana** (Telegram atau Slack/Discord), supaya masalah pada sesi WhatsApp mereka sendiri diketahui tanpa membuka dashboard. Contoh: sesi LOGGED_OUT, sesi terputus lama, webhook dinonaktifkan otomatis, pesan keluar gagal berkelompok.
+OWNER workspace memilih **kejadian apa** yang diberitahukan dan **ke mana** (Telegram atau Slack/Discord), supaya masalah pada sesi WhatsApp mereka sendiri diketahui tanpa membuka dashboard. Contoh: sesi LOGGED_OUT, sesi terputus lama, webhook dinonaktifkan otomatis, pesan keluar gagal berkelompok.
 **Tidak termasuk (v1):** surel, SMS, WhatsApp (kanal sendiri bisa mati bersama masalahnya), alarm untuk MEMBER/VIEWER, eskalasi/penjadwalan jam hening, alarm lintas workspace, ambang kustom selain yang tercantum.
 
 ## 2. Ringkasan keputusan
 | Aspek | Keputusan | Alasan |
 |---|---|---|
-| Siapa mengelola | OWNER/ADMIN, **hanya pengguna dashboard** (API key ditolak), kata sandi untuk membuat/mengubah kanal | kanal menyimpan rahasia dan mengirim data keluar |
+| Siapa mengelola | OWNER, **hanya pengguna dashboard** (API key ditolak), kata sandi untuk membuat/mengubah kanal | kanal menyimpan rahasia dan mengirim data keluar |
 | Kanal v1 | **Telegram** (bot milik pelanggan) dan **Slack-compatible webhook** (Slack, Discord `/slack`) | dua kanal yang paling umum; satu pola HTTP |
 | Rahasia | token bot / URL webhook dienkripsi dengan keyring yang sama dengan rahasia webhook (AES-256-GCM, versi kunci), **tidak pernah dikembalikan** API (hanya petunjuk 4 karakter) | pola sudah ada; ikut rotasi kunci |
 | Anti-SSRF | Telegram: host dikunci `api.telegram.org`. Slack-compatible: `parseWebhookUrl` + `createSafeLookup` yang sama dengan webhook, ditambah daftar host yang diizinkan (hooks.slack.com, discord.com) | pelanggan tidak boleh memakai fitur ini untuk memindai jaringan internal |
@@ -47,11 +47,11 @@ Daftar tetap di kode (bukan bebas diisi pelanggan); menambah aturan = perubahan 
 - `alert_deliveries(id, tenant_id, channel_id, rule_code, object_key, window_key, payload, status PENDING|SENT|DEAD, attempts, next_attempt_at, last_error_code, created_at)` — UNIQUE (tenant_id, rule_code, object_key, window_key); retensi 30 hari lewat pembersih yang ada.
 - Audit baru: `alert_channel.created|updated|deleted|disabled`, `alert_rule.updated` (tanpa rahasia; pola filter audit yang ada).
 
-## 6. API (`/api/v1/alerts`, OWNER/ADMIN, user-only)
+## 6. API (`/api/v1/alerts`, OWNER, user-only)
 `GET /alerts/rules` (daftar aturan lengkap dengan bawaan), `PUT /alerts/rules/{code}`, `GET/POST /alerts/channels`, `PATCH/DELETE /alerts/channels/{id}`, `POST /alerts/channels/{id}/test` (kirim pesan uji, hasilnya dikembalikan apa adanya), `GET /alerts/deliveries?limit` (riwayat terbaru, tanpa rahasia). Membuat/mengubah target kanal dan menghapus kanal meminta kata sandi. Kuota: maks 5 kanal per workspace; uji maks 10 per jam. Semua operasi dicatat di OpenAPI dan kontrak.
 
 ## 7. Frontend
-Pengaturan → tab baru **"Notifikasi"** (OWNER/ADMIN; yang lain tidak melihat tab). Tiga bagian: Kanal (tambah, uji, nonaktif, hapus; rahasia tidak pernah ditampilkan ulang), Aturan (sakelar + ambang + pilih kanal), Riwayat pengiriman (status, galat). Dikerjakan agent frontend dengan prompt dan tes kontrak seperti ekspor, **setelah** backend selesai dan kontraknya stabil.
+Pengaturan → tab baru **"Notifikasi"** (OWNER; yang lain tidak melihat tab). Tiga bagian: Kanal (tambah, uji, nonaktif, hapus; rahasia tidak pernah ditampilkan ulang), Aturan (sakelar + ambang + pilih kanal), Riwayat pengiriman (status, galat). Dikerjakan agent frontend dengan prompt dan tes kontrak seperti ekspor, **setelah** backend selesai dan kontraknya stabil.
 
 ## 8. Keamanan (daftar yang harus dibuktikan tes)
 1. Kanal tenant A tidak bisa dibaca/diubah/dipicu tenant B (RLS dan API).

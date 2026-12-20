@@ -6,8 +6,8 @@ import type { RouteContract } from '../../http/openapi/types.js';
 import type { BlastService } from './blast.service.js';
 import { actorOf } from './blast.common.js';
 
-const PageSchema = z.object({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
-const IdParam = z.object({ id: z.string().max(64) });
+const PageSchema = z.strictObject({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
+const IdParam = z.strictObject({ id: z.string().max(64) });
 const Name = z.string().trim().min(1).max(120);
 const Body = z.string().max(4096);
 const Hm = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'format HH:MM');

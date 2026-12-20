@@ -5,9 +5,9 @@ import { requireAccess, requireRole } from '../identity/guard.js';
 import type { RouteContract } from '../../http/openapi/types.js';
 import type { GroupService } from './groups.service.js';
 
-const PageSchema = z.object({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
-const SessionParam = z.object({ sessionId: z.string().max(64) });
-const GroupParam = z.object({ groupId: z.string().max(64) });
+const PageSchema = z.strictObject({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
+const SessionParam = z.strictObject({ sessionId: z.string().max(64) });
+const GroupParam = z.strictObject({ groupId: z.string().max(64) });
 const PatchSchema = z.strictObject({ enabled: z.boolean() });
 
 export interface GroupRoutesOpts {

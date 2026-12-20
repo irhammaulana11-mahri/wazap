@@ -10,9 +10,9 @@ import type { RouteContract } from '../../http/openapi/types.js';
 const Name = z.string().trim().min(2).max(50).regex(/^[\p{L}\p{N} _.\-]+$/u, 'hanya huruf, angka, spasi, titik, garis bawah, strip');
 const CreateSchema = z.strictObject({ session_name: Name, auto_connect: z.boolean().default(true) });
 const RenameSchema = z.strictObject({ session_name: Name });
-const PageSchema = z.object({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
+const PageSchema = z.strictObject({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
 const ListSchema = PageSchema.extend({ status: z.enum(SESSION_STATES).optional() });
-const IdParam = z.object({ sessionId: z.string().max(64) });
+const IdParam = z.strictObject({ sessionId: z.string().max(64) });
 
 export interface SessionRoutesOpts {
   sessions: SessionService;

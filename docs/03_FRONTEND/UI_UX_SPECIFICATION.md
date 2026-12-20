@@ -18,7 +18,7 @@ Aplikasi WhatsApp Gateway mengadopsi antarmuka SaaS modern profesional:
 1. **Header Workspace:**
    - **Tenant Switcher Dropdown:** Muncul otomatis jika pengguna memiliki lebih dari 1 keanggotaan workspace. Mengganti workspace langsung mengosongkan query cache dan menyambung ulang Socket.IO.
    - **System Health Indicator:** Menampilkan status realtime koneksi WebSocket (`ONLINE`/`OFFLINE`), status database PostgreSQL (`UP`/`DOWN`), dan status REST API (`OK`).
-   - **Profil Pengguna & Logout:** Menampilkan email aktif, badge peran (`OWNER`, `ADMIN`, `MEMBER`, `VIEWER`), dan tombol keluar yang membersihkan sesi HttpOnly.
+   - **Profil Pengguna & Logout:** Menampilkan email aktif, badge peran (`OWNER`, `MEMBER`, `VIEWER`), dan tombol keluar yang membersihkan sesi HttpOnly.
    - **Kontainer Proporsional:** Lebar header dibatasi secara elegan dengan `max-w-[1440px] mx-auto` agar sejajar dengan batas konten utama pada layar lebar.
 2. **Sidebar Menu Terpadu:**
    - **Aktivitas Utama:**
@@ -101,14 +101,14 @@ Setiap halaman wajib mengimplementasikan 5 keadaan visual:
 ### 9. Antarmuka Ekspor Data Workspace & Privasi (`ExportDrawer` & `/settings?tab=data`)
 - **Pola Drawer Slide-Over:** Menggunakan komponen `ExportDrawer` yang konsisten dari sisi kanan layar, dengan fokus otomatis ke input kata sandi jika terjadi kesalahan.
 - **Transparansi Kebijakan Retensi:** Kartu informasi retensi hari (`content_days`, `row_days`, `audit_days`) ditampilkan di tab Data & Privasi untuk seluruh anggota tim, mengedukasi batas masa simpan data.
-- **Katalog Ekspor & Kontekstual:** Kartu ekspor di tab Data & Privasi serta tombol kontekstual pada halaman Pesan/Chats, Kontak, Audit Logs, dan Tim untuk peran OWNER dan ADMIN.
+- **Katalog Ekspor & Kontekstual:** Kartu ekspor di tab Data & Privasi serta tombol kontekstual pada halaman Pesan/Chats, Kontak, Audit Logs, dan Tim untuk peran OWNER.
 - **Pilihan Format & Keamanan Formula:** Pilihan format CSV (dengan label anti-formula injection `= + - @`) dan NDJSON (dengan manifest baris akhir).
 - **Pemilih Rentang Tanggal Cepat:** Tombol preset "30 Hari Terakhir", "Bulan Ini", "Bulan Lalu", dan "7 Hari" dengan validasi interaktif tidak melebihi `max_span_days`.
 - **Indikator Streaming & Tombol Batal:** Menampilkan byte terunduh secara dinamis (`formatBytes`) dan tombol Batal ber-`AbortController` yang menghentikan transmisi dan memicu pencatatan audit `aborted` di server.
 - **Pemeriksaan Kelengkapan Berkas:** Pengujian otomatis `_manifest.rows` pada NDJSON dan baris data CSV terhadap header `X-Export-Rows` sebelum berkas diserahkan ke sistem unduhan peramban.
 
 ### 10. Antarmuka Notifikasi Alarm Workspace (`/settings?tab=notifications` - ADR-049)
-- **Akses Eksklusif OWNER/ADMIN:** Tab Notifikasi dilindungi pembatasan peran di tingkat navigasi tab dan komponen; pengguna unauthorized disajikan kartu "Akses Dibatasi".
+- **Akses Eksklusif OWNER:** Tab Notifikasi dilindungi pembatasan peran di tingkat navigasi tab dan komponen; pengguna unauthorized disajikan kartu "Akses Dibatasi".
 - **Banner Status Operator:** Jika operator menonaktifkan fitur alarm (`catalog.enabled === false`), banner peringatan ramah ditampilkan di bagian atas tab dan seluruh tombol modifikasi (tulis) dinonaktifkan secara otomatis tanpa menyembunyikan konfigurasi yang sudah ada.
 - **Kanal Notifikasi Multi-Platform:** Menampilkan daftar kartu kanal (Telegram bot dan Slack/Discord webhook), petunjuk target 4 digit terakhir (`••••abcd`), tombol aktifkan/nonaktifkan instan, tombol ganti target, dan hapus kanal berkonfirmasi kata sandi.
 - **Indikator Kuota Kanal Dinamis:** Menampilkan rasio pemakaian kanal terhadap kuota maksimum server (`max_channels`) tanpa nilai tebakan, serta menonaktifkan tombol tambah saat kuota penuh.

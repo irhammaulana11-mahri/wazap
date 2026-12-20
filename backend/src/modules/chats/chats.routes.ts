@@ -5,9 +5,9 @@ import { requireAccess } from '../identity/guard.js';
 import type { ChatService } from './chats.service.js';
 
 import type { RouteContract } from '../../http/openapi/types.js';
-const PageSchema = z.object({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
+const PageSchema = z.strictObject({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
 const ChatsQuery = PageSchema.extend({ session_id: z.uuid().optional() });
-const IdParam = z.object({ chatId: z.string().max(64) });
+const IdParam = z.strictObject({ chatId: z.string().max(64) });
 
 export interface ChatRoutesOpts {
   chats: ChatService;

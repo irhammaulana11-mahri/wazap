@@ -17,9 +17,9 @@ const PatchSchema = z.strictObject({
   events: Events.optional(),
   active: z.boolean().optional(),
 }).refine((v) => Object.keys(v).length > 0, 'minimal satu field');
-const PageSchema = z.object({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
+const PageSchema = z.strictObject({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
 const DeliveriesQuery = PageSchema.extend({ status: z.enum(['PENDING', 'DELIVERED', 'DEAD']).optional() });
-const IdParam = z.object({ webhookId: z.string().max(64) });
+const IdParam = z.strictObject({ webhookId: z.string().max(64) });
 const DeliveryParam = IdParam.extend({ deliveryId: z.string().max(64) });
 
 export interface WebhookRoutesOpts {

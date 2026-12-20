@@ -44,3 +44,13 @@ test('SEO: robots.txt dan sitemap.xml memuat beranda', () => {
   assert.match(raw('public/sitemap.xml'), /<loc>https:\/\/wazap\.bolinggo\.org\/<\/loc>/);
   assert.ok(fs.existsSync(root + 'public/logo-wazap.jpeg'));
 });
+
+test('halaman besar dimuat lazy dan rute dibungkus Suspense (AUD-004)', () => {
+  const app = strip(raw('src/App.tsx'));
+  for (const n of ['BlastPage', 'SettingsPage', 'PlatformWorkspacesPage', 'AuditLogsPage']) {
+    assert.match(app, new RegExp(`const ${n} = lazy\\(\\(\\) => import\\('\\./pages/`), n);
+    assert.doesNotMatch(app, new RegExp(`import \\{ ${n} \\} from`), n);
+  }
+  assert.match(app, /<Suspense fallback=[\s\S]*<Routes>[\s\S]*<\/Routes>\s*<\/Suspense>/);
+  for (const n of ['LoginPage', 'LandingPage', 'DashboardPage']) assert.match(app, new RegExp(`import \\{ ${n} \\} from`), `${n} tetap eager`);
+});

@@ -44,7 +44,7 @@ frontend/src/
 │   ├── TeamPage.tsx       # Anggota tim, matriks peran, dialog undang tanpa email (link, QR klien, WhatsApp)
 │   ├── UsagePage.tsx      # Grafik time-series bar chart /usage/messages (tz=Asia/Jakarta), kartu progress kuota
 │   ├── SettingsPage.tsx   # Konfigurasi batas kuota tenant (khusus OWNER), dibatasi minimums dan ceilings
-│   ├── AuditLogsPage.tsx  # Pemantauan log audit aktivitas administratif untuk OWNER & ADMIN
+│   ├── AuditLogsPage.tsx  # Pemantauan log audit aktivitas administratif untuk OWNER
 │   ├── LoginPage.tsx      # Autentikasi email + password, pemrosesan single-flight refresh
 │   ├── RegisterPage.tsx   # Pendaftaran email + password (min 10) + tenant_name
 │   └── InviteAcceptPage.tsx # Validasi token undangan, registrasi anggota baru, auto switch workspace
@@ -85,4 +85,4 @@ frontend/src/
    - **Uji Kirim Sinkron & Live Status:** Uji kirim kanal (`POST /alerts/channels/:id/test`) menyajikan umpan balik langsung via `aria-live="polite"` dengan memeriksa nilai boolean `data.ok` (bukan hanya HTTP 200). Kegagalan memetakan rincian kode status HTTP (401/403/404) dan galat jaringan (TIMEOUT, DNS_FAILED).
    - **Pencegahan Brute-Force & Penanganan Galat:** Galat `403 INVALID_PASSWORD` mempertahankan posisi dialog dan mengembalikan auto-fokus ke kolom kata sandi. Galat `429 RATE_LIMITED` mengekstrak header `Retry-After` untuk menampilkan hitung mundur waktu tunggu interaktif. Seluruh galat menyajikan kotak `request_id` kecil dengan tombol salin cepat.
    - **Aksesibilitas Form Penuh:** Modal menggunakan `role="dialog"` dan `aria-modal="true"`, seluruh label terhubung eksplisit dengan `htmlFor`, fokus keyboard terjebak di dalam dialog (Tab & Shift+Tab), tombol Esc menutup modal, dan fokus dikembalikan ke elemen pemicu saat dialog ditutup. Sakelar aktif menerapkan `role="switch"` dan `aria-checked`.
-   - **Isolasi Peran OWNER/ADMIN:** Tab Notifikasi di `SettingsPage.tsx` (`?tab=notifications`) hanya dapat dilihat dan diakses oleh peran OWNER dan ADMIN. Pengguna dengan peran lain disajikan peringatan "Akses Dibatasi".
+   - **Isolasi Peran OWNER:** Tab Notifikasi di `SettingsPage.tsx` (`?tab=notifications`) hanya dapat dilihat dan diakses oleh peran OWNER. Pengguna dengan peran lain disajikan peringatan "Akses Dibatasi".

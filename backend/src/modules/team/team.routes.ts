@@ -8,14 +8,14 @@ import type { TeamActor, TeamService } from './team.service.js';
 
 import type { RouteContract } from '../../http/openapi/types.js';
 const Role = z.enum(['OWNER', 'MEMBER', 'VIEWER']);
-const PageSchema = z.object({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
+const PageSchema = z.strictObject({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
 const PatchSchema = z.strictObject({ role: Role.optional(), status: z.enum(['ACTIVE', 'SUSPENDED']).optional() })
   .refine((v) => v.role !== undefined || v.status !== undefined, 'minimal satu field (role atau status)');
 const InviteSchema = z.strictObject({ email: z.email().max(254), role: Role.default('MEMBER') });
 const AcceptSchema = z.strictObject({ token: z.string().min(10).max(200) });
 const InvList = PageSchema.extend({ status: z.enum(['PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED']).optional() });
-const UserParam = z.object({ userId: z.string().max(64) });
-const IdParam = z.object({ invitationId: z.string().max(64) });
+const UserParam = z.strictObject({ userId: z.string().max(64) });
+const IdParam = z.strictObject({ invitationId: z.string().max(64) });
 
 export interface TeamRoutesOpts {
   team: TeamService;

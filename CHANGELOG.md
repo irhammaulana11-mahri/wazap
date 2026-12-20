@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased --- Perbaikan hasil audit Codex (2026-12-20)
+
+-   AUD-001: membatalkan kampanye Blasting kini ikut membatalkan job antrean yang masih PENDING (penerima SKIPPED); job yang sudah diklaim engine mengikuti hasil antrean.
+-   AUD-002: seluruh skema query/path request memakai `strictObject`; key asing kini ditolak 400 `VALIDATION_ERROR` (sebelumnya dibuang diam-diam).
+-   AUD-003: dokumen aktif tidak lagi menyebut peran workspace ADMIN (dihapus ADR-053).
+-   AUD-004: halaman besar dimuat lazy; chunk awal frontend 1.155 kB -> 482 kB.
+
 ## Unreleased --- Landing page publik (2026-12-20)
 
 -   Frontend: `/` menampilkan landing page untuk tamu (fitur, contoh API, tautan `/docs`, bagian Konsultasi & Sawer dengan nomor milik pemilik, pemilih tema Otomatis/Terang/Gelap); pengguna yang sudah masuk tetap langsung ke dashboard. Rute duplikat `/landing` dihapus. `robots.txt` dan `sitemap.xml` memuat `/`.

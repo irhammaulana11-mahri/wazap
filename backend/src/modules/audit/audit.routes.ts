@@ -6,7 +6,7 @@ import type { AuditService } from './audit.service.js';
 
 import type { RouteContract } from '../../http/openapi/types.js';
 const Iso = z.iso.datetime({ offset: true });
-const ListQ = z.object({
+const ListQ = z.strictObject({
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(100).default(20),
   action: z.string().regex(/^[a-z_]+\.[a-z_]+$/).max(48).optional(),

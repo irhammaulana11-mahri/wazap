@@ -6,9 +6,9 @@ import { requireAccess } from '../identity/guard.js';
 import type { RouteContract } from '../../http/openapi/types.js';
 import type { MediaService } from './media.service.js';
 
-const PageSchema = z.object({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
+const PageSchema = z.strictObject({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
 const UploadQuery = z.strictObject({ filename: z.string().trim().min(1).max(200) });
-const IdParam = z.object({ id: z.string().max(64) });
+const IdParam = z.strictObject({ id: z.string().max(64) });
 
 export interface MediaRoutesOpts {
   media: MediaService;

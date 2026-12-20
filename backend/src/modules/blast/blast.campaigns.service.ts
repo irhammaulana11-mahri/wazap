@@ -147,12 +147,22 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
       });
     },
 
-    /** DRAFT/RUNNING/PAUSED -> CANCELLED. Penerima yang belum diproses menjadi SKIPPED; pesan yang sudah masuk antrean tetap diproses engine. */
+    /**
+     * DRAFT/RUNNING/PAUSED -> CANCELLED. Penerima yang belum diproses menjadi SKIPPED. Job antrean yang masih PENDING (belum diklaim engine)
+     * ikut dibatalkan atomik (sama seperti `POST /messages/:id/cancel`) dan penerimanya SKIPPED; job yang sudah diklaim/diserahkan tidak bisa
+     * ditarik kembali dan mengikuti hasil antrean (ADR-016).
+     */
     async cancel(a: BlastActor, id: string) {
       return db.tx(ctxOf(a), async (c) => {
         const r = await lockCampaign(c, a.tenantId, id);
         if (!['DRAFT', 'RUNNING', 'PAUSED'].includes(r.status)) throw invalidState(r, 'dibatalkan');
-        await c.query(`UPDATE blast_recipients SET status = 'SKIPPED', error_code = 'CAMPAIGN_CANCELLED', processed_at = now() WHERE campaign_id = $1 AND status = 'PENDING'`, [id]);
+        await c.query(
+          `WITH pulled AS (
+             UPDATE message_queue q SET status = 'CANCELLED', last_error_code = 'CANCELLED_BY_CLIENT', completed_at = now()
+              WHERE q.tenant_id = $2 AND q.status = 'PENDING' AND q.id IN (SELECT queue_job_id FROM blast_recipients WHERE campaign_id = $1 AND status = 'QUEUED' AND queue_job_id IS NOT NULL)
+              RETURNING q.id)
+           UPDATE blast_recipients SET status = 'SKIPPED', error_code = 'CAMPAIGN_CANCELLED', processed_at = now()
+            WHERE campaign_id = $1 AND (status = 'PENDING' OR queue_job_id IN (SELECT id FROM pulled))`, [id, a.tenantId]);
         await recountCampaign(c, id);
         const u = (await c.query(`UPDATE blast_campaigns SET status = 'CANCELLED', pause_reason = NULL, completed_at = now() WHERE id = $1 RETURNING *`, [id])).rows[0];
         await auditBlast(c, a, 'blast.campaign_cancelled', 'blast_campaign', id, { name: r.name, skipped: u.skipped_count });

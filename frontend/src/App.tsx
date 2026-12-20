@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -9,26 +9,9 @@ import { ThemeProvider } from './context/ThemeContext';
 import { MainLayout } from './components/layout/MainLayout';
 
 import { DashboardPage } from './pages/DashboardPage';
-import { ConnectionsPage } from './pages/ConnectionsPage';
-import { MediaPage } from './pages/MediaPage';
-import { SessionsPage } from './pages/SessionsPage';
-import { MessagesPage } from './pages/MessagesPage';
-import { WebhooksPage } from './pages/WebhooksPage';
-import { ApiKeysPage } from './pages/ApiKeysPage';
-import { ContactsPage } from './pages/ContactsPage';
-import { ChatsPage } from './pages/ChatsPage';
-import { BlastPage } from './pages/BlastPage';
-import { UsagePage } from './pages/UsagePage';
-import { TeamPage } from './pages/TeamPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { AuditLogsPage } from './pages/AuditLogsPage';
-import { ProfilePage } from './pages/ProfilePage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
-import { InviteAcceptPage } from './pages/InviteAcceptPage';
-import { JoinPage } from './pages/JoinPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
-import { RestoreWorkspacePage } from './pages/RestoreWorkspacePage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { LandingPage } from './pages/LandingPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -36,12 +19,31 @@ import { NotFoundPage } from './pages/NotFoundPage';
 // Platform Admin Modules (ADR-054)
 import { platformSession } from './services/platformApi';
 import { PlatformLayout } from './components/platform/PlatformLayout';
-import { PlatformLoginPage } from './pages/platform/PlatformLoginPage';
-import { PlatformWorkspacesPage } from './pages/platform/PlatformWorkspacesPage';
-import { PlatformWorkspaceDetailPage } from './pages/platform/PlatformWorkspaceDetailPage';
-import { PlatformDefaultsPage } from './pages/platform/PlatformDefaultsPage';
-import { PlatformAuditPage } from './pages/platform/PlatformAuditPage';
-import { PlatformBackupPage } from './pages/platform/PlatformBackupPage';
+
+// Halaman besar dimuat saat dibutuhkan (AUD-004) agar bundle awal kecil.
+const ConnectionsPage = lazy(() => import('./pages/ConnectionsPage').then((m) => ({ default: m.ConnectionsPage })));
+const MediaPage = lazy(() => import('./pages/MediaPage').then((m) => ({ default: m.MediaPage })));
+const SessionsPage = lazy(() => import('./pages/SessionsPage').then((m) => ({ default: m.SessionsPage })));
+const MessagesPage = lazy(() => import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
+const WebhooksPage = lazy(() => import('./pages/WebhooksPage').then((m) => ({ default: m.WebhooksPage })));
+const ApiKeysPage = lazy(() => import('./pages/ApiKeysPage').then((m) => ({ default: m.ApiKeysPage })));
+const ContactsPage = lazy(() => import('./pages/ContactsPage').then((m) => ({ default: m.ContactsPage })));
+const ChatsPage = lazy(() => import('./pages/ChatsPage').then((m) => ({ default: m.ChatsPage })));
+const BlastPage = lazy(() => import('./pages/BlastPage').then((m) => ({ default: m.BlastPage })));
+const UsagePage = lazy(() => import('./pages/UsagePage').then((m) => ({ default: m.UsagePage })));
+const TeamPage = lazy(() => import('./pages/TeamPage').then((m) => ({ default: m.TeamPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const AuditLogsPage = lazy(() => import('./pages/AuditLogsPage').then((m) => ({ default: m.AuditLogsPage })));
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const InviteAcceptPage = lazy(() => import('./pages/InviteAcceptPage').then((m) => ({ default: m.InviteAcceptPage })));
+const JoinPage = lazy(() => import('./pages/JoinPage').then((m) => ({ default: m.JoinPage })));
+const RestoreWorkspacePage = lazy(() => import('./pages/RestoreWorkspacePage').then((m) => ({ default: m.RestoreWorkspacePage })));
+const PlatformLoginPage = lazy(() => import('./pages/platform/PlatformLoginPage').then((m) => ({ default: m.PlatformLoginPage })));
+const PlatformWorkspacesPage = lazy(() => import('./pages/platform/PlatformWorkspacesPage').then((m) => ({ default: m.PlatformWorkspacesPage })));
+const PlatformWorkspaceDetailPage = lazy(() => import('./pages/platform/PlatformWorkspaceDetailPage').then((m) => ({ default: m.PlatformWorkspaceDetailPage })));
+const PlatformDefaultsPage = lazy(() => import('./pages/platform/PlatformDefaultsPage').then((m) => ({ default: m.PlatformDefaultsPage })));
+const PlatformAuditPage = lazy(() => import('./pages/platform/PlatformAuditPage').then((m) => ({ default: m.PlatformAuditPage })));
+const PlatformBackupPage = lazy(() => import('./pages/platform/PlatformBackupPage').then((m) => ({ default: m.PlatformBackupPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -107,6 +109,7 @@ const AppRoutes: React.FC = () => {
   const { isAuthenticated } = useAuth();
 
   return (
+    <Suspense fallback={<div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-500 text-sm">Memuat halaman...</div>}>
     <Routes>
       {/* Public routes */}
       <Route
@@ -174,6 +177,7 @@ const AppRoutes: React.FC = () => {
 
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
+    </Suspense>
   );
 };
 

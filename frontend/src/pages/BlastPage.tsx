@@ -1906,7 +1906,7 @@ export const BlastPage: React.FC = () => {
 
                     {lidOnlyContactsCount > 0 && (
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {lidOnlyContactsCount} kontak hanya-LID (tanpa nomor telepon) otomatis dilewati.
+                        {lidOnlyContactsCount} kontak tanpa nomor tidak dapat dipilih (otomatis dilewati).
                       </p>
                     )}
 

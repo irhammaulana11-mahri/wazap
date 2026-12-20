@@ -317,11 +317,15 @@ export interface GroupListMeta {
   sync_error: string | null;
 }
 
+export type ContactSource = 'chat' | 'group' | 'both';
+
 export interface ContactItem {
   phone: string | null;
-  name: string;
+  lid: string | null;
+  name: string | null;
   last_message_at: string | null;
   chats: number;
+  source: ContactSource;
 }
 
 export interface WebhookItem {

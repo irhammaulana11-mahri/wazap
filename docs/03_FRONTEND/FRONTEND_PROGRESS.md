@@ -63,6 +63,21 @@
   - `npm --prefix frontend run build`: Kompilasi TypeScript strict dan bundling produksi Vite sukses tanpa error (0 errors).
   - Endpoint `POST /api/v1/auth/register` dan `GET /health` terverifikasi berfungsi sempurna terhadap backend server.
 
+## 2026-12-20 — Asal Kontak & Penanganan Nomor Disembunyikan di Halaman Kontak (Lanjutan ADR-068)
+- **Status:** `REVIEW` (Build & tes statis lulus; menunggu pemeriksaan visual di peramban dengan data 3 jenis `source` + `phone = null`)
+- **Files created/changed:**
+  - `frontend/src/types/index.ts` (`ContactItem`: `phone: string | null`, `lid: string | null`, `name: string | null`, `source: 'chat' | 'group' | 'both'`)
+  - `frontend/src/services/api.ts` (`getContacts(page, page_size, source?)`)
+  - `frontend/src/pages/ContactsPage.tsx` (lencana asal, filter API + URL `?source=`, penanganan `phone = null`, tombol aksi nonaktif untuk tanpa nomor, teks bantu grup kosong)
+  - `frontend/src/pages/BlastPage.tsx` (penjelasan kontak tanpa nomor tidak dapat dipilih)
+  - `backend/test/frontend-contacts-source.test.ts` (4 tes penerimaan)
+- **Commands/tests executed and results:**
+  - `cd frontend && npm run build`: lulus (0 errors).
+  - `cd backend && node --import tsx --test test/frontend-*.test.ts test/docs.test.ts`: lulus.
+- **Known limitations:** Pemeriksaan visual langsung di peramban (desktop & 360 px, mode terang/gelap) dengan data nyata 3 jenis `source` + `phone = null` belum dilakukan dari lingkungan sandbox.
+- **Blockers:** Tidak ada.
+- **Next recommended task:** Pemeriksaan visual di peramban lalu commit/rilis.
+
 ## 2026-12-20 — Fitur Blasting Pesan & Media Multi-Sesi (Fase 5–6, ADR-069)
 - **Status:** `REVIEW` (Fase 5 `DONE`, audit & perbaikan F1–F4 selesai; menunggu uji visual peramban & 1 uji kirim nyata untuk menutup Fase 6)
 - **Files created/changed:**

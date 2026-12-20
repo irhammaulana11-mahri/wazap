@@ -16,6 +16,11 @@
 -   Frontend: `/` menampilkan landing page untuk tamu (fitur, contoh API, tautan `/docs`, bagian Konsultasi & Sawer dengan nomor milik pemilik, pemilih tema Otomatis/Terang/Gelap); pengguna yang sudah masuk tetap langsung ke dashboard. Rute duplikat `/landing` dihapus. `robots.txt` dan `sitemap.xml` memuat `/`.
 -   Tes: `frontend-landing.test.ts`.
 
+## Unreleased --- Asal kontak di halaman Kontak (2026-12-20)
+
+-   Frontend (lanjutan ADR-068): `ContactItem` memuat `source`/`lid`/`phone: string | null`; `api.getContacts` mendukung filter `source`; `ContactsPage` menampilkan lencana asal (`Chat`, `Grup`, `Chat & Grup`), filter API tersinkronisasi URL `?source=`, pesan `"Nomor disembunyikan WhatsApp"` + avatar fallback & tombol kirim nonaktif untuk `phone = null`, serta teks bantu saat filter Grup kosong. `BlastPage` memperjelas kontak tanpa nomor tidak dapat dipilih.
+-   Tes: `frontend-contacts-source.test.ts` (4) + seluruh suite `frontend-*.test.ts` & `docs.test.ts`; `frontend` build bersih.
+
 ## Unreleased --- Blasting pesan dan media: frontend & finalisasi (2026-12-20)
 
 -   Frontend (ADR-069, Fase 5–6): halaman `/blast` (3 tab: Kampanye, Template Pesan, Pengaturan Blasting), wizard kampanye 3 langkah (kontak tersimpan berpaginasi + nomor manual, template acak teks/media, multi-sesi, jeda acak min 10 dtk, jam operasional & zona waktu IANA kustom, estimasi durasi & peringatan risiko Baileys), drawer penerima berfilter, indikator "Di luar jam operasional", pembatasan `VIEWER`, dan 8 label aksi audit `blast.*`.

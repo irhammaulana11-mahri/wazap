@@ -554,8 +554,9 @@ export const api = {
     return { data: res.data, meta: res.meta };
   },
 
-  getContacts: async (page = 1, page_size = 20) => {
+  getContacts: async (page = 1, page_size = 20, source?: 'chat' | 'group') => {
     const q = new URLSearchParams({ page: String(page), page_size: String(page_size) });
+    if (source) q.set('source', source);
     const res = await request<ApiResponse<ContactItem[]>>(`/api/v1/contacts?${q.toString()}`);
     return { data: res.data, meta: res.meta };
   },

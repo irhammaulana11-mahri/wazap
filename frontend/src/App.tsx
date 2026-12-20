@@ -30,6 +30,7 @@ import { JoinPage } from './pages/JoinPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { RestoreWorkspacePage } from './pages/RestoreWorkspacePage';
 import { PrivacyPage } from './pages/PrivacyPage';
+import { LandingPage } from './pages/LandingPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 // Platform Admin Modules (ADR-054)
@@ -70,6 +71,28 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return <>{children}</>;
 };
 
+const HomeEntry: React.FC = () => {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-500 text-sm">
+        Memverifikasi sesi gateway...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LandingPage />;
+  }
+
+  return (
+    <SocketProvider>
+      <MainLayout />
+    </SocketProvider>
+  );
+};
+
 const PlatformProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const isPlatformAuth = !!platformSession.get();
 
@@ -99,6 +122,7 @@ const AppRoutes: React.FC = () => {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/restore-workspace" element={<RestoreWorkspacePage />} />
       <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/landing" element={<LandingPage />} />
 
       {/* Platform Admin Routes */}
       <Route path="/platform/login" element={<PlatformLoginPage />} />
@@ -118,6 +142,11 @@ const AppRoutes: React.FC = () => {
         <Route path="backup" element={<PlatformBackupPage />} />
       </Route>
 
+      {/* Root: Landing page for guests, Dashboard for signed-in users */}
+      <Route path="/" element={<HomeEntry />}>
+        <Route index element={<DashboardPage />} />
+      </Route>
+
       {/* Protected customer routes */}
       <Route
         element={
@@ -128,7 +157,6 @@ const AppRoutes: React.FC = () => {
           </ProtectedRoute>
         }
       >
-        <Route path="/" element={<DashboardPage />} />
         <Route path="/connections" element={<ConnectionsPage />} />
         <Route path="/media" element={<MediaPage />} />
         <Route path="/sessions" element={<Navigate to="/connections?tab=sessions" replace />} />

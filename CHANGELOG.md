@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased --- Blasting pesan dan media: frontend (2026-12-20)
+## Unreleased --- Blasting pesan dan media: frontend & finalisasi (2026-12-20)
 
--   Frontend (ADR-069, Fase 5): halaman `/blast` (3 tab: Kampanye, Template Pesan, Pengaturan Blasting), wizard kampanye 3 langkah (kontak tersimpan + nomor manual, template acak teks/media, multi-sesi, jeda acak min 10 dtk, jam operasional, estimasi durasi & peringatan risiko Baileys), drawer penerima berfilter, indikator "Di luar jam operasional", pembatasan `VIEWER`, dan 8 label aksi audit `blast.*`.
--   Tes: `frontend-blast.test.ts` (4) + seluruh suite `frontend-*.test.ts` (98/98 lulus); `frontend` build bersih.
+-   Frontend (ADR-069, Fase 5–6): halaman `/blast` (3 tab: Kampanye, Template Pesan, Pengaturan Blasting), wizard kampanye 3 langkah (kontak tersimpan berpaginasi + nomor manual, template acak teks/media, multi-sesi, jeda acak min 10 dtk, jam operasional & zona waktu IANA kustom, estimasi durasi & peringatan risiko Baileys), drawer penerima berfilter, indikator "Di luar jam operasional", pembatasan `VIEWER`, dan 8 label aksi audit `blast.*`.
+-   `/docs` publik (`#blasting`) terverifikasi lengkap; perbaikan hasil audit frontend F1–F4 selesai.
+-   Tes: `frontend-blast.test.ts` (4) + seluruh suite `frontend-*.test.ts` (98/98 lulus); `backend` typecheck & `frontend` build bersih.
 
 ## Unreleased --- Blasting pesan dan media: backend (2026-12-20)
 

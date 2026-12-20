@@ -179,6 +179,11 @@ const countManualLines = (raw: string): number => {
   return total;
 };
 
+const getTimezoneOptions = (current: string): string[] =>
+  current && !TIMEZONE_OPTIONS.includes(current)
+    ? [current, ...TIMEZONE_OPTIONS]
+    : TIMEZONE_OPTIONS;
+
 const validateSettingsForm = (form: PutBlastSettingsBody): string | null => {
   if (form.delay_min_sec < 10) {
     return 'Jeda minimal pengiriman harus paling sedikit 10 detik.';
@@ -195,10 +200,7 @@ const validateSettingsForm = (form: PutBlastSettingsBody): string | null => {
   ) {
     return 'Batas penerima per kampanye harus antara 1 sampai 2000.';
   }
-  if (
-    form.quiet_hours_enabled &&
-    form.send_window_start === form.send_window_end
-  ) {
+  if (form.send_window_start === form.send_window_end) {
     return 'Jam mulai dan jam selesai operasional tidak boleh sama.';
   }
   if (!form.timezone.trim()) {
@@ -270,6 +272,7 @@ export const BlastPage: React.FC = () => {
   const [wizName, setWizName] = useState('');
   const [wizAllContacts, setWizAllContacts] = useState(false);
   const [wizSelectedPhones, setWizSelectedPhones] = useState<string[]>([]);
+  const [wizContactsPage, setWizContactsPage] = useState(1);
   const [wizContactSearch, setWizContactSearch] = useState('');
   const [wizManualText, setWizManualText] = useState('');
   const [wizSessionIds, setWizSessionIds] = useState<string[]>([]);
@@ -305,6 +308,11 @@ export const BlastPage: React.FC = () => {
     queryFn: () => api.listBlastTemplates(templatesPage, 50),
   });
 
+  const allTemplatesQuery = useQuery({
+    queryKey: ['blast-templates-all'],
+    queryFn: () => api.listBlastTemplates(1, 100),
+  });
+
   const settingsQuery = useQuery({
     queryKey: ['blast-settings'],
     queryFn: () => api.getBlastSettings(),
@@ -322,8 +330,8 @@ export const BlastPage: React.FC = () => {
   });
 
   const contactsQuery = useQuery({
-    queryKey: ['blast-wizard-contacts'],
-    queryFn: () => api.getContacts(1, 100),
+    queryKey: ['blast-wizard-contacts', wizContactsPage],
+    queryFn: () => api.getContacts(wizContactsPage, 100),
     enabled: wizardOpen,
   });
 
@@ -362,9 +370,10 @@ export const BlastPage: React.FC = () => {
 
   const sessions = sessionsQuery.data || [];
   const templates = templatesQuery.data?.items || [];
+  const allTemplates = allTemplatesQuery.data?.items || templates;
   const activeTemplates = useMemo(
-    () => templates.filter((t) => t.is_active),
-    [templates]
+    () => allTemplates.filter((t) => t.is_active),
+    [allTemplates]
   );
   const mediaItems = mediaQuery.data?.items || [];
   const mediaById = useMemo(
@@ -376,11 +385,13 @@ export const BlastPage: React.FC = () => {
     [sessions]
   );
   const templateById = useMemo(
-    () => new Map(templates.map((t) => [t.id, t])),
-    [templates]
+    () => new Map(allTemplates.map((t) => [t.id, t])),
+    [allTemplates]
   );
 
   const rawContacts = contactsQuery.data?.data || [];
+  const contactsTotal = (contactsQuery.data?.meta as { total?: number } | undefined)?.total ?? rawContacts.length;
+  const contactsTotalPages = Math.max(1, Math.ceil(contactsTotal / 100));
   const phoneContacts = useMemo(
     () => rawContacts.filter((c) => Boolean(c.phone && c.phone.trim())),
     [rawContacts]
@@ -482,6 +493,7 @@ export const BlastPage: React.FC = () => {
           : 'Template pesan berhasil dibuat.'
       );
       queryClient.invalidateQueries({ queryKey: ['blast-templates'] });
+      queryClient.invalidateQueries({ queryKey: ['blast-templates-all'] });
     },
     onError: (err: any) => {
       setTplError(mapBlastError(err, 'Gagal menyimpan template pesan.'));
@@ -493,6 +505,7 @@ export const BlastPage: React.FC = () => {
     onSuccess: () => {
       showToast('success', 'Template pesan berhasil dihapus.');
       queryClient.invalidateQueries({ queryKey: ['blast-templates'] });
+      queryClient.invalidateQueries({ queryKey: ['blast-templates-all'] });
       queryClient.invalidateQueries({ queryKey: ['blast-settings'] });
     },
     onError: (err: any) => {
@@ -609,6 +622,7 @@ export const BlastPage: React.FC = () => {
     setWizName('');
     setWizAllContacts(false);
     setWizSelectedPhones([]);
+    setWizContactsPage(1);
     setWizContactSearch('');
     setWizManualText('');
     setWizSessionIds(s?.session_ids || []);
@@ -632,13 +646,13 @@ export const BlastPage: React.FC = () => {
 
   const estimatedRecipientCount = useMemo(() => {
     const contactPart = wizAllContacts
-      ? phoneContacts.length
+      ? contactsTotal
       : wizSelectedPhones.length;
     const manualPart = countManualLines(wizManualText);
     return Math.min(wizMaxSendLimit, contactPart + manualPart);
   }, [
     wizAllContacts,
-    phoneContacts.length,
+    contactsTotal,
     wizSelectedPhones.length,
     wizManualText,
     wizMaxSendLimit,
@@ -1467,11 +1481,7 @@ export const BlastPage: React.FC = () => {
                     </label>
                     <select
                       disabled={isViewer}
-                      value={
-                        TIMEZONE_OPTIONS.includes(settingsForm.timezone)
-                          ? settingsForm.timezone
-                          : 'Asia/Jakarta'
-                      }
+                      value={settingsForm.timezone}
                       onChange={(e) =>
                         setSettingsForm((prev) => ({
                           ...prev,
@@ -1480,7 +1490,7 @@ export const BlastPage: React.FC = () => {
                       }
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
                     >
-                      {TIMEZONE_OPTIONS.map((tz) => (
+                      {getTimezoneOptions(settingsForm.timezone).map((tz) => (
                         <option key={tz} value={tz}>
                           {tz}
                         </option>
@@ -1886,7 +1896,11 @@ export const BlastPage: React.FC = () => {
                           onChange={(e) => setWizAllContacts(e.target.checked)}
                           className="rounded border-slate-300 text-emerald-600"
                         />
-                        <span>Pilih semua kontak bernomor ({phoneContacts.length})</span>
+                        <span>
+                          Pilih semua kontak bernomor (
+                          {contactsTotal > 100 ? `total ${contactsTotal} kontak` : phoneContacts.length}
+                          )
+                        </span>
                       </label>
                     </div>
 
@@ -1950,6 +1964,33 @@ export const BlastPage: React.FC = () => {
                             })
                           )}
                         </div>
+                        {contactsTotalPages > 1 && (
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+                            <span>
+                              Halaman {wizContactsPage} dari {contactsTotalPages} ({wizSelectedPhones.length} dipilih)
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={wizContactsPage <= 1}
+                                onClick={() => setWizContactsPage((p) => Math.max(1, p - 1))}
+                                className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 cursor-pointer"
+                              >
+                                <ChevronLeft className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={wizContactsPage >= contactsTotalPages}
+                                onClick={() =>
+                                  setWizContactsPage((p) => Math.min(contactsTotalPages, p + 1))
+                                }
+                                className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 cursor-pointer"
+                              >
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -2152,20 +2193,43 @@ export const BlastPage: React.FC = () => {
                           className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
                         />
                         <select
-                          value={
-                            TIMEZONE_OPTIONS.includes(wizTimezone)
-                              ? wizTimezone
-                              : 'Asia/Jakarta'
-                          }
+                          value={wizTimezone}
                           onChange={(e) => setWizTimezone(e.target.value)}
                           className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
                         >
-                          {TIMEZONE_OPTIONS.map((tz) => (
+                          {getTimezoneOptions(wizTimezone).map((tz) => (
                             <option key={tz} value={tz}>
                               {tz}
                             </option>
                           ))}
                         </select>
+                        {contactsTotalPages > 1 && (
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+                            <span>
+                              Halaman {wizContactsPage} dari {contactsTotalPages} ({wizSelectedPhones.length} dipilih)
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={wizContactsPage <= 1}
+                                onClick={() => setWizContactsPage((p) => Math.max(1, p - 1))}
+                                className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 cursor-pointer"
+                              >
+                                <ChevronLeft className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={wizContactsPage >= contactsTotalPages}
+                                onClick={() =>
+                                  setWizContactsPage((p) => Math.min(contactsTotalPages, p + 1))
+                                }
+                                className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 cursor-pointer"
+                              >
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

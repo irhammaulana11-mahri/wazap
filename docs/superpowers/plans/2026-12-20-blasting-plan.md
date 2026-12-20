@@ -1,7 +1,7 @@
 # Rencana Implementasi & Pelacak Progres: Fitur Blasting Multi-Sesi (ADR-069)
 
 - **Spesifikasi Teknis:** `docs/superpowers/specs/2026-12-20-blasting-design.md`
-- **Status Keseluruhan:** `IN_PROGRESS` (Fase 0-5 selesai; siap masuk Fase 6 — Verifikasi End-to-End & Dokumen Akhir)
+- **Status Keseluruhan:** `REVIEW` (Fase 0–5 `DONE`; Fase 6 otomatis & audit F1–F4 selesai, menunggu uji visual peramban & 1 uji kirim nyata)
 - **Terakhir Diperbarui:** 2026-12-20
 
 > **Panduan untuk AI Agent yang Melanjutkan:**
@@ -85,11 +85,21 @@
 - [x] Perbarui `docs/02_BACKEND/BACKEND_PROGRESS.md`, `docs/03_FRONTEND/FRONTEND_PROGRESS.md`, dan `CHANGELOG.md`.
 - [ ] Ubah status keseluruhan dokumen ini menjadi `DONE` (menunggu pemeriksaan peramban dan uji kirim nyata di bawah).
 - [x] Bagian Blasting di `/docs` publik (`backend/public/docs.html`) + tes `docs.test.ts`.
+- [x] Audit backend & frontend + perbaikan temuan frontend F1–F4 di `BlastPage.tsx` (paginasi kontak wizard & total akurat, zona waktu IANA kustom, sinkron validasi jam kirim, kueri template terpisah).
 - [ ] Pemeriksaan visual di peramban (desktop dan 360 px, terang/gelap) dengan backend aktif, dan satu uji kirim nyata ke nomor uji.
 
 ---
 
 ## Log Pengerjaan & Handoff
+
+### 2026-12-20 — Audit Backend/Frontend & Perbaikan Frontend F1–F4 (`REVIEW`)
+- **Status:** `REVIEW` (semua verifikasi otomatis hijau; 2 pemeriksaan manual Fase 6 tetap terbuka sebelum `DONE`).
+- **Dikerjakan (Antigravity):**
+  - Audit menyeluruh backend (`modules/blast/*`, `engine/blast-dispatcher.ts`, `media.service.ts`, `public/docs.html`) dan frontend (`BlastPage.tsx`, `api.ts`, `types/index.ts`, `AuditLogsPage.tsx`).
+  - Perbaikan 4 temuan frontend (F1–F4) di `frontend/src/pages/BlastPage.tsx`: paginasi kontak wizard + total akurat (`meta.total`), dukungan zona waktu IANA kustom di dropdown, sinkronisasi validasi `send_window_start === send_window_end`, dan kueri template terpisah `blast-templates-all` untuk Pengaturan & Wizard.
+- **Pemeriksaan:** `cd backend && npm run typecheck` (0 error); `cd backend && node --import tsx --test test/frontend-*.test.ts` (**98/98 lulus**); `cd frontend && npm run build` (0 error).
+- **Temuan backend untuk iterasi pasca-v1 (opsional):** pelacakan `sent_today` & `next_send_at` masih per kampanye (`blast_campaigns.session_state`), bukan global lintas kampanye paralel pada nomor pengirim yang sama.
+- **Sisa untuk menandai `DONE`:** (1) uji visual peramban desktop & 360 px (terang/gelap) dengan backend aktif; (2) 1 uji kirim nyata ke nomor uji.
 
 ### 2026-12-20 — Fase 6 (Verifikasi Akhir dan Dokumentasi) — `REVIEW`
 - **Status:** `REVIEW`: otomatis selesai, dua pemeriksaan manual belum.

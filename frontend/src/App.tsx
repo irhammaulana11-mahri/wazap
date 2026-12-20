@@ -122,7 +122,6 @@ const AppRoutes: React.FC = () => {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/restore-workspace" element={<RestoreWorkspacePage />} />
       <Route path="/privacy" element={<PrivacyPage />} />
-      <Route path="/landing" element={<LandingPage />} />
 
       {/* Platform Admin Routes */}
       <Route path="/platform/login" element={<PlatformLoginPage />} />

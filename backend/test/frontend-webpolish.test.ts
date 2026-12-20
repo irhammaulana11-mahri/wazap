@@ -39,7 +39,7 @@ test('Open Graph dan ikon lengkap', () => {
 test('robots.txt dan sitemap.xml hanya memuat halaman publik', () => {
   const r = fs.readFileSync(pub('robots.txt'), 'utf8'); for (const p of ['/api/', '/platform', '/invite', '/join']) assert.match(r, new RegExp(`Disallow: ${p}`)); assert.match(r, /Sitemap: https:\/\/wazap\.bolinggo\.org\/sitemap\.xml/);
   const locs = [...fs.readFileSync(pub('sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!.replace('https://wazap.bolinggo.org', ''));
-  assert.deepEqual(locs.sort(), ['/login', '/privacy', '/register']);
+  assert.deepEqual(locs.sort(), ['/', '/login', '/privacy', '/register']);
 });
 
 test('privasi publik, ditautkan dari login dan daftar', () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased --- Filter asal kontak (2026-12-21)
+
+-   Backend: `GET /contacts` menerima `source=chat|group` (chat = chat+both, group = group+both); key query lain tetap ditolak. Tes di `groups.test.ts`. Frontend (lencana asal, filter, kontak tanpa nomor) dikerjakan Antigravity: `docs/superpowers/plans/2026-12-21-contacts-source-frontend-handoff.md`.
+
 ## Unreleased --- Perbaikan hasil audit Codex (2026-12-20)
 
 -   AUD-001: membatalkan kampanye Blasting kini ikut membatalkan job antrean yang masih PENDING (penerima SKIPPED); job yang sudah diklaim engine mengikuti hasil antrean.

@@ -68,7 +68,7 @@ Error:
 
 ## Contacts/chats
 
--   GET `/contacts`
+-   GET `/contacts` (query: `page`, `page_size`, `source=chat|group` opsional; `chat` = chat+both, `group` = group+both; item: `phone` bisa `null`, `lid`, `source: chat|group|both`)
 -   GET `/chats`
 -   GET `/chats/:chatId/messages`
 

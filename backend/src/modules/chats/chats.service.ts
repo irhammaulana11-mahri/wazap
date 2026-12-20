@@ -45,13 +45,16 @@ export function createChatService(db: GatewayDb, opts: { countCap?: number } = {
     },
 
     /** Kontak = lawan bicara 1:1 digabung anggota grup yang diaktifkan, digabung lintas sesi dan per nomor (ADR-068). */
-    async listContacts(tenantId: string, q: { page: number; pageSize: number }) {
+    async listContacts(tenantId: string, q: { page: number; pageSize: number; source?: 'chat' | 'group' }) {
+      // source=chat mencakup chat dan both; source=group mencakup group dan both
+      const where = q.source ? `WHERE source IN ($2, 'both')` : '';
+      const args: unknown[] = q.source ? [tenantId, q.source] : [tenantId];
       return db.tx({ tenantId }, async (c) => {
-        const total = (await c.query(`${contactsCte('$1')} SELECT count(*)::int n FROM ct`, [tenantId])).rows[0].n;
+        const total = (await c.query(`${contactsCte('$1')} SELECT count(*)::int n FROM ct ${where}`, args)).rows[0].n;
         const rows = (await c.query(
-          `${contactsCte('$1')} SELECT phone, lid, name, last_message_at, chats, source FROM ct
-           ORDER BY last_message_at DESC NULLS LAST, k LIMIT $2 OFFSET $3`,
-          [tenantId, q.pageSize, (q.page - 1) * q.pageSize])).rows;
+          `${contactsCte('$1')} SELECT phone, lid, name, last_message_at, chats, source FROM ct ${where}
+           ORDER BY last_message_at DESC NULLS LAST, k LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
+          [...args, q.pageSize, (q.page - 1) * q.pageSize])).rows;
         return { rows, total };
       });
     },

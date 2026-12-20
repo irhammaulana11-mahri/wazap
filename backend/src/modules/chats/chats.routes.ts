@@ -8,6 +8,8 @@ import type { RouteContract } from '../../http/openapi/types.js';
 const PageSchema = z.strictObject({ page: z.coerce.number().int().min(1).default(1), page_size: z.coerce.number().int().min(1).max(100).default(20) });
 const ChatsQuery = PageSchema.extend({ session_id: z.uuid().optional() });
 const IdParam = z.strictObject({ chatId: z.string().max(64) });
+/** `source`: chat = pernah berchat 1:1 (chat atau both); group = anggota grup aktif (group atau both). Tanpa nilai = semua. */
+const ContactsQuery = PageSchema.extend({ source: z.enum(['chat', 'group']).optional() });
 
 export interface ChatRoutesOpts {
   chats: ChatService;
@@ -30,8 +32,8 @@ export async function chatRoutes(app: FastifyInstance, { chats, authenticate }: 
     return ok(rows, { page: q.page, page_size: q.page_size, total, chat });
   });
   app.get('/contacts', { preHandler: readContacts }, async (req) => {
-    const q = PageSchema.parse(req.query);
-    const { rows, total } = await chats.listContacts(req.auth!.tenantId, { page: q.page, pageSize: q.page_size });
+    const q = ContactsQuery.parse(req.query);
+    const { rows, total } = await chats.listContacts(req.auth!.tenantId, { page: q.page, pageSize: q.page_size, source: q.source });
     return ok(rows, { page: q.page, page_size: q.page_size, total });
   });
 }
@@ -40,5 +42,5 @@ export async function chatRoutes(app: FastifyInstance, { chats, authenticate }: 
 export const routeContracts: Record<string, RouteContract> = {
   'GET /chats': { query: ChatsQuery },
   'GET /chats/:chatId/messages': { params: IdParam, query: PageSchema },
-  'GET /contacts': { query: PageSchema },
+  'GET /contacts': { query: ContactsQuery },
 };

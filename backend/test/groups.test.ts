@@ -233,6 +233,12 @@ test('anggota grup (ADR-068): hanya grup aktif; digabung ke /contacts dengan sou
   assert.deepEqual([by('6285500001111').source, by('6285500001111').name, by('6285500001111').chats], ['both', 'Sari Chat', 1]);
   assert.deepEqual([by('6285500004444').source, by('6285500004444').name, by('6285500004444').chats, by('6285500004444').last_message_at], ['group', 'Candra', 0, null]);
   assert.deepEqual([by(null).source, by(null).lid, by(null).name], ['group', '333@lid', 'Tanpa Nomor']);
+  // Filter source: group = group + both; chat = chat + both; nilai asing ditolak.
+  const grp = (await get(tn.tok, '/contacts?source=group')).json();
+  assert.deepEqual([grp.meta.total, grp.data.length, grp.data.map((r: any) => r.source).sort()], [3, 3, ['both', 'group', 'group']]);
+  const cht = (await get(tn.tok, '/contacts?source=chat')).json();
+  assert.deepEqual([cht.meta.total, cht.data.map((r: any) => r.phone)], [1, ['6285500001111']]);
+  assert.equal((await get(tn.tok, '/contacts?source=lainnya')).statusCode, 400);
   // Anggota yang keluar dari grup hilang pada sinkron berikutnya.
   s.fake.groups[0]!.members = s.fake.groups[0]!.members!.filter((m: any) => m.phone !== '6285500004444');
   assert.equal((await send(tn.tok, 'POST', `/sessions/${s.id}/groups/sync`)).statusCode, 202);

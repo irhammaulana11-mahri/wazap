@@ -11,7 +11,7 @@ export type AuditAction =
   | 'settings.updated' | 'data.exported' | 'tenant.quota_changed' | 'tenant.suspended' | 'tenant.reactivated' | 'tenant.approved'
   | 'group.enabled' | 'group.disabled'
   | 'blast.settings_updated' | 'blast.template_created' | 'blast.template_updated' | 'blast.template_deleted'
-  | 'blast.campaign_created' | 'blast.campaign_started' | 'blast.campaign_paused' | 'blast.campaign_cancelled'
+  | 'blast.campaign_created' | 'blast.campaign_updated' | 'blast.campaign_started' | 'blast.campaign_paused' | 'blast.campaign_cancelled' | 'blast.campaign_deleted'
   | 'alert_channel.created' | 'alert_channel.updated' | 'alert_channel.deleted' | 'alert_channel.disabled' | 'alert_rule.updated';
 
 export interface AuditEntry {

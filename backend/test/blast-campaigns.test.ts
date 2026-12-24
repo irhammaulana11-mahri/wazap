@@ -343,3 +343,77 @@ test('query dengan key asing ditolak 400 VALIDATION_ERROR di rute utama (AUD-002
     assert.equal(r.json().error.code, 'VALIDATION_ERROR', u);
   }
 });
+
+test('ubah kampanye (PATCH): hanya DRAFT/PAUSED, validasi aturan, sesi/template tenant lain ditolak, VIEWER dan tenant lain ditolak, diaudit', { skip }, async () => {
+  await reset();
+  const a = await tenant(); const b = await tenant();
+  const s1 = await session(a), s2 = await session(a); const t1 = await tpl(a, 'Halo'), t2 = await tpl(a, 'Hai');
+  const c = await create(a, [s1], [t1], manual(['081111111111', '082222222222']));
+  const patch = (tok: string, id: string, body: object) => call('PATCH', `/blast/campaigns/${id}`, tok, body);
+  // DRAFT: ubah nama dan pengaturan; yang tidak dikirim tetap
+  let r = await patch(a.tok, c.id, { name: 'Baru', session_ids: [s1, s2], template_ids: [t1, t2], delay_min_sec: 15, delay_max_sec: 30, sender_strategy: 'RANDOM' });
+  assert.equal(r.statusCode, 200, r.body);
+  let d = r.json().data;
+  assert.deepEqual([d.name, d.session_ids, d.template_ids, d.delay_min_sec, d.delay_max_sec, d.sender_strategy, d.max_per_session_per_day], ['Baru', [s1, s2], [t1, t2], 15, 30, 'RANDOM', c.max_per_session_per_day]);
+  assert.equal((await campaign(a, c.id)).meta.campaign.total_recipients, 2, 'penerima tidak berubah');
+  // validasi: body kosong, key asing, jeda min > maks, jeda < 10, sesi/template tenant lain, daftar kosong
+  assert.equal((await patch(a.tok, c.id, {})).statusCode, 400);
+  assert.equal((await patch(a.tok, c.id, { status: 'RUNNING' })).statusCode, 400);
+  assert.ok([400, 422].includes((await patch(a.tok, c.id, { delay_min_sec: 40 })).statusCode), 'min > maks ditolak');
+  assert.equal((await patch(a.tok, c.id, { delay_min_sec: 5 })).statusCode, 400);
+  const sb = await session(b); const tb = await tpl(b, 'B');
+  assert.equal((await patch(a.tok, c.id, { session_ids: [sb] })).json().error.code, 'SESSION_NOT_FOUND');
+  assert.equal((await patch(a.tok, c.id, { template_ids: [tb] })).json().error.code, 'TEMPLATE_NOT_FOUND');
+  assert.equal((await patch(a.tok, c.id, { session_ids: [] })).json().error.code, 'NO_SENDER_SESSION');
+  assert.equal((await patch(a.tok, c.id, { template_ids: [] })).json().error.code, 'NO_TEMPLATE');
+  // tenant lain: 404
+  assert.equal((await patch(b.tok, c.id, { name: 'X' })).statusCode, 404);
+  // RUNNING: ditolak; PAUSED: boleh; CANCELLED: ditolak
+  await start(a, c.id); pick = () => 0;
+  assert.equal((await patch(a.tok, c.id, { name: 'X' })).json().error.code, 'INVALID_STATE');
+  await call('POST', `/blast/campaigns/${c.id}/pause`, a.tok);
+  assert.equal((await patch(a.tok, c.id, { max_per_session_per_day: 5 })).json().data.max_per_session_per_day, 5);
+  // sesi baru yang ditambahkan saat PAUSED ikut dipakai dispatcher setelah dilanjutkan
+  await patch(a.tok, c.id, { session_ids: [s2] });
+  await start(a, c.id); assert.equal(await dispatcher.runOnce(), 1);
+  assert.equal((await queue(c.id))[0].session_id, s2);
+  await call('POST', `/blast/campaigns/${c.id}/cancel`, a.tok);
+  assert.equal((await patch(a.tok, c.id, { name: 'X' })).json().error.code, 'INVALID_STATE');
+  // VIEWER ditolak, audit tercatat
+  const c2 = await create(a, [s1], [t1], manual(['083333333333']));
+  await db.tx({ tenantId: a.tenantId }, (cx: any) => cx.query(`UPDATE tenant_memberships SET role = 'VIEWER' WHERE tenant_id = $1`, [a.tenantId]));
+  assert.equal((await patch(a.tok, c2.id, { name: 'X' })).statusCode, 403);
+  assert.equal((await call('DELETE', `/blast/campaigns/${c2.id}`, a.tok)).statusCode, 403);
+  const audit = await plat(`SELECT action FROM audit_logs WHERE tenant_id = $1 AND action = 'blast.campaign_updated'`, [a.tenantId]);
+  assert.equal(audit.length, 3);
+});
+
+test('hapus kampanye (DELETE): RUNNING ditolak; penerima ikut terhapus; job PENDING dibatalkan; tenant lain 404; diaudit', { skip }, async () => {
+  await reset();
+  const a = await tenant(); const b = await tenant();
+  const s1 = await session(a); const t1 = await tpl(a, 'Halo');
+  const del = (tok: string, id: string) => call('DELETE', `/blast/campaigns/${id}`, tok);
+  const c = await create(a, [s1], [t1], manual(['081111111111', '082222222222']));
+  assert.equal((await del(b.tok, c.id)).statusCode, 404);
+  await start(a, c.id); pick = () => 0;
+  assert.equal(await dispatcher.runOnce(), 1);
+  const jobId = (await queue(c.id))[0].id;
+  assert.equal((await del(a.tok, c.id)).json().error.code, 'INVALID_STATE');
+  await call('POST', `/blast/campaigns/${c.id}/pause`, a.tok);
+  const r = await del(a.tok, c.id);
+  assert.equal(r.statusCode, 200, r.body);
+  assert.deepEqual(r.json().data, { id: c.id, deleted: true });
+  assert.equal((await call('GET', `/blast/campaigns/${c.id}`, a.tok)).statusCode, 404);
+  assert.equal((await plat('SELECT count(*)::int n FROM blast_recipients WHERE campaign_id = $1', [c.id]))[0].n, 0);
+  const job = (await plat('SELECT status, last_error_code FROM message_queue WHERE id = $1', [jobId]))[0];
+  assert.deepEqual([job.status, job.last_error_code], ['CANCELLED', 'CANCELLED_BY_CLIENT'], 'job PENDING tidak boleh terkirim setelah kampanye dihapus');
+  assert.equal(await dispatcher.runOnce(), 0);
+  assert.equal((await del(a.tok, c.id)).statusCode, 404, 'hapus dua kali');
+  // DRAFT dan CANCELLED boleh dihapus
+  const d1 = await create(a, [s1], [t1], manual(['083333333333']));
+  assert.equal((await del(a.tok, d1.id)).statusCode, 200);
+  const d2 = await create(a, [s1], [t1], manual(['084444444444']));
+  await call('POST', `/blast/campaigns/${d2.id}/cancel`, a.tok);
+  assert.equal((await del(a.tok, d2.id)).statusCode, 200);
+  assert.equal((await plat(`SELECT count(*)::int n FROM audit_logs WHERE tenant_id = $1 AND action = 'blast.campaign_deleted'`, [a.tenantId]))[0].n, 3);
+});

@@ -19,6 +19,7 @@ import {
   BlastTemplateType,
   CreateBlastCampaignBody,
   PutBlastSettingsBody,
+  UpdateBlastCampaignBody,
 } from '../types';
 import {
   Megaphone,
@@ -40,6 +41,7 @@ import {
   CheckCircle2,
   ShieldAlert,
   Search,
+  Smartphone,
 } from 'lucide-react';
 
 type BlastTab = 'campaigns' | 'templates' | 'settings';
@@ -150,7 +152,7 @@ const mapBlastError = (err: any, fallback: string): string => {
     return 'Tidak ada nomor pengirim yang sedang terhubung (CONNECTED). Hubungkan minimal 1 sesi WhatsApp terlebih dahulu.';
   }
   if (code === 'INVALID_STATE') {
-    return 'Status kampanye sudah berubah. Daftar diperbarui.';
+    return 'Status kampanye sudah berubah atau tidak mengizinkan tindakan ini. Daftar diperbarui.';
   }
   return err?.message || fallback;
 };
@@ -250,7 +252,7 @@ export const BlastPage: React.FC = () => {
   const [tplActive, setTplActive] = useState(true);
   const [tplError, setTplError] = useState('');
 
-  // Settings form state
+  // Settings form state (tanpa pilihan nomor pengirim & template default)
   const [settingsForm, setSettingsForm] = useState<PutBlastSettingsBody>({
     session_ids: [],
     template_ids: [],
@@ -266,17 +268,21 @@ export const BlastPage: React.FC = () => {
   });
   const [settingsError, setSettingsError] = useState('');
 
-  // New Campaign 3-step Wizard state
+  // 4-step Campaign Wizard state (Create & Edit)
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  const [editingCampaign, setEditingCampaign] = useState<BlastCampaignItem | null>(
+    null
+  );
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
   const [wizName, setWizName] = useState('');
+  const [wizSessionIds, setWizSessionIds] = useState<string[]>([]);
+  const [wizTemplateIds, setWizTemplateIds] = useState<string[]>([]);
+  const [wizTemplateSearch, setWizTemplateSearch] = useState('');
   const [wizAllContacts, setWizAllContacts] = useState(false);
   const [wizSelectedPhones, setWizSelectedPhones] = useState<string[]>([]);
   const [wizContactsPage, setWizContactsPage] = useState(1);
   const [wizContactSearch, setWizContactSearch] = useState('');
   const [wizManualText, setWizManualText] = useState('');
-  const [wizSessionIds, setWizSessionIds] = useState<string[]>([]);
-  const [wizTemplateIds, setWizTemplateIds] = useState<string[]>([]);
   const [wizStrategy, setWizStrategy] = useState<BlastSenderStrategy>('ROUND_ROBIN');
   const [wizDelayMin, setWizDelayMin] = useState(10);
   const [wizDelayMax, setWizDelayMax] = useState(60);
@@ -332,7 +338,7 @@ export const BlastPage: React.FC = () => {
   const contactsQuery = useQuery({
     queryKey: ['blast-wizard-contacts', wizContactsPage],
     queryFn: () => api.getContacts(wizContactsPage, 100),
-    enabled: wizardOpen,
+    enabled: wizardOpen && !editingCampaign,
   });
 
   const detailQuery = useQuery({
@@ -353,8 +359,8 @@ export const BlastPage: React.FC = () => {
     if (settingsQuery.data) {
       const s = settingsQuery.data;
       setSettingsForm({
-        session_ids: s.session_ids || [],
-        template_ids: s.template_ids || [],
+        session_ids: [],
+        template_ids: [],
         sender_strategy: s.sender_strategy,
         delay_min_sec: s.delay_min_sec,
         delay_max_sec: s.delay_max_sec,
@@ -375,6 +381,16 @@ export const BlastPage: React.FC = () => {
     () => allTemplates.filter((t) => t.is_active),
     [allTemplates]
   );
+  const filteredWizardTemplates = useMemo(() => {
+    const q = wizTemplateSearch.trim().toLowerCase();
+    if (!q) return activeTemplates;
+    return activeTemplates.filter(
+      (t) =>
+        t.name.toLowerCase().includes(q) ||
+        (t.body || '').toLowerCase().includes(q)
+    );
+  }, [activeTemplates, wizTemplateSearch]);
+
   const mediaItems = mediaQuery.data?.items || [];
   const mediaById = useMemo(
     () => new Map(mediaItems.map((m) => [m.id, m])),
@@ -390,7 +406,9 @@ export const BlastPage: React.FC = () => {
   );
 
   const rawContacts = contactsQuery.data?.data || [];
-  const contactsTotal = (contactsQuery.data?.meta as { total?: number } | undefined)?.total ?? rawContacts.length;
+  const contactsTotal =
+    (contactsQuery.data?.meta as { total?: number } | undefined)?.total ??
+    rawContacts.length;
   const contactsTotalPages = Math.max(1, Math.ceil(contactsTotal / 100));
   const phoneContacts = useMemo(
     () => rawContacts.filter((c) => Boolean(c.phone && c.phone.trim())),
@@ -452,6 +470,18 @@ export const BlastPage: React.FC = () => {
     },
   });
 
+  const deleteCampaignMutation = useMutation({
+    mutationFn: (id: string) => api.deleteBlastCampaign(id),
+    onSuccess: () => {
+      showToast('success', 'Kampanye blasting berhasil dihapus.');
+      invalidateBlast();
+    },
+    onError: (err: any) => {
+      showToast('error', mapBlastError(err, 'Gagal menghapus kampanye.'));
+      if (err?.code === 'INVALID_STATE') invalidateBlast();
+    },
+  });
+
   const createCampaignMutation = useMutation({
     mutationFn: (body: CreateBlastCampaignBody) => api.createBlastCampaign(body),
     onSuccess: (res) => {
@@ -463,6 +493,21 @@ export const BlastPage: React.FC = () => {
     },
     onError: (err: any) => {
       setWizError(mapBlastError(err, 'Gagal membuat kampanye blasting.'));
+    },
+  });
+
+  const updateCampaignMutation = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateBlastCampaignBody }) =>
+      api.updateBlastCampaign(id, body),
+    onSuccess: (res) => {
+      setWizardOpen(false);
+      setEditingCampaign(null);
+      showToast('success', `Kampanye "${res.name}" berhasil diperbarui.`);
+      invalidateBlast();
+    },
+    onError: (err: any) => {
+      setWizError(mapBlastError(err, 'Gagal memperbarui kampanye blasting.'));
+      if (err?.code === 'INVALID_STATE') invalidateBlast();
     },
   });
 
@@ -514,7 +559,12 @@ export const BlastPage: React.FC = () => {
   });
 
   const saveSettingsMutation = useMutation({
-    mutationFn: (body: PutBlastSettingsBody) => api.updateBlastSettings(body),
+    mutationFn: (body: PutBlastSettingsBody) =>
+      api.updateBlastSettings({
+        ...body,
+        session_ids: [],
+        template_ids: [],
+      }),
     onSuccess: () => {
       setSettingsError('');
       showToast('success', 'Pengaturan blasting berhasil disimpan.');
@@ -544,6 +594,20 @@ export const BlastPage: React.FC = () => {
     cancelMutation.mutate(c.id);
   };
 
+  const handleDeleteCampaign = async (c: BlastCampaignItem) => {
+    if (isViewer || c.status === 'RUNNING') return;
+    const ok = await confirm({
+      title: `Hapus kampanye "${c.name}"?`,
+      message:
+        'Kampanye dan daftar penerimanya akan dihapus permanen. Pesan yang sudah masuk antrean tetap berjalan.',
+      confirmLabel: 'Hapus Kampanye',
+      cancelLabel: 'Batal',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    deleteCampaignMutation.mutate(c.id);
+  };
+
   const openNewTemplateModal = () => {
     setEditingTemplate(null);
     setTplName('');
@@ -571,7 +635,7 @@ export const BlastPage: React.FC = () => {
     const ok = await confirm({
       title: `Hapus template "${t.name}"?`,
       message:
-        'Template yang sedang dipakai kampanye aktif tidak dapat dihapus. Jika ada di pengaturan bawaan, template akan dilepas otomatis.',
+        'Template yang sedang dipakai kampanye aktif tidak dapat dihapus.',
       confirmLabel: 'Hapus',
       cancelLabel: 'Batal',
       variant: 'danger',
@@ -597,11 +661,9 @@ export const BlastPage: React.FC = () => {
         setTplError('Isi pesan teks maksimal 4096 karakter.');
         return;
       }
-    } else {
-      if (!tplMediaId) {
-        setTplError('Pilih berkas media dari Pustaka Media.');
-        return;
-      }
+    } else if (!tplMediaId) {
+      setTplError('Pilih berkas media dari Pustaka Media.');
+      return;
     }
     saveTemplateMutation.mutate();
   };
@@ -619,14 +681,16 @@ export const BlastPage: React.FC = () => {
 
   const openCampaignWizard = () => {
     const s = settingsQuery.data;
+    setEditingCampaign(null);
     setWizName('');
+    setWizSessionIds([]);
+    setWizTemplateIds([]);
+    setWizTemplateSearch('');
     setWizAllContacts(false);
     setWizSelectedPhones([]);
     setWizContactsPage(1);
     setWizContactSearch('');
     setWizManualText('');
-    setWizSessionIds(s?.session_ids || []);
-    setWizTemplateIds(s?.template_ids || []);
     setWizStrategy(s?.sender_strategy || 'ROUND_ROBIN');
     setWizDelayMin(s?.delay_min_sec ?? 10);
     setWizDelayMax(s?.delay_max_sec ?? 60);
@@ -641,16 +705,42 @@ export const BlastPage: React.FC = () => {
     setWizardOpen(true);
   };
 
+  const openEditCampaignWizard = (c: BlastCampaignItem) => {
+    setEditingCampaign(c);
+    setWizName(c.name);
+    setWizSessionIds(c.session_ids || []);
+    setWizTemplateIds(c.template_ids || []);
+    setWizTemplateSearch('');
+    setWizAllContacts(false);
+    setWizSelectedPhones([]);
+    setWizContactSearch('');
+    setWizManualText('');
+    setWizStrategy(c.sender_strategy);
+    setWizDelayMin(c.delay_min_sec);
+    setWizDelayMax(c.delay_max_sec);
+    setWizMaxPerDay(c.max_per_session_per_day);
+    setWizMaxSendLimit(c.max_send_limit);
+    setWizQuietEnabled(c.quiet_hours_enabled);
+    setWizWindowStart(c.send_window_start);
+    setWizWindowEnd(c.send_window_end);
+    setWizTimezone(c.timezone);
+    setWizError('');
+    setWizardStep(1);
+    setWizardOpen(true);
+  };
+
   const toggleIdInList = (list: string[], id: string): string[] =>
     list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 
   const estimatedRecipientCount = useMemo(() => {
+    if (editingCampaign) return editingCampaign.total_recipients;
     const contactPart = wizAllContacts
       ? contactsTotal
       : wizSelectedPhones.length;
     const manualPart = countManualLines(wizManualText);
     return Math.min(wizMaxSendLimit, contactPart + manualPart);
   }, [
+    editingCampaign,
     wizAllContacts,
     contactsTotal,
     wizSelectedPhones.length,
@@ -665,31 +755,23 @@ export const BlastPage: React.FC = () => {
     return Math.round((estimatedRecipientCount * avgDelay) / senderCount);
   }, [estimatedRecipientCount, wizDelayMin, wizDelayMax, wizSessionIds.length]);
 
-  const goToWizardStep2 = () => {
+  const goToStep2FromStep1 = () => {
     setWizError('');
     if (!wizName.trim() || wizName.trim().length > 120) {
       setWizError('Nama kampanye wajib diisi (1–120 karakter).');
       return;
     }
-    const hasContacts = wizAllContacts || wizSelectedPhones.length > 0;
-    const hasManual = wizManualText.trim().length > 0;
-    if (!hasContacts && !hasManual) {
-      setWizError(
-        'Pilih minimal 1 kontak tersimpan atau masukkan daftar nomor manual.'
-      );
+    if (wizSessionIds.length === 0) {
+      setWizError('Pilih minimal 1 nomor pengirim WhatsApp.');
       return;
     }
     setWizardStep(2);
   };
 
-  const goToWizardStep3 = () => {
+  const goToStep3FromStep2 = () => {
     setWizError('');
-    if (wizSessionIds.length === 0) {
-      setWizError('Pilih minimal 1 nomor pengirim.');
-      return;
-    }
     if (wizTemplateIds.length === 0) {
-      setWizError('Pilih minimal 1 template pesan.');
+      setWizError('Pilih minimal 1 template pesan yang akan digunakan.');
       return;
     }
     const check = validateSettingsForm({
@@ -709,11 +791,46 @@ export const BlastPage: React.FC = () => {
       setWizError(check);
       return;
     }
-    setWizardStep(3);
+    // Mode edit: penerima tidak diubah, langsung ke ringkasan (step 4)
+    setWizardStep(editingCampaign ? 4 : 3);
   };
 
-  const handleCreateCampaign = () => {
+  const goToStep4FromStep3 = () => {
     setWizError('');
+    const hasContacts = wizAllContacts || wizSelectedPhones.length > 0;
+    const hasManual = wizManualText.trim().length > 0;
+    if (!hasContacts && !hasManual) {
+      setWizError(
+        'Pilih minimal 1 kontak tersimpan atau masukkan daftar nomor manual.'
+      );
+      return;
+    }
+    setWizardStep(4);
+  };
+
+  const handleSubmitWizard = () => {
+    setWizError('');
+    if (editingCampaign) {
+      updateCampaignMutation.mutate({
+        id: editingCampaign.id,
+        body: {
+          name: wizName.trim(),
+          session_ids: wizSessionIds,
+          template_ids: wizTemplateIds,
+          sender_strategy: wizStrategy,
+          delay_min_sec: wizDelayMin,
+          delay_max_sec: wizDelayMax,
+          max_per_session_per_day: wizMaxPerDay,
+          max_send_limit: wizMaxSendLimit,
+          quiet_hours_enabled: wizQuietEnabled,
+          send_window_start: wizWindowStart,
+          send_window_end: wizWindowEnd,
+          timezone: wizTimezone.trim(),
+        },
+      });
+      return;
+    }
+
     const body: CreateBlastCampaignBody = {
       name: wizName.trim(),
       recipients: {
@@ -751,26 +868,41 @@ export const BlastPage: React.FC = () => {
     Math.ceil((templatesMeta?.total ?? templates.length) / 50)
   );
 
+  const wizardStepsMeta = editingCampaign
+    ? [
+        { step: 1 as const, label: 'Nama & Pengirim' },
+        { step: 2 as const, label: 'Template & Aturan' },
+        { step: 4 as const, label: 'Ringkasan' },
+      ]
+    : [
+        { step: 1 as const, label: 'Nama & Pengirim' },
+        { step: 2 as const, label: 'Template & Aturan' },
+        { step: 3 as const, label: 'Penerima' },
+        { step: 4 as const, label: 'Ringkasan' },
+      ];
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="min-w-0">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0 space-y-1">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2.5">
-            <Megaphone className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center shrink-0">
+              <Megaphone className="w-5 h-5" />
+            </span>
             <span>Blasting Pesan</span>
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             Kirim pesan teks &amp; media dengan template acak, jeda acak, rotasi nomor pengirim, dan jam operasional otomatis.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {activeTab === 'campaigns' && !isViewer && (
             <button
               type="button"
               onClick={openCampaignWizard}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Kampanye Baru</span>
@@ -780,7 +912,7 @@ export const BlastPage: React.FC = () => {
             <button
               type="button"
               onClick={openNewTemplateModal}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Tambah Template</span>
@@ -790,7 +922,7 @@ export const BlastPage: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 overflow-x-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-1 inline-flex items-center gap-1 overflow-x-auto max-w-full shadow-xs">
         {(
           [
             { key: 'campaigns', label: 'Kampanye', icon: <Megaphone className="w-4 h-4" /> },
@@ -802,10 +934,10 @@ export const BlastPage: React.FC = () => {
             key={t.key}
             type="button"
             onClick={() => setActiveTab(t.key)}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
               activeTab === t.key
-                ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400'
-                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/60'
             }`}
           >
             {t.icon}
@@ -864,11 +996,11 @@ export const BlastPage: React.FC = () => {
           ) : campaigns.length === 0 ? (
             <EmptyState
               title="Belum ada kampanye blasting"
-              description="Siapkan template pesan dan pengaturan blasting, lalu buat kampanye pertama Anda."
+              description="Siapkan template pesan dan atur jeda di Pengaturan Blasting, lalu buat kampanye pertama Anda."
               icon={<Megaphone className="w-8 h-8" />}
             />
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               {campaigns.map((c) => {
                 const doneCount = c.sent_count + c.failed_count + c.skipped_count;
                 const progressPct =
@@ -877,14 +1009,16 @@ export const BlastPage: React.FC = () => {
                     : 0;
                 const statusInfo = STATUS_META[c.status] || STATUS_META.DRAFT;
                 const outsideWindow = c.status === 'RUNNING' && !c.in_send_window;
+                const canEdit = !isViewer && (c.status === 'DRAFT' || c.status === 'PAUSED');
+                const canDelete = !isViewer && c.status !== 'RUNNING';
 
                 return (
                   <div
                     key={c.id}
                     className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4"
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                      <div className="min-w-0 space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white break-words">
                             {c.name}
@@ -915,7 +1049,7 @@ export const BlastPage: React.FC = () => {
                           <span>{c.template_ids.length} template acak</span>
                           <span>•</span>
                           <span>
-                            Jeda {c.delay_min_sec}–{c.delay_max_sec} dtk
+                            Jeda {c.delay_min_sec}–{c.delay_max_sec} dtk ({c.sender_strategy === 'RANDOM' ? 'Acak' : 'Round-Robin'})
                           </span>
                           {c.quiet_hours_enabled && (
                             <>
@@ -977,41 +1111,81 @@ export const BlastPage: React.FC = () => {
                           <Users className="w-3.5 h-3.5" />
                           <span>Penerima</span>
                         </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => openEditCampaignWizard(c)}
+                            title="Ubah pengaturan kampanye"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            disabled={deleteCampaignMutation.isPending}
+                            onClick={() => handleDeleteCampaign(c)}
+                            title="Hapus kampanye"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800 rounded-xl text-xs font-semibold disabled:opacity-50 transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Hapus</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 
-                    {/* Progress bar */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-500 dark:text-slate-400">
-                          Progres: <strong className="text-slate-800 dark:text-slate-100">{doneCount}</strong> / {c.total_recipients}
-                        </span>
-                        <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
-                          {progressPct}%
-                        </span>
+                    {/* Metrics & Progress bar */}
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                        <div className="px-3 py-2 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/50 flex items-center justify-between">
+                          <span className="text-slate-600 dark:text-slate-400">Terkirim</span>
+                          <strong className="text-emerald-700 dark:text-emerald-400 font-mono">
+                            {c.sent_count}
+                          </strong>
+                        </div>
+                        <div className="px-3 py-2 rounded-xl bg-sky-50/60 dark:bg-sky-950/30 border border-sky-100 dark:border-sky-900/50 flex items-center justify-between">
+                          <span className="text-slate-600 dark:text-slate-400">Antre</span>
+                          <strong className="text-sky-700 dark:text-sky-400 font-mono">
+                            {c.queued_count}
+                          </strong>
+                        </div>
+                        <div className="px-3 py-2 rounded-xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-900/50 flex items-center justify-between">
+                          <span className="text-slate-600 dark:text-slate-400">Gagal</span>
+                          <strong className="text-rose-700 dark:text-rose-400 font-mono">
+                            {c.failed_count}
+                          </strong>
+                        </div>
+                        <div className="px-3 py-2 rounded-xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/50 flex items-center justify-between">
+                          <span className="text-slate-600 dark:text-slate-400">Dilewati</span>
+                          <strong className="text-amber-700 dark:text-amber-400 font-mono">
+                            {c.skipped_count}
+                          </strong>
+                        </div>
                       </div>
-                      <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-emerald-500 rounded-full transition-all duration-300"
-                          style={{ width: `${progressPct}%` }}
-                        />
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
-                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                          Terkirim: {c.sent_count}
-                        </span>
-                        <span className="text-sky-600 dark:text-sky-400 font-semibold">
-                          Antre: {c.queued_count}
-                        </span>
-                        <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                          Gagal: {c.failed_count}
-                        </span>
-                        <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                          Dilewati: {c.skipped_count}
-                        </span>
-                        <span className="ml-auto text-[10px] font-mono">
-                          Dibuat: {new Date(c.created_at).toLocaleString('id-ID')}
-                        </span>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-500 dark:text-slate-400">
+                            Progres: <strong className="text-slate-800 dark:text-slate-100">{doneCount}</strong> / {c.total_recipients} penerima
+                          </span>
+                          <div className="flex items-center gap-3">
+                            <span className="hidden sm:inline text-[10px] font-mono text-slate-400">
+                              {new Date(c.created_at).toLocaleString('id-ID')}
+                            </span>
+                            <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
+                              {progressPct}%
+                            </span>
+                          </div>
+                        </div>
+                        <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                            style={{ width: `${progressPct}%` }}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1191,7 +1365,7 @@ export const BlastPage: React.FC = () => {
       )}
 
       {/* ========================================== */}
-      {/* TAB 3: PENGATURAN BLASTING */}
+      {/* TAB 3: PENGATURAN BLASTING (TANPA NOMOR & TEMPLATE DEFAULT) */}
       {/* ========================================== */}
       {activeTab === 'settings' && (
         <form
@@ -1202,6 +1376,15 @@ export const BlastPage: React.FC = () => {
             <LoadingState message="Memuat pengaturan blasting..." />
           ) : (
             <>
+              <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                  Pengaturan Bawaan Pengiriman
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Aturan jeda acak, batasan harian, dan jam operasional ini otomatis menjadi nilai awal saat Anda membuat kampanye baru. Nomor pengirim dan template dipilih langsung di wizard kampanye.
+                </p>
+              </div>
+
               {settingsError && (
                 <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -1209,120 +1392,10 @@ export const BlastPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Nomor Pengirim */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
-                  Nomor Pengirim Default (boleh lebih dari 1)
-                </label>
-                {sessions.length === 0 ? (
-                  <p className="text-xs text-slate-400">
-                    Belum ada sesi WhatsApp di workspace ini.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {sessions.map((s) => {
-                      const checked = settingsForm.session_ids.includes(s.id);
-                      const connected = s.status === 'CONNECTED';
-                      return (
-                        <label
-                          key={s.id}
-                          className={`flex items-center justify-between gap-2 p-3 rounded-xl border text-xs transition ${
-                            checked
-                              ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/30'
-                              : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40'
-                          } ${isViewer ? 'opacity-75' : 'cursor-pointer'}`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <input
-                              type="checkbox"
-                              disabled={isViewer}
-                              checked={checked}
-                              onChange={() =>
-                                setSettingsForm((prev) => ({
-                                  ...prev,
-                                  session_ids: toggleIdInList(prev.session_ids, s.id),
-                                }))
-                              }
-                              className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                            />
-                            <div className="min-w-0">
-                              <div className="font-semibold text-slate-900 dark:text-white truncate">
-                                {s.session_name}
-                              </div>
-                              <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
-                                {s.phone_number || s.id.slice(0, 8)}
-                              </div>
-                            </div>
-                          </div>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                              connected
-                                ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                            }`}
-                          >
-                            {s.status}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Template Default */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
-                  Template Default untuk Diacak
-                </label>
-                {activeTemplates.length === 0 ? (
-                  <p className="text-xs text-slate-400">
-                    Belum ada template aktif. Tambahkan template terlebih dahulu di tab Template Pesan.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {activeTemplates.map((t) => {
-                      const checked = settingsForm.template_ids.includes(t.id);
-                      return (
-                        <label
-                          key={t.id}
-                          className={`flex items-center justify-between gap-2 p-3 rounded-xl border text-xs transition ${
-                            checked
-                              ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/30'
-                              : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40'
-                          } ${isViewer ? 'opacity-75' : 'cursor-pointer'}`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <input
-                              type="checkbox"
-                              disabled={isViewer}
-                              checked={checked}
-                              onChange={() =>
-                                setSettingsForm((prev) => ({
-                                  ...prev,
-                                  template_ids: toggleIdInList(prev.template_ids, t.id),
-                                }))
-                              }
-                              className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                            />
-                            <span className="font-semibold text-slate-900 dark:text-white truncate">
-                              {t.name}
-                            </span>
-                          </div>
-                          <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 shrink-0">
-                            {t.message_type}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
               {/* Strategi, Jeda & Batas */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
                     Strategi Rotasi Pengirim
                   </label>
                   <select
@@ -1334,15 +1407,15 @@ export const BlastPage: React.FC = () => {
                         sender_strategy: e.target.value as BlastSenderStrategy,
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
                   >
                     <option value="ROUND_ROBIN">Bergantian (Round-Robin)</option>
                     <option value="RANDOM">Acak (Random)</option>
                   </select>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
                     Jeda Minimal (detik, min 10)
                   </label>
                   <input
@@ -1357,12 +1430,12 @@ export const BlastPage: React.FC = () => {
                         delay_min_sec: Number(e.target.value),
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
                     Jeda Maksimal (detik, maks 3600)
                   </label>
                   <input
@@ -1377,12 +1450,12 @@ export const BlastPage: React.FC = () => {
                         delay_max_sec: Number(e.target.value),
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
                     Batas Kirim / Nomor / Hari (1–1000)
                   </label>
                   <input
@@ -1397,12 +1470,12 @@ export const BlastPage: React.FC = () => {
                         max_per_session_per_day: Number(e.target.value),
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
                     Batas Penerima / Kampanye (1–2000)
                   </label>
                   <input
@@ -1417,13 +1490,13 @@ export const BlastPage: React.FC = () => {
                         max_recipients_per_campaign: Number(e.target.value),
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
                   />
                 </div>
               </div>
 
               {/* Jam Operasional */}
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-4">
                 <label className="flex items-center gap-2.5 text-xs font-bold text-slate-900 dark:text-white cursor-pointer">
                   <input
                     type="checkbox"
@@ -1505,7 +1578,7 @@ export const BlastPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={saveSettingsMutation.isPending}
-                    className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold disabled:opacity-50 transition shadow-xs cursor-pointer"
+                    className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold disabled:opacity-50 transition shadow-xs cursor-pointer"
                   >
                     {saveSettingsMutation.isPending
                       ? 'Menyimpan...'
@@ -1825,41 +1898,77 @@ export const BlastPage: React.FC = () => {
       )}
 
       {/* ========================================== */}
-      {/* WIZARD 3 LANGKAH: KAMPANYE BARU */}
+      {/* WIZARD 4 LANGKAH: KAMPANYE BARU / EDIT KAMPANYE */}
       {/* ========================================== */}
       {wizardOpen && !isViewer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
           <div
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
             onClick={() => setWizardOpen(false)}
           />
-          <div className="relative z-10 w-full max-w-2xl max-h-[calc(100dvh-2rem)] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden">
-            {/* Wizard Header */}
-            <div className="shrink-0 p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Buat Kampanye Blasting Baru
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Langkah {wizardStep} dari 3 —{' '}
-                  {wizardStep === 1
-                    ? 'Pilih Penerima'
-                    : wizardStep === 2
-                    ? 'Template, Pengirim & Jam Operasional'
-                    : 'Ringkasan & Peringatan Risiko'}
-                </p>
+          <div className="relative z-10 w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden">
+            {/* Wizard Header + Stepper */}
+            <div className="shrink-0 p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 space-y-3 bg-slate-50/70 dark:bg-slate-950/60">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                    {editingCampaign
+                      ? `Ubah Kampanye: ${editingCampaign.name}`
+                      : 'Buat Kampanye Blasting Baru'}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {wizardStep === 1
+                      ? 'Tentukan nama kampanye dan nomor pengirim'
+                      : wizardStep === 2
+                      ? 'Pilih template pesan dan atur jeda / jam kirim'
+                      : wizardStep === 3
+                      ? 'Pilih kontak WAZAP dan/atau tempel nomor manual'
+                      : 'Tinjau ringkasan kampanye sebelum disimpan'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWizardOpen(false)}
+                  className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setWizardOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+
+              {/* Stepper */}
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+                {wizardStepsMeta.map((s, idx) => {
+                  const isCurrent = wizardStep === s.step;
+                  const isDone = wizardStep > s.step;
+                  return (
+                    <div
+                      key={s.step}
+                      className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold flex items-center gap-1.5 truncate ${
+                        isCurrent
+                          ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                          : isDone
+                          ? 'border-emerald-200 dark:border-emerald-900 bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400'
+                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                          isCurrent || isDone
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span className="truncate">{s.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Wizard Body */}
-            <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
               {wizError && (
                 <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -1867,10 +1976,11 @@ export const BlastPage: React.FC = () => {
                 </div>
               )}
 
+              {/* LANGKAH 1: NAMA KAMPANYE & NOMOR PENGIRIM */}
               {wizardStep === 1 && (
                 <div className="space-y-4">
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
                       Nama Kampanye
                     </label>
                     <input
@@ -1879,10 +1989,312 @@ export const BlastPage: React.FC = () => {
                       value={wizName}
                       onChange={(e) => setWizName(e.target.value)}
                       placeholder="Contoh: Info Promo Desember"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
                     />
                   </div>
 
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                        Pilih Nomor Pengirim ({wizSessionIds.length} dipilih)
+                      </label>
+                      {sessions.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setWizSessionIds(
+                              wizSessionIds.length === sessions.length
+                                ? []
+                                : sessions.map((s) => s.id)
+                            )
+                          }
+                          className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                        >
+                          {wizSessionIds.length === sessions.length
+                            ? 'Batal pilih semua'
+                            : 'Pilih semua'}
+                        </button>
+                      )}
+                    </div>
+
+                    {sessions.length === 0 ? (
+                      <p className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+                        Belum ada sesi WhatsApp di workspace ini. Tambahkan sesi di menu Koneksi &amp; API.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {sessions.map((s) => {
+                          const checked = wizSessionIds.includes(s.id);
+                          const connected = s.status === 'CONNECTED';
+                          return (
+                            <label
+                              key={s.id}
+                              className={`flex items-center justify-between gap-2 p-3 rounded-xl border text-xs cursor-pointer transition ${
+                                checked
+                                  ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40'
+                                  : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    setWizSessionIds((prev) =>
+                                      toggleIdInList(prev, s.id)
+                                    )
+                                  }
+                                  className="rounded border-slate-300 text-emerald-600"
+                                />
+                                <div className="min-w-0">
+                                  <div className="font-bold text-slate-900 dark:text-white truncate flex items-center gap-1.5">
+                                    <Smartphone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    <span className="truncate">{s.session_name}</span>
+                                  </div>
+                                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                                    {s.phone_number || s.id.slice(0, 8)}
+                                  </div>
+                                </div>
+                              </div>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                  connected
+                                    ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                                }`}
+                              >
+                                {s.status}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* LANGKAH 2: PILIH TEMPLATE (DENGAN SEARCH) & ATURAN PENGIRIMAN */}
+              {wizardStep === 2 && (
+                <div className="space-y-4">
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                        Pilih Template Pesan ({wizTemplateIds.length} dipilih untuk diacak)
+                      </label>
+                      {filteredWizardTemplates.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const visibleIds = filteredWizardTemplates.map((t) => t.id);
+                            const allVisibleSelected = visibleIds.every((id) =>
+                              wizTemplateIds.includes(id)
+                            );
+                            if (allVisibleSelected) {
+                              setWizTemplateIds((prev) =>
+                                prev.filter((id) => !visibleIds.includes(id))
+                              );
+                            } else {
+                              setWizTemplateIds((prev) => [
+                                ...new Set([...prev, ...visibleIds]),
+                              ]);
+                            }
+                          }}
+                          className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                        >
+                          {filteredWizardTemplates.every((t) =>
+                            wizTemplateIds.includes(t.id)
+                          )
+                            ? 'Batal pilih hasil'
+                            : 'Pilih semua yang tampil'}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={wizTemplateSearch}
+                        onChange={(e) => setWizTemplateSearch(e.target.value)}
+                        placeholder="Cari nama atau isi template..."
+                        className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                      />
+                    </div>
+
+                    <div className="max-h-52 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 pr-0.5">
+                      {filteredWizardTemplates.length === 0 ? (
+                        <p className="col-span-full p-4 rounded-xl border border-slate-200 dark:border-slate-800 text-xs text-slate-400 text-center">
+                          {activeTemplates.length === 0
+                            ? 'Belum ada template aktif. Buat template terlebih dahulu di tab Template Pesan.'
+                            : 'Tidak ada template yang cocok dengan pencarian.'}
+                        </p>
+                      ) : (
+                        filteredWizardTemplates.map((t) => {
+                          const checked = wizTemplateIds.includes(t.id);
+                          return (
+                            <label
+                              key={t.id}
+                              className={`flex flex-col gap-1.5 p-3 rounded-xl border text-xs cursor-pointer transition ${
+                                checked
+                                  ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40'
+                                  : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() =>
+                                      setWizTemplateIds((prev) =>
+                                        toggleIdInList(prev, t.id)
+                                      )
+                                    }
+                                    className="rounded border-slate-300 text-emerald-600"
+                                  />
+                                  <span className="font-bold text-slate-900 dark:text-white truncate">
+                                    {t.name}
+                                  </span>
+                                </div>
+                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                                  {t.message_type}
+                                </span>
+                              </div>
+                              {t.body && (
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 pl-6">
+                                  {t.body}
+                                </p>
+                              )}
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Aturan pengiriman kampanye */}
+                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
+                      Aturan Jeda, Batas &amp; Jam Kirim
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                          Strategi
+                        </label>
+                        <select
+                          value={wizStrategy}
+                          onChange={(e) =>
+                            setWizStrategy(e.target.value as BlastSenderStrategy)
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                        >
+                          <option value="ROUND_ROBIN">Round-Robin</option>
+                          <option value="RANDOM">Acak</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                          Jeda Min (dtk)
+                        </label>
+                        <input
+                          type="number"
+                          min={10}
+                          max={3600}
+                          value={wizDelayMin}
+                          onChange={(e) => setWizDelayMin(Number(e.target.value))}
+                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                          Jeda Maks (dtk)
+                        </label>
+                        <input
+                          type="number"
+                          min={10}
+                          max={3600}
+                          value={wizDelayMax}
+                          onChange={(e) => setWizDelayMax(Number(e.target.value))}
+                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                          Maks / Sesi / Hari
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={1000}
+                          value={wizMaxPerDay}
+                          onChange={(e) => setWizMaxPerDay(Number(e.target.value))}
+                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                          Batas Kampanye
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={2000}
+                          value={wizMaxSendLimit}
+                          onChange={(e) =>
+                            setWizMaxSendLimit(Number(e.target.value))
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="pt-1 space-y-2">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={wizQuietEnabled}
+                          onChange={(e) => setWizQuietEnabled(e.target.checked)}
+                          className="rounded border-slate-300 text-emerald-600"
+                        />
+                        <span>Batasi Jam Operasional Kirim</span>
+                      </label>
+                      {wizQuietEnabled && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input
+                            type="time"
+                            value={wizWindowStart}
+                            onChange={(e) => setWizWindowStart(e.target.value)}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                          />
+                          <input
+                            type="time"
+                            value={wizWindowEnd}
+                            onChange={(e) => setWizWindowEnd(e.target.value)}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                          />
+                          <select
+                            value={wizTimezone}
+                            onChange={(e) => setWizTimezone(e.target.value)}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                          >
+                            {getTimezoneOptions(wizTimezone).map((tz) => (
+                              <option key={tz} value={tz}>
+                                {tz}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* LANGKAH 3: PILIH PENERIMA (KONTAK WAZAP + NOMOR MANUAL) */}
+              {wizardStep === 3 && !editingCampaign && (
+                <div className="space-y-4">
                   {/* Sumber 1: Kontak Tersimpan */}
                   <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1898,7 +2310,9 @@ export const BlastPage: React.FC = () => {
                         />
                         <span>
                           Pilih semua kontak bernomor (
-                          {contactsTotal > 100 ? `total ${contactsTotal} kontak` : phoneContacts.length}
+                          {contactsTotal > 100
+                            ? `total ${contactsTotal} kontak`
+                            : phoneContacts.length}
                           )
                         </span>
                       </label>
@@ -1923,7 +2337,7 @@ export const BlastPage: React.FC = () => {
                           />
                         </div>
 
-                        <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
+                        <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
                           {contactsQuery.isLoading ? (
                             <p className="p-3 text-xs text-slate-400">Memuat kontak...</p>
                           ) : filteredPhoneContacts.length === 0 ? (
@@ -1964,6 +2378,7 @@ export const BlastPage: React.FC = () => {
                             })
                           )}
                         </div>
+
                         {contactsTotalPages > 1 && (
                           <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1">
                             <span>
@@ -1973,7 +2388,9 @@ export const BlastPage: React.FC = () => {
                               <button
                                 type="button"
                                 disabled={wizContactsPage <= 1}
-                                onClick={() => setWizContactsPage((p) => Math.max(1, p - 1))}
+                                onClick={() =>
+                                  setWizContactsPage((p) => Math.max(1, p - 1))
+                                }
                                 className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 cursor-pointer"
                               >
                                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -1982,7 +2399,9 @@ export const BlastPage: React.FC = () => {
                                 type="button"
                                 disabled={wizContactsPage >= contactsTotalPages}
                                 onClick={() =>
-                                  setWizContactsPage((p) => Math.min(contactsTotalPages, p + 1))
+                                  setWizContactsPage((p) =>
+                                    Math.min(contactsTotalPages, p + 1)
+                                  )
                                 }
                                 className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 cursor-pointer"
                               >
@@ -1998,7 +2417,7 @@ export const BlastPage: React.FC = () => {
                   {/* Sumber 2: Tempel Manual */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
-                      2. Tempel Daftar Nomor Manual (Opsional)
+                      2. Input / Tempel Daftar Nomor Manual (Opsional)
                     </label>
                     <textarea
                       rows={4}
@@ -2014,256 +2433,45 @@ export const BlastPage: React.FC = () => {
                 </div>
               )}
 
-              {wizardStep === 2 && (
+              {/* LANGKAH 4: RINGKASAN & PERINGATAN RISIKO */}
+              {wizardStep === 4 && (
                 <div className="space-y-4">
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
-                      Pilih Nomor Pengirim ({wizSessionIds.length} dipilih)
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {sessions.map((s) => {
-                        const checked = wizSessionIds.includes(s.id);
-                        return (
-                          <label
-                            key={s.id}
-                            className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs cursor-pointer ${
-                              checked
-                                ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/30'
-                                : 'border-slate-200 dark:border-slate-800'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() =>
-                                  setWizSessionIds((prev) =>
-                                    toggleIdInList(prev, s.id)
-                                  )
-                                }
-                                className="rounded border-slate-300 text-emerald-600"
-                              />
-                              <span className="font-semibold text-slate-900 dark:text-white truncate">
-                                {s.session_name}
-                              </span>
-                            </div>
-                            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                              {s.status}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
-                      Pilih Template Acak ({wizTemplateIds.length} dipilih)
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {activeTemplates.map((t) => {
-                        const checked = wizTemplateIds.includes(t.id);
-                        return (
-                          <label
-                            key={t.id}
-                            className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs cursor-pointer ${
-                              checked
-                                ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/30'
-                                : 'border-slate-200 dark:border-slate-800'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() =>
-                                  setWizTemplateIds((prev) =>
-                                    toggleIdInList(prev, t.id)
-                                  )
-                                }
-                                className="rounded border-slate-300 text-emerald-600"
-                              />
-                              <span className="font-semibold text-slate-900 dark:text-white truncate">
-                                {t.name}
-                              </span>
-                            </div>
-                            <span className="text-[10px] font-mono text-slate-500">
-                              {t.message_type}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                        Strategi
-                      </label>
-                      <select
-                        value={wizStrategy}
-                        onChange={(e) =>
-                          setWizStrategy(e.target.value as BlastSenderStrategy)
-                        }
-                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
-                      >
-                        <option value="ROUND_ROBIN">Round-Robin</option>
-                        <option value="RANDOM">Acak</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                        Jeda Min (dtk)
-                      </label>
-                      <input
-                        type="number"
-                        min={10}
-                        max={3600}
-                        value={wizDelayMin}
-                        onChange={(e) => setWizDelayMin(Number(e.target.value))}
-                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                        Jeda Maks (dtk)
-                      </label>
-                      <input
-                        type="number"
-                        min={10}
-                        max={3600}
-                        value={wizDelayMax}
-                        onChange={(e) => setWizDelayMax(Number(e.target.value))}
-                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                        Maks / Sesi / Hari
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={1000}
-                        value={wizMaxPerDay}
-                        onChange={(e) => setWizMaxPerDay(Number(e.target.value))}
-                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                        Batas Kampanye
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={2000}
-                        value={wizMaxSendLimit}
-                        onChange={(e) =>
-                          setWizMaxSendLimit(Number(e.target.value))
-                        }
-                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2.5">
-                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={wizQuietEnabled}
-                        onChange={(e) => setWizQuietEnabled(e.target.checked)}
-                        className="rounded border-slate-300 text-emerald-600"
-                      />
-                      <span>Batasi Jam Operasional Kirim</span>
-                    </label>
-                    {wizQuietEnabled && (
-                      <div className="grid grid-cols-3 gap-2">
-                        <input
-                          type="time"
-                          value={wizWindowStart}
-                          onChange={(e) => setWizWindowStart(e.target.value)}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                        />
-                        <input
-                          type="time"
-                          value={wizWindowEnd}
-                          onChange={(e) => setWizWindowEnd(e.target.value)}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                        />
-                        <select
-                          value={wizTimezone}
-                          onChange={(e) => setWizTimezone(e.target.value)}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                        >
-                          {getTimezoneOptions(wizTimezone).map((tz) => (
-                            <option key={tz} value={tz}>
-                              {tz}
-                            </option>
-                          ))}
-                        </select>
-                        {contactsTotalPages > 1 && (
-                          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1">
-                            <span>
-                              Halaman {wizContactsPage} dari {contactsTotalPages} ({wizSelectedPhones.length} dipilih)
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={wizContactsPage <= 1}
-                                onClick={() => setWizContactsPage((p) => Math.max(1, p - 1))}
-                                className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 cursor-pointer"
-                              >
-                                <ChevronLeft className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={wizContactsPage >= contactsTotalPages}
-                                onClick={() =>
-                                  setWizContactsPage((p) => Math.min(contactsTotalPages, p + 1))
-                                }
-                                className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 cursor-pointer"
-                              >
-                                <ChevronRight className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {wizardStep === 3 && (
-                <div className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
+                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-500 dark:text-slate-400">Nama Kampanye</span>
-                      <span className="font-bold text-slate-900 dark:text-white">{wizName}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500 dark:text-slate-400">Perkiraan Penerima</span>
-                      <span className="font-bold text-slate-900 dark:text-white">
-                        {estimatedRecipientCount} nomor (batas {wizMaxSendLimit})
+                      <span className="font-bold text-slate-900 dark:text-white text-right">
+                        {wizName}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-500 dark:text-slate-400">Nomor Pengirim</span>
-                      <span className="font-bold text-slate-900 dark:text-white">
-                        {wizSessionIds.length} sesi ({wizStrategy})
+                      <span className="font-bold text-slate-900 dark:text-white text-right">
+                        {wizSessionIds.length} sesi ({wizStrategy === 'RANDOM' ? 'Acak' : 'Round-Robin'})
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-500 dark:text-slate-400">Template Acak</span>
-                      <span className="font-bold text-slate-900 dark:text-white">
+                      <span className="font-bold text-slate-900 dark:text-white text-right">
                         {wizTemplateIds.length} template
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {editingCampaign ? 'Total Penerima' : 'Perkiraan Penerima'}
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white text-right">
+                        {estimatedRecipientCount} nomor (batas {wizMaxSendLimit})
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">Jeda Acak</span>
+                      <span className="font-bold text-slate-900 dark:text-white text-right">
+                        {wizDelayMin}–{wizDelayMax} detik / sesi
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-500 dark:text-slate-400">Estimasi Durasi Kirim</span>
-                      <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                      <span className="font-bold text-emerald-700 dark:text-emerald-400 text-right">
                         {formatDurationEstimate(estimatedDurationSec)}
                       </span>
                     </div>
@@ -2288,7 +2496,11 @@ export const BlastPage: React.FC = () => {
               {wizardStep > 1 ? (
                 <button
                   type="button"
-                  onClick={() => setWizardStep((s) => (s === 3 ? 2 : 1))}
+                  onClick={() =>
+                    setWizardStep((s) =>
+                      s === 4 ? (editingCampaign ? 2 : 3) : s === 3 ? 2 : 1
+                    )
+                  }
                   className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer"
                 >
                   Kembali
@@ -2306,7 +2518,7 @@ export const BlastPage: React.FC = () => {
               {wizardStep === 1 && (
                 <button
                   type="button"
-                  onClick={goToWizardStep2}
+                  onClick={goToStep2FromStep1}
                   className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                 >
                   Lanjut
@@ -2315,20 +2527,36 @@ export const BlastPage: React.FC = () => {
               {wizardStep === 2 && (
                 <button
                   type="button"
-                  onClick={goToWizardStep3}
+                  onClick={goToStep3FromStep2}
                   className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                 >
-                  Tinjau Ringkasan
+                  {editingCampaign ? 'Tinjau Ringkasan' : 'Lanjut'}
                 </button>
               )}
               {wizardStep === 3 && (
                 <button
                   type="button"
-                  disabled={createCampaignMutation.isPending}
-                  onClick={handleCreateCampaign}
+                  onClick={goToStep4FromStep3}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  Tinjau Ringkasan
+                </button>
+              )}
+              {wizardStep === 4 && (
+                <button
+                  type="button"
+                  disabled={
+                    createCampaignMutation.isPending ||
+                    updateCampaignMutation.isPending
+                  }
+                  onClick={handleSubmitWizard}
                   className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
                 >
-                  {createCampaignMutation.isPending
+                  {editingCampaign
+                    ? updateCampaignMutation.isPending
+                      ? 'Menyimpan...'
+                      : 'Simpan Perubahan'
+                    : createCampaignMutation.isPending
                     ? 'Membuat Kampanye...'
                     : 'Buat Kampanye'}
                 </button>

@@ -24,6 +24,8 @@ test('klien API memuat seluruh endpoint /api/v1/blast/* sesuai kontrak 5.1', () 
     /\/api\/v1\/blast\/campaigns\/\$\{[^}]+\}\/start/,
     /\/api\/v1\/blast\/campaigns\/\$\{[^}]+\}\/pause/,
     /\/api\/v1\/blast\/campaigns\/\$\{[^}]+\}\/cancel/,
+    /updateBlastCampaign/,
+    /deleteBlastCampaign/,
   ]) {
     assert.match(api, rx, String(rx));
   }
@@ -40,9 +42,11 @@ test('rute /blast, navigasi Sidebar/Header, dan 8 label aksi audit blasting terd
     'blast.template_updated',
     'blast.template_deleted',
     'blast.campaign_created',
+    'blast.campaign_updated',
     'blast.campaign_started',
     'blast.campaign_paused',
     'blast.campaign_cancelled',
+    'blast.campaign_deleted',
   ]) {
     assert.ok(audit.includes(action), `AuditLogsPage.tsx harus memuat ${action}`);
   }
@@ -62,6 +66,10 @@ test('BlastPage memuat 3 tab, indikator jam operasional, progres, wizard, pering
   assert.match(p, /confirm\(/);
   assert.match(p, /skipped_lid_only/);
   assert.match(p, /over_limit/);
+  assert.match(p, /wizTemplateSearch/);
+  assert.match(p, /wizardStep\s*===\s*4/);
+  assert.match(p, /openEditCampaignWizard/);
+  assert.match(p, /handleDeleteCampaign/);
 });
 
 test('peran VIEWER dibatasi, polling berhenti saat tab tersembunyi, dan tidak ada console.log data pribadi', () => {

@@ -14,6 +14,13 @@ export interface CampaignInput {
   quiet_hours_enabled?: boolean; send_window_start?: string; send_window_end?: string; timezone?: string;
 }
 
+export interface CampaignPatch {
+  name?: string;
+  session_ids?: string[]; template_ids?: string[]; sender_strategy?: 'ROUND_ROBIN' | 'RANDOM';
+  delay_min_sec?: number; delay_max_sec?: number; max_per_session_per_day?: number; max_send_limit?: number;
+  quiet_hours_enabled?: boolean; send_window_start?: string; send_window_end?: string; timezone?: string;
+}
+
 export const campaignView = (r: any, now: Date) => ({
   id: r.id, name: r.name, status: r.status, session_ids: r.session_ids, template_ids: r.template_ids, sender_strategy: r.sender_strategy,
   delay_min_sec: r.delay_min_sec, delay_max_sec: r.delay_max_sec, max_per_session_per_day: r.max_per_session_per_day, max_send_limit: r.max_send_limit,
@@ -167,6 +174,62 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
         const u = (await c.query(`UPDATE blast_campaigns SET status = 'CANCELLED', pause_reason = NULL, completed_at = now() WHERE id = $1 RETURNING *`, [id])).rows[0];
         await auditBlast(c, a, 'blast.campaign_cancelled', 'blast_campaign', id, { name: r.name, skipped: u.skipped_count });
         return campaignView(u, now());
+      });
+    },
+
+    /** Ubah pengaturan/nama kampanye saat DRAFT atau PAUSED. */
+    async update(a: BlastActor, id: string, p: CampaignPatch) {
+      return db.tx(ctxOf(a), async (c) => {
+        const r = await lockCampaign(c, a.tenantId, id);
+        if (r.status !== 'DRAFT' && r.status !== 'PAUSED') throw invalidState(r, 'diubah');
+        const cfg = {
+          session_ids: [...new Set(p.session_ids ?? r.session_ids)] as string[],
+          template_ids: [...new Set(p.template_ids ?? r.template_ids)] as string[],
+          sender_strategy: p.sender_strategy ?? r.sender_strategy,
+          delay_min_sec: p.delay_min_sec ?? r.delay_min_sec,
+          delay_max_sec: p.delay_max_sec ?? r.delay_max_sec,
+          max_per_session_per_day: p.max_per_session_per_day ?? r.max_per_session_per_day,
+          max_send_limit: p.max_send_limit ?? r.max_send_limit,
+          quiet_hours_enabled: p.quiet_hours_enabled ?? r.quiet_hours_enabled,
+          send_window_start: p.send_window_start ?? r.send_window_start,
+          send_window_end: p.send_window_end ?? r.send_window_end,
+          timezone: p.timezone ?? r.timezone,
+        };
+        checkRules(cfg);
+        if (cfg.session_ids.length === 0) throw new AppError('NO_SENDER_SESSION', 422, 'Pilih minimal satu nomor pengirim');
+        if (cfg.template_ids.length === 0) throw new AppError('NO_TEMPLATE', 422, 'Pilih minimal satu template');
+        await assertOwnSessionsAndTemplates(c, a.tenantId, cfg.session_ids, cfg.template_ids);
+        if (!(await c.query('SELECT 1 FROM blast_templates WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND is_active LIMIT 1', [a.tenantId, cfg.template_ids])).rows[0])
+          throw new AppError('NO_TEMPLATE', 422, 'Semua template terpilih nonaktif');
+        const nextName = p.name ?? r.name;
+        const u = (await c.query(
+          `UPDATE blast_campaigns SET
+             name = $2, session_ids = $3, template_ids = $4, sender_strategy = $5,
+             delay_min_sec = $6, delay_max_sec = $7, max_per_session_per_day = $8, max_send_limit = $9,
+             quiet_hours_enabled = $10, send_window_start = $11, send_window_end = $12, timezone = $13
+           WHERE id = $1 RETURNING *`,
+          [id, nextName, cfg.session_ids, cfg.template_ids, cfg.sender_strategy, cfg.delay_min_sec, cfg.delay_max_sec,
+           cfg.max_per_session_per_day, cfg.max_send_limit, cfg.quiet_hours_enabled, cfg.send_window_start, cfg.send_window_end, cfg.timezone]
+        )).rows[0];
+        await auditBlast(c, a, 'blast.campaign_updated', 'blast_campaign', id, { name: nextName });
+        return campaignView(u, now());
+      });
+    },
+
+    /**
+     * Hapus kampanye (kecuali RUNNING). Penerima terhapus cascade. Job antrean yang masih PENDING dibatalkan lebih dulu (seperti `cancel`)
+     * agar kampanye PAUSED yang punya penerima QUEUED tidak tetap mengirim setelah dihapus; job yang sudah diklaim engine tidak bisa ditarik.
+     */
+    async remove(a: BlastActor, id: string) {
+      return db.tx(ctxOf(a), async (c) => {
+        const r = await lockCampaign(c, a.tenantId, id);
+        if (r.status === 'RUNNING') throw invalidState(r, 'dihapus (jeda atau batalkan lebih dulu)');
+        await c.query(
+          `UPDATE message_queue SET status = 'CANCELLED', last_error_code = 'CANCELLED_BY_CLIENT', completed_at = now()
+            WHERE tenant_id = $2 AND status = 'PENDING' AND id IN (SELECT queue_job_id FROM blast_recipients WHERE campaign_id = $1 AND status = 'QUEUED' AND queue_job_id IS NOT NULL)`, [id, a.tenantId]);
+        await c.query('DELETE FROM blast_campaigns WHERE id = $1 AND tenant_id = $2', [id, a.tenantId]);
+        await auditBlast(c, a, 'blast.campaign_deleted', 'blast_campaign', id, { name: r.name });
+        return { id, deleted: true as const };
       });
     },
   };

@@ -44,9 +44,11 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'blast.template_updated': 'Template blasting diubah',
   'blast.template_deleted': 'Template blasting dihapus',
   'blast.campaign_created': 'Kampanye blasting dibuat',
+  'blast.campaign_updated': 'Kampanye blasting diubah',
   'blast.campaign_started': 'Kampanye blasting dimulai',
   'blast.campaign_paused': 'Kampanye blasting dijeda',
   'blast.campaign_cancelled': 'Kampanye blasting dibatalkan',
+  'blast.campaign_deleted': 'Kampanye blasting dihapus',
 };
 
 const getAuditActionLabel = (log: AuditLogItem): string => {
@@ -195,9 +197,11 @@ export const AuditLogsPage: React.FC = () => {
               <option value="blast.template_updated">Template Blasting Diubah</option>
               <option value="blast.template_deleted">Template Blasting Dihapus</option>
               <option value="blast.campaign_created">Kampanye Blasting Dibuat</option>
+              <option value="blast.campaign_updated">Kampanye Blasting Diubah</option>
               <option value="blast.campaign_started">Kampanye Blasting Dimulai</option>
               <option value="blast.campaign_paused">Kampanye Blasting Dijeda</option>
               <option value="blast.campaign_cancelled">Kampanye Blasting Dibatalkan</option>
+              <option value="blast.campaign_deleted">Kampanye Blasting Dihapus</option>
             </select>
           </div>
 

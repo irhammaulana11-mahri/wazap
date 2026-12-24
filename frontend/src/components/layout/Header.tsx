@@ -5,7 +5,7 @@ import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
 import { useToast } from '../../context/ToastContext';
-import { useTheme } from '../../context/ThemeContext';
+import { useTheme, Theme } from '../../context/ThemeContext';
 import {
   Activity,
   Database,
@@ -20,6 +20,7 @@ import {
   Menu,
   Sun,
   Moon,
+  Monitor,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -30,7 +31,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
   const { tenant, role, user, logout } = useAuth();
   const { isConnected: socketConnected } = useSocket();
   const { soundEnabled, toggleSound } = useToast();
-  const { resolvedTheme, toggleTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -192,19 +193,41 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
             >
               {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
             </button>
+          </div>
 
-            {/* Dark / Light Theme Toggle */}
-            <button
-              onClick={toggleTheme}
-              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
-              title={resolvedTheme === 'dark' ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'}
-            >
-              {resolvedTheme === 'dark' ? (
-                <Sun className="w-3.5 h-3.5 text-amber-400" />
-              ) : (
-                <Moon className="w-3.5 h-3.5 text-slate-600" />
-              )}
-            </button>
+          {/* Theme Mode Selector: Sistem (Otomatis), Terang, Gelap */}
+          <div
+            className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800/80 p-0.5"
+            role="group"
+            aria-label="Pengaturan tema tampilan"
+          >
+            {(
+              [
+                { value: 'system', label: 'Otomatis', title: 'Ikuti Tema Sistem', icon: <Monitor className="w-3.5 h-3.5" /> },
+                { value: 'light', label: 'Terang', title: 'Mode Terang', icon: <Sun className="w-3.5 h-3.5" /> },
+                { value: 'dark', label: 'Gelap', title: 'Mode Gelap', icon: <Moon className="w-3.5 h-3.5" /> },
+              ] as { value: Theme; label: string; title: string; icon: React.ReactNode }[]
+            ).map((opt) => {
+              const active = theme === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setTheme(opt.value)}
+                  title={opt.title}
+                  aria-label={opt.title}
+                  aria-pressed={active}
+                  className={`inline-flex items-center gap-1 p-1.5 sm:px-2 sm:py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                    active
+                      ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {opt.icon}
+                  <span className="hidden xl:inline">{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           {/* User Logo (Inisial Only) with 3-Menu Dropdown */}

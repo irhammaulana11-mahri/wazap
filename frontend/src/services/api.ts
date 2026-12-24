@@ -55,6 +55,7 @@ import {
   BlastCampaignItem,
   CreateBlastCampaignBody,
   CreateBlastCampaignResult,
+  UpdateBlastCampaignBody,
   BlastRecipientItem,
   BlastRecipientStatus,
   BlastPaginationMeta,
@@ -1279,6 +1280,28 @@ export const api = {
     const res = await request<ApiResponse<BlastCampaignItem>>(
       `/api/v1/blast/campaigns/${encodeURIComponent(id)}/cancel`,
       { method: 'POST' }
+    );
+    return res.data;
+  },
+
+  updateBlastCampaign: async (
+    id: string,
+    body: UpdateBlastCampaignBody
+  ): Promise<BlastCampaignItem> => {
+    const res = await request<ApiResponse<BlastCampaignItem>>(
+      `/api/v1/blast/campaigns/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }
+    );
+    return res.data;
+  },
+
+  deleteBlastCampaign: async (id: string): Promise<{ id: string; deleted: boolean }> => {
+    const res = await request<ApiResponse<{ id: string; deleted: boolean }>>(
+      `/api/v1/blast/campaigns/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
     );
     return res.data;
   },

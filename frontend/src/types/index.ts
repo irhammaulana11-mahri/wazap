@@ -751,6 +751,8 @@ export interface CreateBlastCampaignResult extends BlastCampaignItem {
   import: BlastImportSummary;
 }
 
+export type UpdateBlastCampaignBody = Partial<Omit<CreateBlastCampaignBody, 'recipients'>>;
+
 export interface BlastRecipientItem {
   id: string;
   phone: string;

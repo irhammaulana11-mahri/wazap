@@ -116,6 +116,8 @@ export const OPERATIONS: Record<string, Operation> = {
   'POST /blast/campaigns': O('Blasting', 'Buat kampanye (DRAFT) dengan penerima dari kontak tersimpan dan/atau nomor tempel; pengaturan tersimpan menjadi snapshot', { 201: ok(S.BlastCampaignCreated) }, { errors: [422],
     description: 'recipients: all_contacts, contacts (nomor), manual (satu per baris: "nomor" atau "nomor,nama"). Hasil impor di `import`. 422 NO_RECIPIENTS / NO_SENDER_SESSION / NO_TEMPLATE / SESSION_NOT_FOUND / TEMPLATE_NOT_FOUND.' }),
   'GET /blast/campaigns/:id': O('Blasting', 'Detail kampanye: data = penerima (paginasi, filter status), meta.campaign = kampanye', { 200: list(S.BlastRecipient, S.PageMeta.extend({ campaign: S.BlastCampaign })) }),
+  'PATCH /blast/campaigns/:id': O('Blasting', 'Ubah nama/pengaturan kampanye saat DRAFT atau PAUSED', { 200: ok(S.BlastCampaign) }, { errors: [409, 422] }),
+  'DELETE /blast/campaigns/:id': O('Blasting', 'Hapus kampanye selain RUNNING (penerima terhapus cascade)', { 200: ok(S.Deleted) }, { errors: [409] }),
   'POST /blast/campaigns/:id/start': O('Blasting', 'Mulai atau lanjutkan kampanye (DRAFT/PAUSED -> RUNNING)', { 200: ok(S.BlastCampaign) }, { errors: [409, 422], description: '409 INVALID_STATE; 409 NO_CONNECTED_SESSION; 422 NO_TEMPLATE.' }),
   'POST /blast/campaigns/:id/pause': O('Blasting', 'Jeda kampanye (RUNNING -> PAUSED)', { 200: ok(S.BlastCampaign) }, { errors: [409] }),
   'POST /blast/campaigns/:id/cancel': O('Blasting', 'Batalkan kampanye; penerima yang belum diproses menjadi SKIPPED', { 200: ok(S.BlastCampaign) }, { errors: [409], description: 'Pesan yang sudah masuk antrean pengiriman tetap diproses engine.' }),

@@ -23,6 +23,8 @@ const CampaignCreate = z.strictObject({
   recipients: z.strictObject({ all_contacts: z.boolean().optional(), contacts: z.array(z.string().max(32)).max(5000).optional(), manual: z.string().max(200_000).optional() }),
   ...Cfg,
 });
+const CampaignPatchSchema = z.strictObject({ name: Name.optional(), ...Cfg })
+  .refine((v) => Object.keys(v).length > 0, 'Minimal satu field harus diisi');
 const DetailQuery = PageSchema.extend({ status: z.enum(['PENDING', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED']).optional() });
 const TemplateCreate = z.strictObject({ name: Name, message_type: z.enum(['TEXT', 'MEDIA']), body: Body.nullish(), media_id: z.string().max(64).nullish(), is_active: z.boolean().optional() });
 const TemplatePatch = z.strictObject({ name: Name.optional(), body: Body.nullable().optional(), media_id: z.string().max(64).nullable().optional(), is_active: z.boolean().optional() })
@@ -67,6 +69,10 @@ export async function blastRoutes(app: FastifyInstance, { blast, authenticate }:
     const r = await blast.campaigns.detail(req.auth!.tenantId, IdParam.parse(req.params).id, { page: q.page, pageSize: q.page_size, status: q.status });
     return ok(r.rows, { page: q.page, page_size: q.page_size, total: r.total, campaign: r.campaign });
   });
+  app.patch('/blast/campaigns/:id', { preHandler: write }, async (req) =>
+    ok(await blast.campaigns.update(actorOf(req.auth!, req), IdParam.parse(req.params).id, CampaignPatchSchema.parse(req.body))));
+  app.delete('/blast/campaigns/:id', { preHandler: write }, async (req) =>
+    ok(await blast.campaigns.remove(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
   app.post('/blast/campaigns/:id/start', { preHandler: write }, async (req) => ok(await blast.campaigns.start(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
   app.post('/blast/campaigns/:id/pause', { preHandler: write }, async (req) => ok(await blast.campaigns.pause(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
   app.post('/blast/campaigns/:id/cancel', { preHandler: write }, async (req) => ok(await blast.campaigns.cancel(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
@@ -84,6 +90,8 @@ export const routeContracts: Record<string, RouteContract> = {
   'GET /blast/campaigns': { query: PageSchema },
   'POST /blast/campaigns': { body: CampaignCreate },
   'GET /blast/campaigns/:id': { params: IdParam, query: DetailQuery },
+  'PATCH /blast/campaigns/:id': { params: IdParam, body: CampaignPatchSchema },
+  'DELETE /blast/campaigns/:id': { params: IdParam },
   'POST /blast/campaigns/:id/start': { params: IdParam },
   'POST /blast/campaigns/:id/pause': { params: IdParam },
   'POST /blast/campaigns/:id/cancel': { params: IdParam },

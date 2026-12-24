@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased --- Blasting: ubah dan hapus kampanye (2026-12-24)
+
+-   Backend: `PATCH /blast/campaigns/:id` (nama dan pengaturan saat DRAFT/PAUSED; validasi sama dengan pembuatan; sesi/template tenant lain ditolak) dan `DELETE /blast/campaigns/:id` (selain RUNNING; penerima ikut terhapus dan job antrean PENDING dibatalkan agar tidak terkirim). Aksi audit `blast.campaign_updated` dan `blast.campaign_deleted`. Tes: `blast-campaigns.test.ts`.
+-   Frontend: tombol Edit dan Hapus pada kampanye, wizard 4 langkah (mode ubah memakai ringkasan tanpa langkah penerima), label audit baru.
+
 ## Unreleased --- Filter asal kontak (2026-12-21)
 
 -   Backend: `GET /contacts` menerima `source=chat|group` (chat = chat+both, group = group+both); key query lain tetap ditolak. Tes di `groups.test.ts`. Frontend (lencana asal, filter, kontak tanpa nomor) dikerjakan Antigravity: `docs/superpowers/plans/2026-12-21-contacts-source-frontend-handoff.md`.

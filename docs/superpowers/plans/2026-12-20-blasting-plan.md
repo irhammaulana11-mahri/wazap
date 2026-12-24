@@ -1,7 +1,7 @@
 # Rencana Implementasi & Pelacak Progres: Fitur Blasting Multi-Sesi (ADR-069)
 
 - **Spesifikasi Teknis:** `docs/superpowers/specs/2026-12-20-blasting-design.md`
-- **Status Keseluruhan:** `REVIEW` (Fase 0–5 `DONE`; Fase 6 otomatis & audit F1–F4 selesai, menunggu uji visual peramban & 1 uji kirim nyata)
+- **Status Keseluruhan:** `DONE` (Fase 0–6 selesai; dirilis ke produksi 2026-12-24; uji kirim nyata dan uji tampilan dikonfirmasi pemilik produk)
 - **Terakhir Diperbarui:** 2026-12-20
 
 > **Panduan untuk AI Agent yang Melanjutkan:**
@@ -22,7 +22,7 @@
 | **Fase 3** | Backend Kampanye & Blast Dispatcher Worker (Multi-Sesi, Jeda Acak, Batas Kirim) | `DONE` | Claude Code | 2026-12-20 |
 | **Fase 4** | OpenAPI, Audit Log & Tes Otomatis Backend | `DONE` | Claude Code | 2026-12-20 |
 | **Fase 5** | Frontend: API Client, Tipe & Halaman `/blast` (3 Tab, 360px, Dark Mode) | `DONE` | Antigravity | 2026-12-20 |
-| **Fase 6** | Verifikasi End-to-End, Tes Penerimaan Frontend & Pembaruan Dokumen Akhir | `REVIEW` | Claude Code | 2026-12-20 |
+| **Fase 6** | Verifikasi End-to-End, Tes Penerimaan Frontend & Pembaruan Dokumen Akhir | `DONE` | Claude Code | 2026-12-24 |
 
 ---
 
@@ -165,3 +165,6 @@
   - `docs/superpowers/plans/2026-12-20-blasting-plan.md`
 - **Blocker / Menunggu:** Konfirmasi 3 keputusan terbuka (batas minimal jeda acak, *quiet hours*, sumber penerima manual vs kontak tersimpan).
 - **Langkah berikutnya:** Setelah pemilik produk menyetujui spesifikasi, jalankan **Fase 0** (catat ADR-069) lalu **Fase 1** (`0029_blasting.sql`).
+
+### 2026-12-24 — Penutupan (`DONE`)
+- Dirilis ke produksi (`verify.sh` lulus sisi origin dan lewat CDN). Pemilik produk mengonfirmasi uji kirim nyata Blasting berhasil dan aman, serta landing page dan kontak grup berfungsi. Dua pemeriksaan manual Fase 6 terpenuhi; status rencana menjadi `DONE`. Tambahan setelah rencana: ubah/hapus kampanye (PATCH/DELETE), pembatalan job antrean saat batal/hapus (AUD-001).

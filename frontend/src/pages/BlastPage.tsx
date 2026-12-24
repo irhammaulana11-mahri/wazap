@@ -1936,40 +1936,56 @@ export const BlastPage: React.FC = () => {
                 </button>
               </div>
 
-              {/* Stepper */}
-              <div
-                className={`grid gap-2 ${
-                  editingCampaign ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'
-                }`}
-              >
-                {wizardStepsMeta.map((s, idx) => {
-                  const isCurrent = wizardStep === s.step;
-                  const isDone = wizardStep > s.step;
-                  return (
-                    <div
-                      key={s.step}
-                      className={`px-2.5 py-2 rounded-xl border text-[11px] font-semibold flex items-center gap-2 min-w-0 ${
-                        isCurrent
-                          ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 shadow-2xs'
-                          : isDone
-                          ? 'border-emerald-200 dark:border-emerald-900 bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400'
-                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500'
-                      }`}
-                    >
-                      <span
-                        className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
-                          isCurrent || isDone
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                        }`}
-                      >
-                        {isDone ? <Check className="w-3 h-3" /> : idx + 1}
+              {/* Stepper: Opsi A — Segmented Progress Bar + Label Langkah Aktif */}
+              {(() => {
+                const currentIdx = Math.max(
+                  0,
+                  wizardStepsMeta.findIndex((s) => s.step === wizardStep)
+                );
+                const currentMeta = wizardStepsMeta[currentIdx] || wizardStepsMeta[0];
+                const StepIcon =
+                  wizardStep === 1
+                    ? Smartphone
+                    : wizardStep === 2
+                    ? FileText
+                    : wizardStep === 3
+                    ? Users
+                    : CheckCircle2;
+                return (
+                  <div className="space-y-2 pt-0.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="inline-flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-400 min-w-0">
+                        <StepIcon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          Langkah {currentIdx + 1} dari {wizardStepsMeta.length}: {currentMeta.label}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+                        {Math.round(((currentIdx + 1) / wizardStepsMeta.length) * 100)}%
                       </span>
-                      <span className="leading-tight break-words">{s.label}</span>
                     </div>
-                  );
-                })}
-              </div>
+                    <div
+                      className="flex items-center gap-1.5"
+                      role="progressbar"
+                      aria-valuenow={currentIdx + 1}
+                      aria-valuemin={1}
+                      aria-valuemax={wizardStepsMeta.length}
+                    >
+                      {wizardStepsMeta.map((s, idx) => (
+                        <div
+                          key={s.step}
+                          title={s.label}
+                          className={`h-1.5 flex-1 rounded-full transition-colors duration-200 ${
+                            idx <= currentIdx
+                              ? 'bg-emerald-600 dark:bg-emerald-500'
+                              : 'bg-slate-200 dark:bg-slate-800'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Wizard Body */}

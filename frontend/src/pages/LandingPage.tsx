@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useTheme, Theme } from '../context/ThemeContext';
 import { usePageMeta } from '../hooks/usePageMeta';
@@ -95,8 +95,20 @@ export const LandingPage: React.FC = () => {
   );
 
   const { theme, setTheme } = useTheme();
+  const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
+  const themeMenuRef = useRef<HTMLDivElement>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copyError, setCopyError] = useState('');
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(event.target as Node)) {
+        setIsThemeMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const handleCopyNumber = async (id: string) => {
     setCopyError('');
@@ -112,9 +124,9 @@ export const LandingPage: React.FC = () => {
   };
 
   const themeOptions: { value: Theme; label: string; icon: React.ReactNode }[] = [
-    { value: 'system', label: 'Otomatis', icon: <Monitor className="w-3.5 h-3.5" /> },
-    { value: 'light', label: 'Terang', icon: <Sun className="w-3.5 h-3.5" /> },
-    { value: 'dark', label: 'Gelap', icon: <Moon className="w-3.5 h-3.5" /> },
+    { value: 'system', label: 'Ikuti Tema Sistem', icon: <Monitor className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> },
+    { value: 'light', label: 'Mode Terang', icon: <Sun className="w-4 h-4 text-amber-500" /> },
+    { value: 'dark', label: 'Mode Gelap', icon: <Moon className="w-4 h-4 text-indigo-400" /> },
   ];
 
   return (
@@ -151,32 +163,59 @@ export const LandingPage: React.FC = () => {
           </nav>
 
           <div className="flex items-center gap-2">
-            {/* Theme Selector: Auto (Device), Light, Dark */}
-            <div
-              className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-0.5"
-              role="group"
-              aria-label="Pengaturan tema tampilan"
-            >
-              {themeOptions.map((opt) => {
-                const active = theme === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setTheme(opt.value)}
-                    title={`Tema ${opt.label}`}
-                    aria-pressed={active}
-                    className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                      active
-                        ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 shadow-xs'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {opt.icon}
-                    <span className="hidden sm:inline">{opt.label}</span>
-                  </button>
-                );
-              })}
+            {/* Theme Selector Icon Dropdown */}
+            <div className="relative" ref={themeMenuRef}>
+              <button
+                type="button"
+                onClick={() => setIsThemeMenuOpen((prev) => !prev)}
+                title={
+                  theme === 'system'
+                    ? 'Tema: Ikuti Tema Sistem'
+                    : theme === 'light'
+                    ? 'Tema: Mode Terang'
+                    : 'Tema: Mode Gelap'
+                }
+                aria-label="Pilih mode tema"
+                aria-expanded={isThemeMenuOpen}
+                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                {theme === 'system' ? (
+                  <Monitor className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                ) : theme === 'light' ? (
+                  <Sun className="w-4 h-4 text-amber-500" />
+                ) : (
+                  <Moon className="w-4 h-4 text-indigo-400" />
+                )}
+              </button>
+
+              {isThemeMenuOpen && (
+                <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 py-1.5 z-50">
+                  {themeOptions.map((opt) => {
+                    const active = theme === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          setTheme(opt.value);
+                          setIsThemeMenuOpen(false);
+                        }}
+                        className={`w-full px-3.5 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition cursor-pointer ${
+                          active
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          {opt.icon}
+                          <span>{opt.label}</span>
+                        </span>
+                        {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <Link

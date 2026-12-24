@@ -117,7 +117,7 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       {modalState.isOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150"
           role="dialog"
           aria-modal="true"
           aria-labelledby="confirm-modal-title"
@@ -125,17 +125,17 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
         >
           <div
             ref={modalBoxRef}
-            className="bg-white rounded-3xl border border-slate-200/90 shadow-2xl max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-150 text-left"
+            className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xl max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-150 text-left"
           >
             {/* Header */}
             <div className="p-6 pb-4 flex items-start gap-3.5">
               <div
                 className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border ${
                   variant === 'danger'
-                    ? 'bg-rose-50 text-rose-600 border-rose-200'
+                    ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800'
                     : variant === 'warning'
-                    ? 'bg-amber-50 text-amber-600 border-amber-200'
-                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800'
+                    : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
                 }`}
               >
                 {variant === 'danger' ? (
@@ -148,10 +148,10 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
               </div>
 
               <div className="min-w-0 flex-1 pt-0.5">
-                <h3 id="confirm-modal-title" className="text-base font-bold text-slate-900">
+                <h3 id="confirm-modal-title" className="text-base font-bold text-slate-900 dark:text-white">
                   {currentTitle}
                 </h3>
-                <p id="confirm-modal-description" className="mt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                <p id="confirm-modal-description" className="mt-1.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   {message}
                 </p>
               </div>
@@ -159,7 +159,7 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
               <button
                 type="button"
                 onClick={() => handleResolve(false)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                 aria-label="Tutup dialog"
               >
                 <X className="w-4 h-4" />
@@ -167,11 +167,11 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
             </div>
 
             {/* Footer Actions */}
-            <div className="p-4 px-6 bg-slate-50/80 border-t border-slate-100 flex items-center justify-end gap-2.5">
+            <div className="p-4 px-6 bg-slate-50/80 dark:bg-slate-950/60 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => handleResolve(false)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-white transition"
+                className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
               >
                 {cancelLabel || 'Batal'}
               </button>
@@ -180,12 +180,12 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 ref={confirmBtnRef}
                 type="button"
                 onClick={() => handleResolve(true)}
-                className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white shadow-xs transition ${
+                className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white shadow-xs transition cursor-pointer ${
                   variant === 'danger'
-                    ? 'bg-rose-600 hover:bg-rose-700 focus:ring-2 focus:ring-rose-500 focus:ring-offset-2'
+                    ? 'bg-rose-600 hover:bg-rose-700 focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900'
                     : variant === 'warning'
-                    ? 'bg-amber-600 hover:bg-amber-700 focus:ring-2 focus:ring-amber-500 focus:ring-offset-2'
-                    : 'bg-emerald-600 hover:bg-emerald-700 focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2'
+                    ? 'bg-amber-600 hover:bg-amber-700 focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900'
+                    : 'bg-emerald-600 hover:bg-emerald-700 focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900'
                 }`}
               >
                 {confirmLabel || 'Konfirmasi'}

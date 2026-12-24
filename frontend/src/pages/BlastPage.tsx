@@ -39,6 +39,7 @@ import {
   ChevronRight,
   X,
   CheckCircle2,
+  Check,
   ShieldAlert,
   Search,
   Smartphone,
@@ -871,12 +872,12 @@ export const BlastPage: React.FC = () => {
   const wizardStepsMeta = editingCampaign
     ? [
         { step: 1 as const, label: 'Nama & Pengirim' },
-        { step: 2 as const, label: 'Template & Aturan' },
+        { step: 2 as const, label: 'Template Pesan' },
         { step: 4 as const, label: 'Ringkasan' },
       ]
     : [
         { step: 1 as const, label: 'Nama & Pengirim' },
-        { step: 2 as const, label: 'Template & Aturan' },
+        { step: 2 as const, label: 'Template Pesan' },
         { step: 3 as const, label: 'Penerima' },
         { step: 4 as const, label: 'Ringkasan' },
       ];
@@ -1595,7 +1596,7 @@ export const BlastPage: React.FC = () => {
       {/* MODAL: TAMBAH / EDIT TEMPLATE */}
       {/* ========================================== */}
       {templateModalOpen && !isViewer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
           <div
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
             onClick={() => setTemplateModalOpen(false)}
@@ -1920,7 +1921,7 @@ export const BlastPage: React.FC = () => {
                     {wizardStep === 1
                       ? 'Tentukan nama kampanye dan nomor pengirim'
                       : wizardStep === 2
-                      ? 'Pilih template pesan dan atur jeda / jam kirim'
+                      ? 'Pilih template pesan yang akan dikirim secara acak'
                       : wizardStep === 3
                       ? 'Pilih kontak WAZAP dan/atau tempel nomor manual'
                       : 'Tinjau ringkasan kampanye sebelum disimpan'}
@@ -1936,31 +1937,35 @@ export const BlastPage: React.FC = () => {
               </div>
 
               {/* Stepper */}
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+              <div
+                className={`grid gap-2 ${
+                  editingCampaign ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'
+                }`}
+              >
                 {wizardStepsMeta.map((s, idx) => {
                   const isCurrent = wizardStep === s.step;
                   const isDone = wizardStep > s.step;
                   return (
                     <div
                       key={s.step}
-                      className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold flex items-center gap-1.5 truncate ${
+                      className={`px-2.5 py-2 rounded-xl border text-[11px] font-semibold flex items-center gap-2 min-w-0 ${
                         isCurrent
-                          ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                          ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 shadow-2xs'
                           : isDone
                           ? 'border-emerald-200 dark:border-emerald-900 bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400'
                           : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500'
                       }`}
                     >
                       <span
-                        className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                        className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
                           isCurrent || isDone
                             ? 'bg-emerald-600 text-white'
                             : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                         }`}
                       >
-                        {idx + 1}
+                        {isDone ? <Check className="w-3 h-3" /> : idx + 1}
                       </span>
-                      <span className="truncate">{s.label}</span>
+                      <span className="leading-tight break-words">{s.label}</span>
                     </div>
                   );
                 })}
@@ -2074,221 +2079,136 @@ export const BlastPage: React.FC = () => {
                 </div>
               )}
 
-              {/* LANGKAH 2: PILIH TEMPLATE (DENGAN SEARCH) & ATURAN PENGIRIMAN */}
+              {/* LANGKAH 2: HANYA PILIH TEMPLATE PESAN (DENGAN SEARCH & CTA TAMBAH TEMPLATE) */}
               {wizardStep === 2 && (
-                <div className="space-y-4">
-                  <div className="space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                        Pilih Template Pesan ({wizTemplateIds.length} dipilih untuk diacak)
-                      </label>
-                      {filteredWizardTemplates.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const visibleIds = filteredWizardTemplates.map((t) => t.id);
-                            const allVisibleSelected = visibleIds.every((id) =>
-                              wizTemplateIds.includes(id)
-                            );
-                            if (allVisibleSelected) {
-                              setWizTemplateIds((prev) =>
-                                prev.filter((id) => !visibleIds.includes(id))
-                              );
-                            } else {
-                              setWizTemplateIds((prev) => [
-                                ...new Set([...prev, ...visibleIds]),
-                              ]);
-                            }
-                          }}
-                          className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                        >
-                          {filteredWizardTemplates.every((t) =>
-                            wizTemplateIds.includes(t.id)
-                          )
-                            ? 'Batal pilih hasil'
-                            : 'Pilih semua yang tampil'}
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={wizTemplateSearch}
-                        onChange={(e) => setWizTemplateSearch(e.target.value)}
-                        placeholder="Cari nama atau isi template..."
-                        className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
-                      />
-                    </div>
-
-                    <div className="max-h-52 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 pr-0.5">
-                      {filteredWizardTemplates.length === 0 ? (
-                        <p className="col-span-full p-4 rounded-xl border border-slate-200 dark:border-slate-800 text-xs text-slate-400 text-center">
-                          {activeTemplates.length === 0
-                            ? 'Belum ada template aktif. Buat template terlebih dahulu di tab Template Pesan.'
-                            : 'Tidak ada template yang cocok dengan pencarian.'}
+                <div className="space-y-3">
+                  {activeTemplates.length === 0 ? (
+                    <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/50 text-center space-y-3">
+                      <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center mx-auto">
+                        <FileText className="w-5 h-5" />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-sm font-bold text-slate-900 dark:text-white">
+                          Template pesan belum ada
                         </p>
-                      ) : (
-                        filteredWizardTemplates.map((t) => {
-                          const checked = wizTemplateIds.includes(t.id);
-                          return (
-                            <label
-                              key={t.id}
-                              className={`flex flex-col gap-1.5 p-3 rounded-xl border text-xs cursor-pointer transition ${
-                                checked
-                                  ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40'
-                                  : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                              }`}
+                        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                          Buat minimal satu template teks atau media untuk digunakan pada kampanye blasting ini.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={openNewTemplateModal}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>Tambah Template</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                          Pilih Template Pesan ({wizTemplateIds.length} dipilih untuk diacak)
+                        </label>
+                        <div className="flex items-center gap-3">
+                          {filteredWizardTemplates.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const visibleIds = filteredWizardTemplates.map((t) => t.id);
+                                const allVisibleSelected = visibleIds.every((id) =>
+                                  wizTemplateIds.includes(id)
+                                );
+                                if (allVisibleSelected) {
+                                  setWizTemplateIds((prev) =>
+                                    prev.filter((id) => !visibleIds.includes(id))
+                                  );
+                                } else {
+                                  setWizTemplateIds((prev) => [
+                                    ...new Set([...prev, ...visibleIds]),
+                                  ]);
+                                }
+                              }}
+                              className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    onChange={() =>
-                                      setWizTemplateIds((prev) =>
-                                        toggleIdInList(prev, t.id)
-                                      )
-                                    }
-                                    className="rounded border-slate-300 text-emerald-600"
-                                  />
-                                  <span className="font-bold text-slate-900 dark:text-white truncate">
-                                    {t.name}
+                              {filteredWizardTemplates.every((t) =>
+                                wizTemplateIds.includes(t.id)
+                              )
+                                ? 'Batal pilih hasil'
+                                : 'Pilih semua yang tampil'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={openNewTemplateModal}
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Tambah Template</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={wizTemplateSearch}
+                          onChange={(e) => setWizTemplateSearch(e.target.value)}
+                          placeholder="Cari nama atau isi template..."
+                          className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      <div className="max-h-72 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 pr-0.5">
+                        {filteredWizardTemplates.length === 0 ? (
+                          <p className="col-span-full p-4 rounded-xl border border-slate-200 dark:border-slate-800 text-xs text-slate-400 text-center">
+                            Tidak ada template yang cocok dengan pencarian &ldquo;{wizTemplateSearch}&rdquo;.
+                          </p>
+                        ) : (
+                          filteredWizardTemplates.map((t) => {
+                            const checked = wizTemplateIds.includes(t.id);
+                            return (
+                              <label
+                                key={t.id}
+                                className={`flex flex-col gap-1.5 p-3 rounded-xl border text-xs cursor-pointer transition ${
+                                  checked
+                                    ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40'
+                                    : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() =>
+                                        setWizTemplateIds((prev) =>
+                                          toggleIdInList(prev, t.id)
+                                        )
+                                      }
+                                      className="rounded border-slate-300 text-emerald-600"
+                                    />
+                                    <span className="font-bold text-slate-900 dark:text-white truncate">
+                                      {t.name}
+                                    </span>
+                                  </div>
+                                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                                    {t.message_type}
                                   </span>
                                 </div>
-                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
-                                  {t.message_type}
-                                </span>
-                              </div>
-                              {t.body && (
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 pl-6">
-                                  {t.body}
-                                </p>
-                              )}
-                            </label>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Aturan pengiriman kampanye */}
-                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
-                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
-                      Aturan Jeda, Batas &amp; Jam Kirim
-                    </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                          Strategi
-                        </label>
-                        <select
-                          value={wizStrategy}
-                          onChange={(e) =>
-                            setWizStrategy(e.target.value as BlastSenderStrategy)
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                        >
-                          <option value="ROUND_ROBIN">Round-Robin</option>
-                          <option value="RANDOM">Acak</option>
-                        </select>
+                                {t.body && (
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 pl-6">
+                                    {t.body}
+                                  </p>
+                                )}
+                              </label>
+                            );
+                          })
+                        )}
                       </div>
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                          Jeda Min (dtk)
-                        </label>
-                        <input
-                          type="number"
-                          min={10}
-                          max={3600}
-                          value={wizDelayMin}
-                          onChange={(e) => setWizDelayMin(Number(e.target.value))}
-                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                          Jeda Maks (dtk)
-                        </label>
-                        <input
-                          type="number"
-                          min={10}
-                          max={3600}
-                          value={wizDelayMax}
-                          onChange={(e) => setWizDelayMax(Number(e.target.value))}
-                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                          Maks / Sesi / Hari
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={1000}
-                          value={wizMaxPerDay}
-                          onChange={(e) => setWizMaxPerDay(Number(e.target.value))}
-                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                          Batas Kampanye
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={2000}
-                          value={wizMaxSendLimit}
-                          onChange={(e) =>
-                            setWizMaxSendLimit(Number(e.target.value))
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="pt-1 space-y-2">
-                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={wizQuietEnabled}
-                          onChange={(e) => setWizQuietEnabled(e.target.checked)}
-                          className="rounded border-slate-300 text-emerald-600"
-                        />
-                        <span>Batasi Jam Operasional Kirim</span>
-                      </label>
-                      {wizQuietEnabled && (
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                          <input
-                            type="time"
-                            value={wizWindowStart}
-                            onChange={(e) => setWizWindowStart(e.target.value)}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                          />
-                          <input
-                            type="time"
-                            value={wizWindowEnd}
-                            onChange={(e) => setWizWindowEnd(e.target.value)}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                          />
-                          <select
-                            value={wizTimezone}
-                            onChange={(e) => setWizTimezone(e.target.value)}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                          >
-                            {getTimezoneOptions(wizTimezone).map((tz) => (
-                              <option key={tz} value={tz}>
-                                {tz}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -2464,9 +2384,17 @@ export const BlastPage: React.FC = () => {
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500 dark:text-slate-400">Jeda Acak</span>
+                      <span className="text-slate-500 dark:text-slate-400">Jeda Acak &amp; Batas</span>
                       <span className="font-bold text-slate-900 dark:text-white text-right">
-                        {wizDelayMin}–{wizDelayMax} detik / sesi
+                        {wizDelayMin}–{wizDelayMax} dtk/sesi • maks {wizMaxPerDay}/hari
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">Jam Operasional</span>
+                      <span className="font-bold text-slate-900 dark:text-white text-right">
+                        {wizQuietEnabled
+                          ? `${wizWindowStart}–${wizWindowEnd} (${wizTimezone})`
+                          : 'Nonaktif (24 jam)'}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">

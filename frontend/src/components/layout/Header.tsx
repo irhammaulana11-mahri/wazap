@@ -21,6 +21,7 @@ import {
   Sun,
   Moon,
   Monitor,
+  Check,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -36,13 +37,18 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
   const location = useLocation();
 
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const themeMenuRef = useRef<HTMLDivElement>(null);
 
-  // Close dropdown on click outside
+  // Close dropdowns on click outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
         setIsUserMenuOpen(false);
+      }
+      if (themeMenuRef.current && !themeMenuRef.current.contains(event.target as Node)) {
+        setIsThemeMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -195,39 +201,65 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
             </button>
           </div>
 
-          {/* Theme Mode Selector: Sistem (Otomatis), Terang, Gelap */}
-          <div
-            className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800/80 p-0.5"
-            role="group"
-            aria-label="Pengaturan tema tampilan"
-          >
-            {(
-              [
-                { value: 'system', label: 'Otomatis', title: 'Ikuti Tema Sistem', icon: <Monitor className="w-3.5 h-3.5" /> },
-                { value: 'light', label: 'Terang', title: 'Mode Terang', icon: <Sun className="w-3.5 h-3.5" /> },
-                { value: 'dark', label: 'Gelap', title: 'Mode Gelap', icon: <Moon className="w-3.5 h-3.5" /> },
-              ] as { value: Theme; label: string; title: string; icon: React.ReactNode }[]
-            ).map((opt) => {
-              const active = theme === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setTheme(opt.value)}
-                  title={opt.title}
-                  aria-label={opt.title}
-                  aria-pressed={active}
-                  className={`inline-flex items-center gap-1 p-1.5 sm:px-2 sm:py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                    active
-                      ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-xs'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {opt.icon}
-                  <span className="hidden xl:inline">{opt.label}</span>
-                </button>
-              );
-            })}
+          {/* Theme Mode Icon Dropdown: Sistem, Terang, Gelap */}
+          <div className="relative" ref={themeMenuRef}>
+            <button
+              type="button"
+              onClick={() => setIsThemeMenuOpen((prev) => !prev)}
+              title={
+                theme === 'system'
+                  ? 'Tema: Ikuti Sistem'
+                  : theme === 'light'
+                  ? 'Tema: Mode Terang'
+                  : 'Tema: Mode Gelap'
+              }
+              aria-label="Pilih mode tema"
+              aria-expanded={isThemeMenuOpen}
+              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+            >
+              {theme === 'system' ? (
+                <Monitor className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              ) : theme === 'light' ? (
+                <Sun className="w-4 h-4 text-amber-500" />
+              ) : (
+                <Moon className="w-4 h-4 text-indigo-400" />
+              )}
+            </button>
+
+            {isThemeMenuOpen && (
+              <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 py-1.5 z-50">
+                {(
+                  [
+                    { value: 'system', label: 'Ikuti Tema Sistem', icon: <Monitor className="w-4 h-4" /> },
+                    { value: 'light', label: 'Mode Terang', icon: <Sun className="w-4 h-4 text-amber-500" /> },
+                    { value: 'dark', label: 'Mode Gelap', icon: <Moon className="w-4 h-4 text-indigo-400" /> },
+                  ] as { value: Theme; label: string; icon: React.ReactNode }[]
+                ).map((opt) => {
+                  const active = theme === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setTheme(opt.value);
+                        setIsThemeMenuOpen(false);
+                      }}
+                      className={`w-full px-3.5 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition cursor-pointer ${
+                        active
+                          ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        {opt.icon}
+                        <span>{opt.label}</span>
+                      </span>
+                      {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* User Logo (Inisial Only) with 3-Menu Dropdown */}

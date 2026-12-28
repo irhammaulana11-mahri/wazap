@@ -153,7 +153,7 @@ test('Rilis B: contoh variasi pesan, ekspor CSV bertoken, impor CSV di wizard (A
   assert.match(api, /exportBlastCampaignCsv[\s\S]{0,400}'blob'/);
   assert.doesNotMatch(api, /export\?token=/, 'token tidak boleh di URL unduhan');
   const p = read('pages/BlastPage.tsx');
-  assert.match(p, /\{halo\|hai\|selamat pagi\}/);
+  assert.match(p, /\{Halo\|Hai\|Selamat pagi\}/);
   assert.match(p, /Lihat contoh/);
   assert.match(p, /SPINTAX_TOO_COMPLEX/);
   assert.match(p, /Ekspor CSV/);

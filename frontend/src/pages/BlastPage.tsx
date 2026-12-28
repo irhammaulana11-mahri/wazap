@@ -2160,12 +2160,18 @@ export const BlastPage: React.FC = () => {
                   maxLength={4096}
                   value={tplBody}
                   onChange={(e) => setTplBody(e.target.value)}
-                  placeholder="Halo {{name}}, kami ada info terbaru untuk Anda..."
+                  placeholder={"Contoh:\n{Halo|Hai|Selamat pagi} {{name}}, {kami ada info terbaru|ada kabar baru} untuk Anda.\nPromo {berlaku sampai Jumat|hanya sampai Jumat ini}."}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Variasi otomatis: tulis {'{halo|hai|selamat pagi}'}, satu pilihan dipakai acak untuk tiap penerima.
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 space-y-0.5">
+                    <span className="block">
+                      Variasi otomatis: taruh pilihan dalam kurung kurawal dipisah garis tegak, mis. {'{Halo|Hai|Selamat pagi} {{name}}'}. Tiap penerima mendapat satu pilihan acak.
+                    </span>
+                    <span className="block">
+                      {'{{name}}'} dan {'{{phone}'+'}'} tetap variabel biasa. Maksimal 20 grup variasi dan 10 pilihan per grup.
+                    </span>
+                    <span className="block">Tombol Lihat contoh aktif setelah isi pesan diketik dan menampilkan 3 hasil acak.</span>
                   </p>
                   <button
                     type="button"

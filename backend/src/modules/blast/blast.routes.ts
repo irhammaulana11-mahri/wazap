@@ -14,15 +14,21 @@ const Body = z.string().max(4096);
 const Hm = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'format HH:MM');
 
 const Cfg = {
+  template_weights: z.record(z.uuid(), z.number().int().min(0).max(100)).optional(),
   session_ids: z.array(z.uuid()).max(50).optional(), template_ids: z.array(z.uuid()).max(50).optional(), sender_strategy: z.enum(['ROUND_ROBIN', 'RANDOM']).optional(),
   delay_min_sec: z.number().int().min(10).max(3600).optional(), delay_max_sec: z.number().int().min(10).max(3600).optional(),
   max_per_session_per_day: z.number().int().min(1).max(1000).optional(), max_send_limit: z.number().int().min(1).max(2000).optional(),
   quiet_hours_enabled: z.boolean().optional(), send_window_start: Hm.optional(), send_window_end: Hm.optional(), timezone: z.string().trim().min(1).max(64).optional(),
   optout_hint: z.string().trim().max(200).nullable().optional(),
+  warmup_enabled: z.boolean().optional(), warmup_start_per_day: z.number().int().min(1).max(1000).optional(), warmup_step_per_day: z.number().int().min(1).max(500).optional(),
 };
 const CampaignCreate = z.strictObject({
   name: Name,
-  recipients: z.strictObject({ all_contacts: z.boolean().optional(), contacts: z.array(z.string().max(32)).max(5000).optional(), manual: z.string().max(200_000).optional(), csv: z.string().max(800_000).optional() }),
+  recipients: z.strictObject({
+    all_contacts: z.boolean().optional(), contacts: z.array(z.string().max(32)).max(5000).optional(), manual: z.string().max(200_000).optional(), csv: z.string().max(800_000).optional(),
+    filter: z.strictObject({ source: z.enum(['chat', 'group']).optional(), active_within_days: z.number().int().min(1).max(365).optional() }).optional(),
+    group_ids: z.array(z.uuid()).max(50).optional(),
+  }).refine((v) => !v.filter || v.all_contacts === true, { message: 'filter hanya berlaku bersama all_contacts', path: ['filter'] }),
   ...Cfg,
 });
 const CampaignPatchSchema = z.strictObject({ name: Name.optional(), ...Cfg })
@@ -43,6 +49,7 @@ export const SettingsBody = z.strictObject({
   max_per_session_per_day: z.number().int().min(1).max(1000), max_recipients_per_campaign: z.number().int().min(1).max(2000),
   quiet_hours_enabled: z.boolean(), send_window_start: Hm, send_window_end: Hm, timezone: z.string().trim().min(1).max(64),
   optout_keywords: z.array(z.string().trim().min(1).max(32)).min(1).max(10).optional(), optout_hint: z.string().trim().max(200).nullable().optional(),
+  warmup_enabled: z.boolean().optional(), warmup_start_per_day: z.number().int().min(1).max(1000).optional(), warmup_step_per_day: z.number().int().min(1).max(500).optional(),
 });
 const OptoutAdd = z.strictObject({ phone: z.string().trim().min(1).max(32) });
 
@@ -89,6 +96,8 @@ export async function blastRoutes(app: FastifyInstance, { blast, authenticate }:
     const r = await blast.campaigns.exportCsv(req.auth!.tenantId, IdParam.parse(req.params).id, q.status);
     return reply.type('text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${r.filename}"`).header('X-Export-Rows', String(r.rows)).send(r.csv);
   });
+  app.get('/blast/campaigns/:id/stats', { preHandler: read }, async (req) =>
+    ok(await blast.campaigns.stats(req.auth!.tenantId, IdParam.parse(req.params).id)));
   app.patch('/blast/campaigns/:id', { preHandler: write }, async (req) =>
     ok(await blast.campaigns.update(actorOf(req.auth!, req), IdParam.parse(req.params).id, CampaignPatchSchema.parse(req.body))));
   app.delete('/blast/campaigns/:id', { preHandler: write }, async (req) =>
@@ -138,6 +147,7 @@ export const routeContracts: Record<string, RouteContract> = {
   'POST /blast/campaigns': { body: CampaignCreate },
   'GET /blast/campaigns/:id': { params: IdParam, query: DetailQuery },
   'GET /blast/campaigns/:id/export': { params: IdParam, query: ExportQuery },
+  'GET /blast/campaigns/:id/stats': { params: IdParam },
   'PATCH /blast/campaigns/:id': { params: IdParam, body: CampaignPatchSchema },
   'DELETE /blast/campaigns/:id': { params: IdParam },
   'POST /blast/campaigns/:id/retry-failed': { params: IdParam, body: RetryBody },

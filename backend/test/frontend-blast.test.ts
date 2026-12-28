@@ -163,3 +163,27 @@ test('Rilis B: contoh variasi pesan, ekspor CSV bertoken, impor CSV di wizard (A
   assert.match(p, /CSV_MAX_BYTES/);
   assert.match(read('types/index.ts'), /csv\?:\s*string/);
 });
+
+test('penerima berfilter: filter asal/keaktifan dan pilihan grup di wizard (Task 6, ADR-070)', () => {
+  const p = read('pages/BlastPage.tsx');
+  assert.match(p, /wiz-filter-source/);
+  assert.match(p, /wiz-active-days/);
+  assert.match(p, /group_ids:\s*wizGroupIds\.length > 0 \? wizGroupIds : undefined/);
+  assert.match(p, /wizAllContacts && \(wizFilterSource \|\| Number\(wizActiveDays\) > 0\)/);
+  assert.match(p, /getSessionGroups/);
+  assert.match(p, /g\.enabled && !g\.left/);
+  assert.match(p, /groups_skipped/);
+  assert.match(read('types/index.ts'), /groups_skipped:\s*number/);
+});
+
+test('warm-up, statistik balasan, dan bobot template ada di UI (Task 7-9, ADR-070)', () => {
+  const p = read('pages/BlastPage.tsx');
+  assert.match(p, /wiz-warm-start/);
+  assert.match(p, /set-warm-start/);
+  assert.match(p, /warmup_enabled: wizWarmup/);
+  assert.match(p, /template_weights: weightsPayload\(\)/);
+  assert.match(p, /data-testid="blast-stats"/);
+  assert.match(p, /t\.sent >= 30/);
+  assert.match(read('services/api.ts'), /\/blast\/campaigns\/\$\{encodeURIComponent\(id\)\}\/stats/);
+  assert.match(read('types/index.ts'), /template_weights: Record<string, number>/);
+});

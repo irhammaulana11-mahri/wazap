@@ -62,6 +62,7 @@ import {
   BlastRecipientStatus,
   BlastPaginationMeta,
   BlastCampaignDetailMeta,
+  BlastCampaignStats,
 } from '../types';
 
 // RULE 2.2: Access token disimpan DI MEMORI (variabel modul), BUKAN localStorage/sessionStorage
@@ -1143,6 +1144,13 @@ export const api = {
       {
         method: 'DELETE',
       }
+    );
+    return res.data;
+  },
+
+  getBlastCampaignStats: async (id: string): Promise<BlastCampaignStats> => {
+    const res = await request<ApiResponse<BlastCampaignStats>>(
+      `/api/v1/blast/campaigns/${encodeURIComponent(id)}/stats`
     );
     return res.data;
   },

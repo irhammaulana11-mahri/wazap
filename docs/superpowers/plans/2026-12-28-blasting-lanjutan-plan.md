@@ -344,7 +344,7 @@ Setiap rilis diakhiri: suite penuh hijau → commit (atas permintaan) → pemili
 | 10 | REVIEW | Rilis B: tes hijau (suite 699/699); menunggu commit dan rilis pemilik |
 | 3 | REVIEW | Rilis B: tes hijau (suite 699/699); menunggu commit dan rilis pemilik |
 | 5 | REVIEW | Rilis B: tes hijau (suite 699/699); menunggu commit dan rilis pemilik |
-| 6 | NOT_STARTED | |
-| 7 | NOT_STARTED | |
-| 8 | NOT_STARTED | |
-| 9 | NOT_STARTED | |
+| 6 | REVIEW | Rilis C: tes hijau (suite 711/711); menunggu commit dan rilis pemilik |
+| 7 | REVIEW | Rilis C: tes hijau (suite 711/711); menunggu commit dan rilis pemilik |
+| 8 | REVIEW | Rilis C: tes hijau (suite 711/711); menunggu commit dan rilis pemilik |
+| 9 | REVIEW | Rilis C: tes hijau (suite 711/711); menunggu commit dan rilis pemilik |

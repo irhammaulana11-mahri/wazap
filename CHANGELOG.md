@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased --- Blasting lanjutan, Rilis C: penerima berfilter, warm-up, statistik balasan, bobot template (2026-12-28, ADR-070)
+
+-   Migrasi 0033: kolom `warmup_enabled/warmup_start_per_day/warmup_step_per_day` (pengaturan dan kampanye), `blast_campaigns.template_weights jsonb`, indeks riwayat kiriman per nomor pengirim.
+-   Backend: `recipients.filter` dan `recipients.group_ids` (anggota grup pilihan) pada pembuatan kampanye; warm-up di dispatcher (batas naik per hari kalender zona kampanye, hitungan lintas kampanye); `GET /blast/campaigns/:id/stats`; `template_weights` dan `pickWeighted` di dispatcher; salin ke duplikat.
+-   Frontend: filter asal/keaktifan dan daftar grup di langkah penerima, saklar warm-up di Pengaturan dan wizard, pembagian bobot template, kartu "Statistik balasan" di rincian kampanye dengan penanda template terbaik (min. 30 terkirim). Tes: `blast-warmup`, `blast-stats`, `blast-campaigns`, `blast-schema`, `frontend-blast`.
+
 ## Unreleased --- Blasting lanjutan, Rilis B: variasi pesan, ekspor dan impor CSV (2026-12-28, ADR-070)
 
 -   Tanpa migrasi. Backend: variasi pesan `{halo|hai}` (dipilih acak per penerima; `{{name}}` tidak terganggu; batas 20 grup dan 10 pilihan; `POST /blast/templates/preview`), ekspor hasil kampanye `GET /blast/campaigns/:id/export` (CSV ber-BOM, rumus dinetralkan, filter status), impor penerima `recipients.csv` (header, pemisah, kutipan dikenali; digabung dengan kontak dan input manual).

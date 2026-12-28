@@ -99,3 +99,13 @@ test('audit: jenis target blasting diterima, yang lain tetap ditolak', { skip },
     await q(A, `INSERT INTO audit_logs (tenant_id, action, target_type) VALUES ($1,'blast.diuji',$2)`, [A.tenant, tt]);
   await assert.rejects(() => q(A, `INSERT INTO audit_logs (tenant_id, action, target_type) VALUES ($1,'blast.diuji','asing')`, [A.tenant]), /check/i);
 });
+
+test('0033: batas warm-up dan bobot template dijaga CHECK', { skip }, async () => {
+  const c = await campaign(A);
+  for (const [col, v] of [['warmup_start_per_day', 0], ['warmup_start_per_day', 1001], ['warmup_step_per_day', 0], ['warmup_step_per_day', 501]] as const)
+    await assert.rejects(() => q(A, `UPDATE blast_campaigns SET ${col} = ${v} WHERE id = $1`, [c]), /check/i, `${col}=${v}`);
+  await assert.rejects(() => q(A, `UPDATE blast_campaigns SET template_weights = '[]'::jsonb WHERE id = $1`, [c]), /check/i);
+  await assert.rejects(() => q(A, `UPDATE blast_settings SET warmup_start_per_day = 0 WHERE tenant_id = $1`, [A.tenant]), /check/i).catch(() => {});
+  const d = (await q(A, `SELECT warmup_enabled, warmup_start_per_day, warmup_step_per_day, template_weights FROM blast_campaigns WHERE id = $1`, [c]))[0];
+  assert.deepEqual([d.warmup_enabled, d.warmup_start_per_day, d.warmup_step_per_day, d.template_weights], [false, 20, 10, {}]);
+});

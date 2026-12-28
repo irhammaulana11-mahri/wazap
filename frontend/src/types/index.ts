@@ -689,13 +689,22 @@ export interface BlastSettings {
   timezone: string;
   optout_keywords: string[];
   optout_hint: string | null;
+  warmup_enabled: boolean;
+  warmup_start_per_day: number;
+  warmup_step_per_day: number;
   updated_at: string | null;
 }
 
 /** Kata kunci dan catatan berhenti opsional: tidak dikirim = server mempertahankan nilai tersimpan. */
-export type PutBlastSettingsBody = Omit<BlastSettings, 'updated_at' | 'optout_keywords' | 'optout_hint'> & {
+export type PutBlastSettingsBody = Omit<
+  BlastSettings,
+  'updated_at' | 'optout_keywords' | 'optout_hint' | 'warmup_enabled' | 'warmup_start_per_day' | 'warmup_step_per_day'
+> & {
   optout_keywords?: string[];
   optout_hint?: string | null;
+  warmup_enabled?: boolean;
+  warmup_start_per_day?: number;
+  warmup_step_per_day?: number;
 };
 
 export interface BlastOptoutItem {
@@ -713,6 +722,7 @@ export interface BlastImportSummary {
   skipped_lid_only: number;
   over_limit: number;
   opted_out: number;
+  groups_skipped: number;
 }
 
 export interface BlastCampaignItem {
@@ -731,6 +741,10 @@ export interface BlastCampaignItem {
   send_window_end: string;
   timezone: string;
   optout_hint: string | null;
+  warmup_enabled: boolean;
+  warmup_start_per_day: number;
+  warmup_step_per_day: number;
+  template_weights: Record<string, number>;
   total_recipients: number;
   queued_count: number;
   sent_count: number;
@@ -752,6 +766,8 @@ export interface CreateBlastCampaignBody {
     contacts?: string[];
     manual?: string;
     csv?: string;
+    filter?: { source?: 'chat' | 'group'; active_within_days?: number };
+    group_ids?: string[];
   };
   session_ids?: string[];
   template_ids?: string[];
@@ -765,6 +781,10 @@ export interface CreateBlastCampaignBody {
   send_window_end?: string;
   timezone?: string;
   optout_hint?: string | null;
+  warmup_enabled?: boolean;
+  warmup_start_per_day?: number;
+  warmup_step_per_day?: number;
+  template_weights?: Record<string, number>;
 }
 
 export interface CreateBlastCampaignResult extends BlastCampaignItem {
@@ -802,3 +822,16 @@ export interface BlastCampaignDetailMeta extends BlastPaginationMeta {
   campaign: BlastCampaignItem;
 }
 
+
+export interface BlastStatRow {
+  sent: number;
+  replied: number;
+  opted_out: number;
+  reply_rate: number;
+}
+
+export interface BlastCampaignStats extends BlastStatRow {
+  window_hours: number;
+  by_template: Array<BlastStatRow & { template_id: string | null; template_name: string | null }>;
+  by_session: Array<BlastStatRow & { session_id: string | null; session_name: string | null; phone_number: string | null }>;
+}

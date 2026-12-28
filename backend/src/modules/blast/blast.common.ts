@@ -6,6 +6,8 @@ import { AppError } from '../../http/errors.js';
 
 /** Prioritas antrean pesan blasting: di bawah bawaan (5) agar pesan transaksional tidak tertahan di belakang blasting. */
 export const BLAST_PRIORITY = 2;
+/** Balasan yang dihitung: pesan masuk chat 1:1 dari nomor penerima dalam jendela ini setelah kiriman (ADR-070 Task 8). */
+export const REPLY_WINDOW_HOURS = 72;
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const notFound = (what: string) => new AppError('NOT_FOUND', 404, `${what} tidak ditemukan`);
 

@@ -6982,6 +6982,19 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "warmup_enabled": {
+                    "type": "boolean"
+                  },
+                  "warmup_start_per_day": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "warmup_step_per_day": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500
                   }
                 },
                 "required": [
@@ -7556,9 +7569,47 @@
                       "csv": {
                         "type": "string",
                         "maxLength": 800000
+                      },
+                      "filter": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "chat",
+                              "group"
+                            ]
+                          },
+                          "active_within_days": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 365
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "group_ids": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "template_weights": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "additionalProperties": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100
+                    }
                   },
                   "session_ids": {
                     "maxItems": 50,
@@ -7629,6 +7680,19 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "warmup_enabled": {
+                    "type": "boolean"
+                  },
+                  "warmup_start_per_day": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "warmup_step_per_day": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500
                   }
                 },
                 "required": [
@@ -7686,6 +7750,17 @@
                           "items": {
                             "type": "string",
                             "format": "uuid"
+                          }
+                        },
+                        "template_weights": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                           }
                         },
                         "sender_strategy": {
@@ -7775,6 +7850,19 @@
                             "null"
                           ]
                         },
+                        "warmup_enabled": {
+                          "type": "boolean"
+                        },
+                        "warmup_start_per_day": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "warmup_step_per_day": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
                         "in_send_window": {
                           "type": "boolean"
                         },
@@ -7840,6 +7928,11 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "groups_skipped": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
@@ -7848,7 +7941,8 @@
                             "invalid",
                             "skipped_lid_only",
                             "over_limit",
-                            "opted_out"
+                            "opted_out",
+                            "groups_skipped"
                           ],
                           "additionalProperties": {}
                         }
@@ -7859,6 +7953,7 @@
                         "status",
                         "session_ids",
                         "template_ids",
+                        "template_weights",
                         "sender_strategy",
                         "delay_min_sec",
                         "delay_max_sec",
@@ -7876,6 +7971,9 @@
                         "pause_reason",
                         "scheduled_at",
                         "optout_hint",
+                        "warmup_enabled",
+                        "warmup_start_per_day",
+                        "warmup_step_per_day",
                         "in_send_window",
                         "started_at",
                         "completed_at",
@@ -8191,6 +8289,18 @@
                     "minLength": 1,
                     "maxLength": 120
                   },
+                  "template_weights": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "additionalProperties": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100
+                    }
+                  },
                   "session_ids": {
                     "maxItems": 50,
                     "type": "array",
@@ -8260,6 +8370,19 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "warmup_enabled": {
+                    "type": "boolean"
+                  },
+                  "warmup_start_per_day": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "warmup_step_per_day": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500
                   }
                 },
                 "additionalProperties": false
@@ -8406,6 +8529,87 @@
           },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/blast/campaigns/{id}/stats": {
+      "get": {
+        "operationId": "get_blast_campaigns_id_stats",
+        "tags": [
+          "Blasting"
+        ],
+        "summary": "Statistik balasan kampanye: terkirim, membalas, persentase, berhenti, dan rincian per template dan per nomor pengirim",
+        "description": "Hanya penerima SENT. Balasan = pesan masuk chat pribadi dari nomor penerima dalam 72 jam setelah kiriman (window_hours). Nomor yang masuk daftar berhenti sesudah kiriman dihitung opted_out, bukan replied.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:read"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER",
+          "VIEWER"
+        ],
+        "x-required-scope": "messages:read",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BlastCampaignStats"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -18499,6 +18703,17 @@
               "format": "uuid"
             }
           },
+          "template_weights": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
           "sender_strategy": {
             "type": "string",
             "enum": [
@@ -18586,6 +18801,19 @@
               "null"
             ]
           },
+          "warmup_enabled": {
+            "type": "boolean"
+          },
+          "warmup_start_per_day": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "warmup_step_per_day": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "in_send_window": {
             "type": "boolean"
           },
@@ -18626,6 +18854,7 @@
           "status",
           "session_ids",
           "template_ids",
+          "template_weights",
           "sender_strategy",
           "delay_min_sec",
           "delay_max_sec",
@@ -18643,11 +18872,163 @@
           "pause_reason",
           "scheduled_at",
           "optout_hint",
+          "warmup_enabled",
+          "warmup_start_per_day",
+          "warmup_step_per_day",
           "in_send_window",
           "started_at",
           "completed_at",
           "created_at",
           "updated_at"
+        ],
+        "additionalProperties": {}
+      },
+      "BlastCampaignStats": {
+        "type": "object",
+        "properties": {
+          "sent": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "replied": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "reply_rate": {
+            "type": "number"
+          },
+          "opted_out": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "window_hours": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "by_template": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "template_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "template_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sent": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "replied": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "opted_out": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "reply_rate": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "template_id",
+                "template_name",
+                "sent",
+                "replied",
+                "opted_out",
+                "reply_rate"
+              ],
+              "additionalProperties": {}
+            }
+          },
+          "by_session": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "session_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "session_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "phone_number": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sent": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "replied": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "opted_out": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "reply_rate": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "session_id",
+                "session_name",
+                "phone_number",
+                "sent",
+                "replied",
+                "opted_out",
+                "reply_rate"
+              ],
+              "additionalProperties": {}
+            }
+          }
+        },
+        "required": [
+          "sent",
+          "replied",
+          "reply_rate",
+          "opted_out",
+          "window_hours",
+          "by_template",
+          "by_session"
         ],
         "additionalProperties": {}
       },
@@ -18756,6 +19137,19 @@
               "null"
             ]
           },
+          "warmup_enabled": {
+            "type": "boolean"
+          },
+          "warmup_start_per_day": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "warmup_step_per_day": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "updated_at": {
             "anyOf": [
               {
@@ -18782,6 +19176,9 @@
           "timezone",
           "optout_keywords",
           "optout_hint",
+          "warmup_enabled",
+          "warmup_start_per_day",
+          "warmup_step_per_day",
           "updated_at"
         ],
         "additionalProperties": {}

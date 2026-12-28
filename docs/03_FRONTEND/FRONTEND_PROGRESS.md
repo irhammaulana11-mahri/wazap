@@ -113,3 +113,8 @@
 - **Status:** `DONE` (dirilis 2026-12-28 dengan migrasi 0030; uji kirim nyata dan tampilan dikonfirmasi pemilik produk).
 - **Perubahan:** `BlastPage.tsx` (tombol "Kirim Ulang Gagal" untuk COMPLETED/PAUSED/CANCELLED yang punya penerima Gagal/Dilewati; "Duplikat"; konfirmasi risiko duplikat bertahap untuk hasil tidak pasti), `services/api.ts`, `types/index.ts`, `AuditLogsPage.tsx` (2 label aksi), tes `frontend-blast.test.ts`.
 - **Perilaku:** VIEWER tidak melihat tombol; setelah kirim ulang kampanye berstatus Dijeda dan dilanjutkan manual lewat Lanjutkan.
+
+### 2026-12-28 — Blasting lanjutan Rilis C: filter penerima, warm-up, statistik, bobot template (dikerjakan Claude Code, ADR-070)
+- **Status:** `REVIEW` (build dan tes otomatis hijau; uji nyata dan tampilan 360 px/gelap menunggu pemilik produk).
+- **Perubahan:** `BlastPage.tsx` (filter asal/keaktifan dan "1b. Anggota Grup Pilihan" di langkah penerima; saklar warm-up di Pengaturan dan wizard; bobot template; kartu Statistik balasan di rincian), `services/api.ts`, `types/index.ts`.
+- **Uji manual yang menunggu pemilik:** buat kampanye dengan filter "Dari chat" dan "aktif 30 hari"; pilih satu grup aktif; aktifkan warm-up lalu lihat batas harian; pakai 2 template dengan bobot 70/30; buka rincian kampanye selesai dan cek statistik.

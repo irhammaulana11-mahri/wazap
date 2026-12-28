@@ -6,7 +6,7 @@ import type { Principal } from '../identity/principal.js';
 import type { MessageService } from '../messaging/messages.service.js';
 import { recountCampaign } from '../blast/blast.campaigns.service.js';
 import { BLAST_PRIORITY } from '../blast/blast.common.js';
-import { composeMessage, dayKey, inSendWindow } from '../blast/blast.util.js';
+import { composeMessage, dayKey, daysBetweenKeys, inSendWindow, pickWeighted, warmupLimit } from '../blast/blast.util.js';
 
 export { BLAST_PRIORITY };
 const RECOVERING = ['PENDING_ASSIGNMENT', 'INITIALIZING', 'CONNECTING', 'RECONNECTING'];
@@ -127,7 +127,24 @@ export function createBlastDispatcher(o: BlastDispatcherOpts) {
         const s = (state.sessions[sid] ??= { next_send_at: null, sent_today: 0, day_key: today });
         if (s.day_key !== today) { s.day_key = today; s.sent_today = 0; }
       }
-      const underLimit = [...alive].filter((sid) => (state.sessions![sid]!.sent_today ?? 0) < camp.max_per_session_per_day);
+      // Warm-up: batas efektif per nomor naik menurut hari sejak kiriman blasting pertamanya; hitungan hari ini mencakup semua kampanye workspace.
+      const capOf = new Map<string, number>(); const usedToday = new Map<string, number>();
+      if (camp.warmup_enabled) {
+        const hist = (await c.query(
+          `SELECT assigned_session_id AS sid, min(processed_at) AS first,
+                  count(*) FILTER (WHERE (processed_at AT TIME ZONE $3)::date = $4::date)::int AS today
+             FROM blast_recipients WHERE tenant_id = $1 AND assigned_session_id = ANY($2::uuid[]) AND processed_at IS NOT NULL GROUP BY assigned_session_id`,
+          [camp.tenant_id, [...alive], camp.timezone, today])).rows;
+        const byS = new Map<string, any>(hist.map((h) => [h.sid as string, h]));
+        for (const sid of alive) {
+          const h = byS.get(sid);
+          const days = h?.first ? daysBetweenKeys(dayKey(new Date(h.first), camp.timezone), today) : 0;
+          capOf.set(sid, Math.min(camp.max_per_session_per_day, warmupLimit(days, { start: camp.warmup_start_per_day, step: camp.warmup_step_per_day, max: camp.max_per_session_per_day })));
+          usedToday.set(sid, h?.today ?? 0);
+        }
+      }
+      const usedOf = (sid: string) => Math.max(state.sessions![sid]!.sent_today ?? 0, usedToday.get(sid) ?? 0);
+      const underLimit = [...alive].filter((sid) => usedOf(sid) < (capOf.get(sid) ?? camp.max_per_session_per_day));
       if (underLimit.length === 0) { await pause(c, id, 'DAILY_LIMIT_REACHED'); log.info({ campaignId: id }, 'blast: kampanye dijeda (batas harian)'); return 1; }
 
       const ready = (camp.session_ids as string[]).filter((sid) => underLimit.includes(sid) && (!state.sessions![sid]!.next_send_at || new Date(state.sessions![sid]!.next_send_at!) <= at));
@@ -148,7 +165,7 @@ export function createBlastDispatcher(o: BlastDispatcherOpts) {
         for (const sid of order) {
           const rec = (await c.query(`SELECT * FROM blast_recipients WHERE campaign_id = $1 AND status = 'PENDING' ORDER BY seq LIMIT 1 FOR UPDATE SKIP LOCKED`, [id])).rows[0];
           if (!rec) break;
-          const tpl = tpls[rnd(tpls.length)]!;
+          const tpl = tpls.find((t) => t.id === pickWeighted(tpls.map((x) => x.id as string), (camp.template_weights ?? {}) as Record<string, number>, rnd))!;
           const r = await enqueue(principal, camp, rec, sid, tpl);
           if ('stop' in r) break;
           if ('skipSession' in r) continue;

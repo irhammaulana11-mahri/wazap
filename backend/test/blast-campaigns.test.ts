@@ -76,11 +76,11 @@ test('buat kampanye: impor penerima (manual, kontak, duplikat, tidak valid, bata
   await plat(`INSERT INTO wa_group_members (tenant_id, session_id, group_id, member_jid, lid_jid) VALUES ($1,$2,$3,'999@lid','999@lid')`, [a.tenantId, sid, g]);
 
   const all = await create(a, [sid], [tp], { all_contacts: true });
-  assert.deepEqual(all.import, { accepted: 2, duplicates: 0, invalid: 0, skipped_lid_only: 1, over_limit: 0, opted_out: 0 });
+  assert.deepEqual(all.import, { accepted: 2, duplicates: 0, invalid: 0, skipped_lid_only: 1, over_limit: 0, opted_out: 0, groups_skipped: 0 });
   assert.deepEqual([all.status, all.total_recipients, all.pause_reason, all.in_send_window], ['DRAFT', 2, null, true]);
 
   const mixed = await create(a, [sid], [tp], { contacts: ['081000000001', '6281000000001'], ...manual(['0812-2222-3333,Dewi', '6281000000002', 'bukan nomor', '081222233334; Andi']) });
-  assert.deepEqual(mixed.import, { accepted: 4, duplicates: 1, invalid: 1, skipped_lid_only: 0, over_limit: 0, opted_out: 0 });
+  assert.deepEqual(mixed.import, { accepted: 4, duplicates: 1, invalid: 1, skipped_lid_only: 0, over_limit: 0, opted_out: 0, groups_skipped: 0 });
   const rec = (await campaign(a, mixed.id)).data;
   assert.deepEqual(rec.map((r: any) => [r.phone, r.name, r.status]), [
     ['6281000000001', 'Siti', 'PENDING'], ['6281222223333', 'Dewi', 'PENDING'], ['6281000000002', 'Budi', 'PENDING'], ['6281222233334', 'Andi', 'PENDING']]);
@@ -558,11 +558,46 @@ test('impor CSV saat membuat kampanye: digabung dengan sumber lain, duplikat dan
   const a = await tenant(); const sid = await session(a); const tp = await tpl(a, 'Halo');
   const csv = '\uFEFFNomor;Nama\r\n0812-2222-3333;Dewi\r\n6281222223333;Dewi lagi\r\nbukan;X\r\n081222233335;Eko\r\n';
   const c = await create(a, [sid], [tp], { csv, manual: '081222233336,Fani' });
-  assert.deepEqual(c.import, { accepted: 3, duplicates: 1, invalid: 1, skipped_lid_only: 0, over_limit: 0, opted_out: 0 });
+  assert.deepEqual(c.import, { accepted: 3, duplicates: 1, invalid: 1, skipped_lid_only: 0, over_limit: 0, opted_out: 0, groups_skipped: 0 });
   const rows = (await campaign(a, c.id)).data;
   assert.deepEqual(rows.map((r: any) => [r.phone, r.name]), [['6281222223333', 'Dewi'], ['6281222233335', 'Eko'], ['6281222233336', 'Fani']]);
   const big = Array.from({ length: 300 }, (_, i) => `0813${String(10000000 + i)}`).join('\n');
   const capped = await create(a, [sid], [tp], { csv: big }, { max_send_limit: 200 });
   assert.deepEqual([capped.import.accepted, capped.import.over_limit], [200, 100]);
   assert.equal((await call('POST', '/blast/campaigns', a.tok, { ...campaignBody([sid], [tp]), recipients: { csv: 'x'.repeat(800_001) } })).statusCode, 400);
+});
+
+test('penerima berfilter: sumber, keaktifan, dan grup pilihan (Task 6)', { skip }, async () => {
+  const a = await tenant(); const b = await tenant(); const sid = await session(a); const tp = await tpl(a, 'Halo');
+  const old = new Date(Date.now() - 30 * 86400_000).toISOString();
+  await plat(`INSERT INTO wa_chats (tenant_id, session_id, remote_jid, contact_phone, display_name, last_message_at) VALUES ($1,$2,'6281000000051@s.whatsapp.net','6281000000051','Baru',now())`, [a.tenantId, sid]);
+  await plat(`INSERT INTO wa_chats (tenant_id, session_id, remote_jid, contact_phone, display_name, last_message_at) VALUES ($1,$2,'6281000000052@s.whatsapp.net','6281000000052','Lama',$3)`, [a.tenantId, sid, old]);
+  const g1 = (await plat(`INSERT INTO wa_groups (tenant_id, session_id, group_jid, subject, enabled) VALUES ($1,$2,'1@g.us','Tim A',true) RETURNING id`, [a.tenantId, sid]))[0].id;
+  const g2 = (await plat(`INSERT INTO wa_groups (tenant_id, session_id, group_jid, subject, enabled) VALUES ($1,$2,'2@g.us','Tim B (mati)',false) RETURNING id`, [a.tenantId, sid]))[0].id;
+  await plat(`INSERT INTO wa_group_members (tenant_id, session_id, group_id, member_jid, phone, name) VALUES ($1,$2,$3,'6281000000053@s.whatsapp.net','6281000000053','Anggota')`, [a.tenantId, sid, g1]);
+  await plat(`INSERT INTO wa_group_members (tenant_id, session_id, group_id, member_jid, lid_jid) VALUES ($1,$2,$3,'777@lid','777@lid')`, [a.tenantId, sid, g1]);
+  await plat(`INSERT INTO wa_group_members (tenant_id, session_id, group_id, member_jid, phone) VALUES ($1,$2,$3,'6281000000054@s.whatsapp.net','6281000000054')`, [a.tenantId, sid, g2]);
+  const phones = async (id: string) => (await campaign(a, id)).data.map((r: any) => r.phone).sort();
+
+  const chatOnly = await create(a, [sid], [tp], { all_contacts: true, filter: { source: 'chat' } });
+  assert.deepEqual(await phones(chatOnly.id), ['6281000000051', '6281000000052']);
+  const groupOnly = await create(a, [sid], [tp], { all_contacts: true, filter: { source: 'group' } });
+  assert.deepEqual([await phones(groupOnly.id), groupOnly.import.skipped_lid_only], [['6281000000053'], 1]);
+  const recent = await create(a, [sid], [tp], { all_contacts: true, filter: { active_within_days: 7 } });
+  assert.deepEqual(await phones(recent.id), ['6281000000051']); // kontak tanpa chat dan chat lama tidak ikut
+
+  // grup pilihan: hanya yang aktif dan milik workspace; grup tenant lain, tidak aktif, atau tidak ada dihitung groups_skipped
+  const other = await session(b);
+  const gx = (await plat(`INSERT INTO wa_groups (tenant_id, session_id, group_jid, subject, enabled) VALUES ($1,$2,'3@g.us','Asing',true) RETURNING id`, [b.tenantId, other]))[0].id;
+  const byGroup = await create(a, [sid], [tp], { group_ids: [g1, g2, gx, crypto.randomUUID()], manual: '6281000000053,Dobel' });
+  assert.deepEqual([byGroup.import.accepted, byGroup.import.duplicates, byGroup.import.groups_skipped, byGroup.import.skipped_lid_only], [1, 1, 3, 1]);
+  assert.deepEqual(await phones(byGroup.id), ['6281000000053']);
+
+  // aturan: filter tanpa all_contacts, nilai di luar batas, key asing
+  const post = (recipients: object) => call('POST', '/blast/campaigns', a.tok, { ...campaignBody([sid], [tp]), recipients });
+  assert.equal((await post({ filter: { source: 'chat' }, manual: '6281000000099' })).statusCode, 400);
+  assert.equal((await post({ all_contacts: true, filter: { active_within_days: 0 } })).statusCode, 400);
+  assert.equal((await post({ all_contacts: true, filter: { active_within_days: 366 } })).statusCode, 400);
+  assert.equal((await post({ all_contacts: true, filter: { source: 'x' } })).statusCode, 400);
+  assert.equal((await post({ group_ids: ['bukan-uuid'] })).statusCode, 400);
 });

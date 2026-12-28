@@ -302,6 +302,9 @@ export const BlastPage: React.FC = () => {
     send_window_end: '20:00',
     timezone: 'Asia/Jakarta',
     optout_hint: null,
+    warmup_enabled: false,
+    warmup_start_per_day: 20,
+    warmup_step_per_day: 10,
   });
   const [settingsKeywords, setSettingsKeywords] = useState('STOP, BERHENTI, UNSUBSCRIBE');
   const [settingsError, setSettingsError] = useState('');
@@ -323,6 +326,9 @@ export const BlastPage: React.FC = () => {
   const [wizManualText, setWizManualText] = useState('');
   const [wizCsvText, setWizCsvText] = useState('');
   const [wizCsvName, setWizCsvName] = useState('');
+  const [wizFilterSource, setWizFilterSource] = useState<'' | 'chat' | 'group'>('');
+  const [wizActiveDays, setWizActiveDays] = useState('');
+  const [wizGroupIds, setWizGroupIds] = useState<string[]>([]);
   const [wizStrategy, setWizStrategy] = useState<BlastSenderStrategy>('ROUND_ROBIN');
   const [wizDelayMin, setWizDelayMin] = useState(10);
   const [wizDelayMax, setWizDelayMax] = useState(60);
@@ -333,6 +339,10 @@ export const BlastPage: React.FC = () => {
   const [wizWindowEnd, setWizWindowEnd] = useState('20:00');
   const [wizTimezone, setWizTimezone] = useState('Asia/Jakarta');
   const [wizOptoutHint, setWizOptoutHint] = useState('');
+  const [wizWarmup, setWizWarmup] = useState(false);
+  const [wizWarmStart, setWizWarmStart] = useState(20);
+  const [wizWarmStep, setWizWarmStep] = useState(10);
+  const [wizWeights, setWizWeights] = useState<Record<string, number>>({});
   const [wizError, setWizError] = useState('');
 
   // ==========================================
@@ -382,6 +392,27 @@ export const BlastPage: React.FC = () => {
     enabled: wizardOpen && !editingCampaign,
   });
 
+  const groupsQuery = useQuery({
+    queryKey: ['blast-wizard-groups', (sessionsQuery.data || []).map((s) => s.id).join(',')],
+    queryFn: async () => {
+      const lists = await Promise.all(
+        (sessionsQuery.data || []).map((s) =>
+          api.getSessionGroups(s.id, 1, 100).then((r) =>
+            r.data.filter((g) => g.enabled && !g.left).map((g) => ({ ...g, sessionName: s.session_name }))
+          )
+        )
+      );
+      return lists.flat();
+    },
+    enabled: wizardOpen && !editingCampaign && (sessionsQuery.data || []).length > 0,
+  });
+
+  const statsQuery = useQuery({
+    queryKey: ['blast-campaign-stats', detailCampaignId],
+    queryFn: () => api.getBlastCampaignStats(detailCampaignId!),
+    enabled: !!detailCampaignId,
+  });
+
   const detailQuery = useQuery({
     queryKey: ['blast-campaign-detail', detailCampaignId, detailPage, detailStatusFilter],
     queryFn: () =>
@@ -412,6 +443,9 @@ export const BlastPage: React.FC = () => {
         send_window_end: s.send_window_end,
         timezone: s.timezone,
         optout_hint: s.optout_hint,
+        warmup_enabled: s.warmup_enabled,
+        warmup_start_per_day: s.warmup_start_per_day,
+        warmup_step_per_day: s.warmup_step_per_day,
       });
       setSettingsKeywords((s.optout_keywords || []).join(', '));
     }
@@ -868,6 +902,9 @@ export const BlastPage: React.FC = () => {
     setWizManualText('');
     setWizCsvText('');
     setWizCsvName('');
+    setWizFilterSource('');
+    setWizActiveDays('');
+    setWizGroupIds([]);
     setWizStrategy(s?.sender_strategy || 'ROUND_ROBIN');
     setWizDelayMin(s?.delay_min_sec ?? 10);
     setWizDelayMax(s?.delay_max_sec ?? 60);
@@ -878,6 +915,10 @@ export const BlastPage: React.FC = () => {
     setWizWindowEnd(s?.send_window_end || '20:00');
     setWizTimezone(s?.timezone || 'Asia/Jakarta');
     setWizOptoutHint(s?.optout_hint ?? '');
+    setWizWarmup(s?.warmup_enabled ?? false);
+    setWizWarmStart(s?.warmup_start_per_day ?? 20);
+    setWizWarmStep(s?.warmup_step_per_day ?? 10);
+    setWizWeights({});
     setWizError('');
     setWizardStep(1);
     setWizardOpen(true);
@@ -895,6 +936,9 @@ export const BlastPage: React.FC = () => {
     setWizManualText('');
     setWizCsvText('');
     setWizCsvName('');
+    setWizFilterSource('');
+    setWizActiveDays('');
+    setWizGroupIds([]);
     setWizStrategy(c.sender_strategy);
     setWizDelayMin(c.delay_min_sec);
     setWizDelayMax(c.delay_max_sec);
@@ -905,6 +949,10 @@ export const BlastPage: React.FC = () => {
     setWizWindowEnd(c.send_window_end);
     setWizTimezone(c.timezone);
     setWizOptoutHint(c.optout_hint ?? '');
+    setWizWarmup(c.warmup_enabled);
+    setWizWarmStart(c.warmup_start_per_day);
+    setWizWarmStep(c.warmup_step_per_day);
+    setWizWeights(c.template_weights ?? {});
     setWizError('');
     setWizardStep(1);
     setWizardOpen(true);
@@ -919,7 +967,8 @@ export const BlastPage: React.FC = () => {
       ? contactsTotal
       : wizSelectedPhones.length;
     const manualPart = countManualLines(wizManualText);
-    return Math.min(wizMaxSendLimit, contactPart + manualPart + countCsvRows(wizCsvText));
+    const groupPart = (groupsQuery.data || []).filter((g) => wizGroupIds.includes(g.id)).reduce((n, g) => n + g.participant_count, 0);
+    return Math.min(wizMaxSendLimit, contactPart + manualPart + countCsvRows(wizCsvText) + groupPart);
   }, [
     editingCampaign,
     wizAllContacts,
@@ -927,6 +976,8 @@ export const BlastPage: React.FC = () => {
     wizSelectedPhones.length,
     wizManualText,
     wizCsvText,
+    wizGroupIds,
+    groupsQuery.data,
     wizMaxSendLimit,
   ]);
 
@@ -949,6 +1000,14 @@ export const BlastPage: React.FC = () => {
     }
     setWizardStep(2);
   };
+
+  /** Hanya bobot template yang masih dipilih; kosong bila tak ada yang diubah dari bawaan. */
+  const weightsPayload = (): Record<string, number> =>
+    Object.fromEntries(
+      Object.entries(wizWeights)
+        .filter(([id]) => wizTemplateIds.includes(id))
+        .map(([id, v]) => [id, Math.max(0, Math.min(100, Math.floor(Number(v) || 0)))])
+    );
 
   const goToStep3FromStep2 = () => {
     setWizError('');
@@ -979,7 +1038,7 @@ export const BlastPage: React.FC = () => {
 
   const goToStep4FromStep3 = () => {
     setWizError('');
-    const hasContacts = wizAllContacts || wizSelectedPhones.length > 0;
+    const hasContacts = wizAllContacts || wizSelectedPhones.length > 0 || wizGroupIds.length > 0;
     const hasManual = wizManualText.trim().length > 0 || wizCsvText.trim().length > 0;
     if (!hasContacts && !hasManual) {
       setWizError(
@@ -1009,6 +1068,10 @@ export const BlastPage: React.FC = () => {
           send_window_end: wizWindowEnd,
           timezone: wizTimezone.trim(),
           optout_hint: wizOptoutHint.trim() || null,
+          warmup_enabled: wizWarmup,
+          warmup_start_per_day: wizWarmStart,
+          warmup_step_per_day: wizWarmStep,
+          template_weights: weightsPayload(),
         },
       });
       return;
@@ -1024,6 +1087,14 @@ export const BlastPage: React.FC = () => {
             : undefined,
         manual: wizManualText.trim() || undefined,
         csv: wizCsvText.trim() || undefined,
+        filter:
+          wizAllContacts && (wizFilterSource || Number(wizActiveDays) > 0)
+            ? {
+                source: wizFilterSource || undefined,
+                active_within_days: Number(wizActiveDays) > 0 ? Math.min(365, Math.floor(Number(wizActiveDays))) : undefined,
+              }
+            : undefined,
+        group_ids: wizGroupIds.length > 0 ? wizGroupIds : undefined,
       },
       session_ids: wizSessionIds,
       template_ids: wizTemplateIds,
@@ -1037,6 +1108,10 @@ export const BlastPage: React.FC = () => {
       send_window_end: wizWindowEnd,
       timezone: wizTimezone.trim(),
       optout_hint: wizOptoutHint.trim() || null,
+      warmup_enabled: wizWarmup,
+      warmup_start_per_day: wizWarmStart,
+      warmup_step_per_day: wizWarmStep,
+      template_weights: weightsPayload(),
     };
     createCampaignMutation.mutate(body);
   };
@@ -1168,6 +1243,11 @@ export const BlastPage: React.FC = () => {
                 <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300">
                   Melebihi batas: {lastImportBanner.summary.over_limit}
                 </span>
+                {lastImportBanner.summary.groups_skipped > 0 && (
+                  <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300">
+                    Grup dilewati: {lastImportBanner.summary.groups_skipped}
+                  </span>
+                )}
                 {lastImportBanner.summary.opted_out > 0 && (
                   <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300">
                     Dilewati (berhenti): {lastImportBanner.summary.opted_out}
@@ -1866,6 +1946,51 @@ export const BlastPage: React.FC = () => {
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
                   />
                 </div>
+                <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      disabled={isViewer}
+                      checked={!!settingsForm.warmup_enabled}
+                      onChange={(e) => setSettingsForm((prev) => ({ ...prev, warmup_enabled: e.target.checked }))}
+                      className="rounded border-slate-300 text-emerald-600"
+                    />
+                    Pemanasan nomor pengirim (warm-up)
+                  </label>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Nomor yang baru mulai blasting dibatasi kecil lalu naik tiap hari, tidak melebihi batas harian per nomor.
+                  </p>
+                  {settingsForm.warmup_enabled && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label htmlFor="set-warm-start" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Pesan hari pertama</label>
+                        <input
+                          id="set-warm-start"
+                          type="number"
+                          min={1}
+                          max={1000}
+                          disabled={isViewer}
+                          value={settingsForm.warmup_start_per_day ?? 20}
+                          onChange={(e) => setSettingsForm((prev) => ({ ...prev, warmup_start_per_day: Number(e.target.value) }))}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="set-warm-step" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Tambah per hari</label>
+                        <input
+                          id="set-warm-step"
+                          type="number"
+                          min={1}
+                          max={500}
+                          disabled={isViewer}
+                          value={settingsForm.warmup_step_per_day ?? 10}
+                          onChange={(e) => setSettingsForm((prev) => ({ ...prev, warmup_step_per_day: Number(e.target.value) }))}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {!isViewer && (
@@ -2152,6 +2277,53 @@ export const BlastPage: React.FC = () => {
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto p-5">
+              {statsQuery.data && statsQuery.data.sent > 0 && (
+                <div className="mb-4 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 space-y-2" data-testid="blast-stats">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                    <span className="font-bold text-slate-900 dark:text-white">Statistik balasan</span>
+                    <span className="text-slate-600 dark:text-slate-300">Terkirim {statsQuery.data.sent}</span>
+                    <span className="text-emerald-700 dark:text-emerald-400">Membalas {statsQuery.data.replied} ({statsQuery.data.reply_rate}%)</span>
+                    <span className="text-amber-700 dark:text-amber-400">Berhenti {statsQuery.data.opted_out}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Balasan = pesan masuk di chat pribadi dalam {statsQuery.data.window_hours} jam setelah kiriman.
+                  </p>
+                  {statsQuery.data.by_template.length > 0 && (() => {
+                    const best = statsQuery.data.by_template
+                      .filter((t) => t.sent >= 30)
+                      .reduce<(typeof statsQuery.data.by_template)[number] | null>((b, t) => (!b || t.reply_rate > b.reply_rate ? t : b), null);
+                    return (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-[11px]">
+                          <thead>
+                            <tr className="text-left text-slate-500 dark:text-slate-400">
+                              <th className="py-1 pr-2 font-semibold">Template</th>
+                              <th className="py-1 pr-2 font-semibold">Terkirim</th>
+                              <th className="py-1 pr-2 font-semibold">Membalas</th>
+                              <th className="py-1 font-semibold">Persen</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {statsQuery.data.by_template.map((t) => (
+                              <tr key={t.template_id ?? 'x'} className="border-t border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200">
+                                <td className="py-1 pr-2">
+                                  {t.template_name || '(dihapus)'}
+                                  {best && best.template_id === t.template_id && (
+                                    <span className="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold">Terbaik</span>
+                                  )}
+                                </td>
+                                <td className="py-1 pr-2">{t.sent}</td>
+                                <td className="py-1 pr-2">{t.replied}</td>
+                                <td className="py-1">{t.reply_rate}%</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
               {detailQuery.isLoading ? (
                 <LoadingState message="Memuat daftar penerima..." />
               ) : detailQuery.isError ? (
@@ -2590,6 +2762,84 @@ export const BlastPage: React.FC = () => {
                 </div>
               )}
 
+              {wizardStep === 2 && wizTemplateIds.length > 1 && (
+                <div className="space-y-2 mt-4 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                    Bobot template (uji A/B, opsional)
+                  </span>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Atur seberapa sering tiap template dipakai (0-100). Dibiarkan sama = diacak merata; 0 = tidak dipakai.
+                  </p>
+                  {(() => {
+                    const rows = wizTemplateIds.map((id) => ({
+                      id,
+                      name: templates.find((t) => t.id === id)?.name || id.slice(0, 8),
+                      w: Math.max(0, wizWeights[id] ?? 1),
+                    }));
+                    const total = rows.reduce((n, r) => n + r.w, 0);
+                    return rows.map((r) => (
+                      <div key={r.id} className="flex items-center gap-2 text-xs">
+                        <span className="min-w-0 flex-1 truncate font-semibold text-slate-900 dark:text-white">{r.name}</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          aria-label={`Bobot ${r.name}`}
+                          value={r.w}
+                          onChange={(e) => setWizWeights((prev) => ({ ...prev, [r.id]: Math.max(0, Math.min(100, Math.floor(Number(e.target.value) || 0))) }))}
+                          className="w-16 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                        />
+                        <span className="w-12 text-right text-[11px] text-slate-500 dark:text-slate-400">
+                          {total > 0 ? Math.round((r.w / total) * 100) : Math.round(100 / rows.length)}%
+                        </span>
+                      </div>
+                    ));
+                  })()}
+                </div>
+              )}
+
+              {wizardStep === 2 && (
+                <div className="space-y-2 mt-4 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={wizWarmup}
+                      onChange={(e) => setWizWarmup(e.target.checked)}
+                      className="rounded border-slate-300 text-emerald-600"
+                    />
+                    Pemanasan nomor pengirim (warm-up)
+                  </label>
+                  {wizWarmup && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label htmlFor="wiz-warm-start" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Pesan hari pertama</label>
+                        <input
+                          id="wiz-warm-start"
+                          type="number"
+                          min={1}
+                          max={1000}
+                          value={wizWarmStart}
+                          onChange={(e) => setWizWarmStart(Number(e.target.value))}
+                          className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="wiz-warm-step" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Tambah per hari</label>
+                        <input
+                          id="wiz-warm-step"
+                          type="number"
+                          min={1}
+                          max={500}
+                          value={wizWarmStep}
+                          onChange={(e) => setWizWarmStep(Number(e.target.value))}
+                          className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* LANGKAH 3: PILIH PENERIMA (KONTAK WAZAP + NOMOR MANUAL) */}
               {wizardStep === 3 && !editingCampaign && (
                 <div className="space-y-4">
@@ -2615,6 +2865,38 @@ export const BlastPage: React.FC = () => {
                         </span>
                       </label>
                     </div>
+
+                    {wizAllContacts && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <label htmlFor="wiz-filter-source" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Asal kontak</label>
+                          <select
+                            id="wiz-filter-source"
+                            value={wizFilterSource}
+                            onChange={(e) => setWizFilterSource(e.target.value as '' | 'chat' | 'group')}
+                            className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                          >
+                            <option value="">Semua</option>
+                            <option value="chat">Dari chat</option>
+                            <option value="group">Dari anggota grup</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <label htmlFor="wiz-active-days" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Aktif dalam N hari terakhir</label>
+                          <input
+                            id="wiz-active-days"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={365}
+                            value={wizActiveDays}
+                            onChange={(e) => setWizActiveDays(e.target.value)}
+                            placeholder="Kosong = semua"
+                            className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      </div>
+                    )}
 
                     {lidOnlyContactsCount > 0 && (
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -2708,6 +2990,33 @@ export const BlastPage: React.FC = () => {
                             </div>
                           </div>
                         )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Sumber 1b: Anggota Grup Pilihan */}
+                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block">1b. Anggota Grup Pilihan (Opsional)</span>
+                    {groupsQuery.isLoading ? (
+                      <p className="text-xs text-slate-400">Memuat grup...</p>
+                    ) : (groupsQuery.data || []).length === 0 ? (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Belum ada grup yang diaktifkan. Aktifkan grup di menu Koneksi &amp; API, tombol Grup WhatsApp pada kartu sesi.
+                      </p>
+                    ) : (
+                      <div className="max-h-36 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
+                        {(groupsQuery.data || []).map((g) => (
+                          <label key={g.id} className="flex items-center gap-2 px-3 py-2 text-xs cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={wizGroupIds.includes(g.id)}
+                              onChange={() => setWizGroupIds((prev) => toggleIdInList(prev, g.id))}
+                              className="rounded border-slate-300 text-emerald-600"
+                            />
+                            <span className="min-w-0 truncate font-semibold text-slate-900 dark:text-white">{g.name || '(tanpa nama)'}</span>
+                            <span className="ml-auto shrink-0 text-[11px] text-slate-500 dark:text-slate-400">{g.participant_count} anggota • {g.sessionName}</span>
+                          </label>
+                        ))}
                       </div>
                     )}
                   </div>

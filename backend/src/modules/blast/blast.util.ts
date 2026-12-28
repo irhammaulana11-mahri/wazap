@@ -164,3 +164,24 @@ export function parseCsv(text: string): { items: ParsedRecipient[]; invalid: num
   }
   return { items, invalid, delimiter };
 }
+
+/** Batas harian efektif nomor pengirim pada hari ke-`daysSinceFirst` sejak kiriman blasting pertamanya (hari 0 = batas awal), tertahan `max`. */
+export function warmupLimit(daysSinceFirst: number, o: { start: number; step: number; max: number }): number {
+  return Math.min(o.max, o.start + o.step * Math.max(0, daysSinceFirst));
+}
+
+/** Selisih hari kalender antara dua kunci tanggal "YYYY-MM-DD" (sudah dalam zona waktu yang sama). */
+export function daysBetweenKeys(fromKey: string, toKey: string): number {
+  const ms = (k: string) => Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10)));
+  return Math.round((ms(toKey) - ms(fromKey)) / 86_400_000);
+}
+
+/** Pilih satu id menurut bobot bulat (0-100). Tanpa bobot = 1; semua 0 = merata. `rnd(n)` mengembalikan bilangan bulat 0..n-1. */
+export function pickWeighted(ids: string[], weights: Record<string, number>, rnd: (n: number) => number): string {
+  const w = ids.map((id) => Math.max(0, Math.floor(weights[id] ?? 1)));
+  const total = w.reduce((a, b) => a + b, 0);
+  if (total === 0) return ids[rnd(ids.length)]!;
+  let r = rnd(total);
+  for (let i = 0; i < ids.length; i++) { if (r < w[i]!) return ids[i]!; r -= w[i]!; }
+  return ids[ids.length - 1]!;
+}

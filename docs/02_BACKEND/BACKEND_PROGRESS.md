@@ -619,3 +619,8 @@ Migrasi 0020, API `/alerts/*`, evaluator dan pengirim di worker, rotasi kunci da
 ### 2026-12-28 — Blasting lanjutan Rilis B: variasi pesan, ekspor CSV, impor CSV (ADR-070)
 - **Status:** `REVIEW` (suite penuh 699/699 hijau; belum dirilis).
 - **Perubahan:** `expandSpintax`/`spintaxStats`/`toCsv`/`csvFilenameSlug`/`parseCsv` di `blast.util.ts`; validasi spintax dan `preview` di `blast.templates.service.ts`; `exportCsv` dan `recipients.csv` di `blast.campaigns.service.ts`; OpenAPI 140 operasi. Tanpa migrasi (rilis cukup `git pull` lalu `release.sh`; cadangan tetap dianjurkan).
+
+### 2026-12-28 — Blasting lanjutan Rilis C: penerima berfilter, warm-up, statistik balasan, bobot template (ADR-070)
+- **Status:** `REVIEW` (suite penuh 711/711 hijau; belum dirilis; membawa migrasi 0033).
+- **Perubahan:** `0033_blast_warmup_weights.sql`; `warmupLimit`, `daysBetweenKeys`, `pickWeighted` di `blast.util.ts`; filter/grup di `blast.campaigns.service.ts` (`contactsCte`, `groups_skipped`); warm-up dan bobot di `engine/blast-dispatcher.ts`; `stats` dan `REPLY_WINDOW_HOURS`; OpenAPI 141 operasi.
+- **Tes:** `blast-warmup`, `blast-stats`, tambahan di `blast-campaigns`, `blast-schema`, `frontend-blast`.

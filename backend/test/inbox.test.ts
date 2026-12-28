@@ -158,6 +158,17 @@ test('pesan masuk "STOP" memasukkan nomor ke daftar berhenti blasting; kalimat p
   assert.deepEqual(await optouts(), [{ phone: '6285500005555', source: 'KEYWORD', keyword: 'STOP' }]);
 });
 
+test('"STOP" dari JID LID tanpa nomor tetap tercatat bila chat itu sudah dikenal nomornya (ADR-070 ulasan akhir I1)', { skip }, async () => {
+  const tn = await newTenant(); const e = await newEngine();
+  const s = await connected(tn, e);
+  const optouts = () => q('SELECT phone FROM blast_optouts WHERE tenant_id = $1', [tn.tenantId]);
+  s.fake.incoming({ providerMessageId: 'LID-1', jid: '99887766@lid', phone: '6285500007777', text: 'halo' });
+  await waitFor(async () => (await q('SELECT 1 FROM wa_messages WHERE session_id = $1', [s.id])).length === 1, 'pesan pertama');
+  s.fake.incoming({ providerMessageId: 'LID-2', jid: '99887766@lid', phone: undefined, text: 'STOP' });
+  await waitFor(async () => (await optouts()).length === 1, 'nomor berhenti tersimpan dari chat LID');
+  assert.deepEqual(await optouts(), [{ phone: '6285500007777' }]);
+});
+
 test('pesan keluar dicerminkan; receipt DELIVERED/READ hanya maju; receipt asing diabaikan', { skip }, async () => {
   const tn = await newTenant(); const e = await newEngine();
   const s = await connected(tn, e);

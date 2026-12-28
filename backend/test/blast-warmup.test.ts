@@ -92,14 +92,13 @@ test('warm-up: nomor tanpa riwayat hanya mengirim batas awal; kampanye tanpa war
 });
 
 test('warm-up: batas naik menurut hari sejak kiriman blasting pertama nomor itu, memakai hari kalender zona kampanye (Task 7)', { skip }, async () => {
-  // riwayat: nomor pengirim pertama kali mengirim blasting 2 hari kalender WIB lalu (3 menurut UTC) => 5 + 5 x 2 = 15
+  // riwayat: nomor pengirim pertama kali mengirim blasting 2 hari kalender WIB lalu => 5 + 5 x 2 = 15
   const x = await setup(40, { warmup_enabled: true, warmup_start_per_day: 5, warmup_step_per_day: 5 });
-  await plat(`INSERT INTO blast_recipients (tenant_id, campaign_id, phone, status, assigned_session_id, processed_at) VALUES ($1,$2,'628199999999','SENT',$3,'2026-12-18T17:30:00Z')`, [x.tenantId, x.id, x.sid]);
-  await plat(`UPDATE blast_campaigns SET total_recipients = total_recipients + 1 WHERE id = $1`, [x.id]);
+  await plat(`INSERT INTO blast_sender_days (tenant_id, session_id, day, sent) VALUES ($1,$2,'2026-12-19',1)`, [x.tenantId, x.sid]);
   await call('POST', `/blast/campaigns/${x.id}/start`, x.tok);
   // 21 Des 10:00 WIB; hari pertama 19 Des (WIB) = 2 hari kalender lalu (bukan 3 menurut UTC 18 Des) => 5 + 5 x 2 = 15 (dikurangi 0 terkirim hari ini)
   const sent = await drain(x);
-  assert.equal(sent - 1, 15); // -1 untuk baris riwayat yang disisipkan
+  assert.equal(sent, 15);
 });
 
 test('warm-up: validasi nilai dan pengaturan tersimpan disalin ke kampanye dan duplikat (Task 7)', { skip }, async () => {

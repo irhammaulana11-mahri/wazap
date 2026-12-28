@@ -624,3 +624,8 @@ Migrasi 0020, API `/alerts/*`, evaluator dan pengirim di worker, rotasi kunci da
 - **Status:** `REVIEW` (suite penuh 711/711 hijau; belum dirilis; membawa migrasi 0033).
 - **Perubahan:** `0033_blast_warmup_weights.sql`; `warmupLimit`, `daysBetweenKeys`, `pickWeighted` di `blast.util.ts`; filter/grup di `blast.campaigns.service.ts` (`contactsCte`, `groups_skipped`); warm-up dan bobot di `engine/blast-dispatcher.ts`; `stats` dan `REPLY_WINDOW_HOURS`; OpenAPI 141 operasi.
 - **Tes:** `blast-warmup`, `blast-stats`, tambahan di `blast-campaigns`, `blast-schema`, `frontend-blast`.
+
+### 2026-12-28 — Blasting lanjutan Rilis D: perbaikan hasil ulasan akhir (ADR-070)
+- **Status:** `REVIEW` (suite penuh 720/720 hijau; belum dirilis; membawa migrasi 0034).
+- **Perubahan:** `0034_blast_sender_days.sql`; `cancelQueuedForPhone` di `blast.optouts.service.ts`; `phoneOfChat` di `engine/inbox.ts`; dispatcher (riwayat warm-up dari `blast_sender_days`, I4, I7); `protectVars` dan `csvCell` di `blast.util.ts`; penyaringan bobot di `update()`.
+- **Tes:** `blast-review` (I1-I8), `inbox`, `blast-warmup`, `blast-schema`. Temuan Minor M1-M19 dari ulasan ditunda.

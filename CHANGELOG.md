@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased --- Blasting lanjutan, Rilis D: perbaikan hasil ulasan akhir (2026-12-28, ADR-070)
+
+-   Migrasi 0034: tabel `blast_sender_days` (pemakaian blasting per nomor pengirim per hari, RLS) sebagai dasar batas warm-up; terisi dari riwayat yang ada.
+-   Perbaikan: (I1) "STOP" dari chat LID tanpa nomor tetap tercatat bila nomor chat sudah dikenal; (I2) pesan kampanye yang sudah diantre dibatalkan dan penerimanya dilewati saat nomor masuk daftar berhenti; (I3) variabel `{{name}}` boleh berada di dalam pilihan variasi; (I4) kampanye yang penerimanya habis tepat di batas harian tetap selesai (COMPLETED) alih-alih macet PAUSED; (I5) riwayat warm-up tidak hilang saat kampanye dihapus atau penerima dikirim ulang; (I6) `PATCH` yang hanya mengubah template menyaring bobot lama, tidak 422; (I7) template berbobot 0 tidak dipakai saat template lain dinonaktifkan (kampanye dijeda `NO_ACTIVE_TEMPLATE`); (I8) netralisasi rumus CSV juga setelah `;`, tab, dan baris baru di dalam sel.
+-   Tes: `blast-review` (baru), `inbox`, `blast-warmup`, `blast-schema`.
+
 ## Unreleased --- Blasting lanjutan, Rilis C: penerima berfilter, warm-up, statistik balasan, bobot template (2026-12-28, ADR-070)
 
 -   Migrasi 0033: kolom `warmup_enabled/warmup_start_per_day/warmup_step_per_day` (pengaturan dan kampanye), `blast_campaigns.template_weights jsonb`, indeks riwayat kiriman per nomor pengirim.

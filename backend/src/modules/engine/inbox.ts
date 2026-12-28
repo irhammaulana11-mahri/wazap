@@ -45,7 +45,11 @@ export function createInbox(leases: LeaseService) {
         );
         if (ins.rowCount !== 1) return false;
         // Daftar berhenti blasting (ADR-070): pesan 1:1 masuk berisi kata kunci persis.
-        if (!m.fromMe && !m.group && m.phone) await maybeRecordOptout(c, tenantId, m.phone, m.text);
+        if (!m.fromMe && !m.group) {
+          // Chat LID yang nomornya sudah dikenal (resolve_chat menggabungkannya) tetap dapat berhenti walau pesan ini tanpa nomor.
+          const phone = m.phone ?? (m.text && m.text.length <= 40 ? await phoneOfChat(c, chatId) : null);
+          if (phone) await maybeRecordOptout(c, tenantId, phone, m.text);
+        }
         // Hanya realtime (dashboard), TANPA outbox: pesan dari ponsel tidak memicu webhook.
         if (m.fromMe) {
           await notifyEvents(c, [{ tenantId, id: ins.rows[0].id, event: 'message.phone_sent', occurredAt: m.timestamp.toISOString(),
@@ -57,3 +61,8 @@ export function createInbox(leases: LeaseService) {
   };
 }
 export type Inbox = ReturnType<typeof createInbox>;
+
+/** Nomor yang tersimpan pada chat 1:1 (null bila belum dikenal). */
+export async function phoneOfChat(c: { query: (sql: string, args: unknown[]) => Promise<{ rows: any[] }> }, chatId: string): Promise<string | null> {
+  return (await c.query('SELECT contact_phone FROM wa_chats WHERE id = $1', [chatId])).rows[0]?.contact_phone ?? null;
+}

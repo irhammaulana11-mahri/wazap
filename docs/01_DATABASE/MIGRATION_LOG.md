@@ -225,3 +225,7 @@ Tabel `blast_optouts` (RLS ENABLE+FORCE; `tenant_id`, `phone`, `source` KEYWORD/
 ## 0033_blast_warmup_weights (2026-12-28, ADR-070)
 
 `blast_settings` dan `blast_campaigns` ditambah `warmup_enabled boolean DEFAULT false`, `warmup_start_per_day integer DEFAULT 20` (CHECK 1-1000), `warmup_step_per_day integer DEFAULT 10` (CHECK 1-500); `blast_campaigns.template_weights jsonb DEFAULT '{}'` (CHECK objek); indeks parsial `idx_blast_recipients_sender (tenant_id, assigned_session_id, processed_at) WHERE processed_at IS NOT NULL`. Aman pada data yang ada (semua bawaan = perilaku lama: warm-up mati, bobot kosong = merata). Rilis: jalankan `backup-run.sh` sebelum `release.sh`.
+
+## 0034_blast_sender_days (2026-12-28, ADR-070)
+
+Tabel `blast_sender_days (tenant_id, session_id, day date, sent int)`, PRIMARY KEY `(tenant_id, session_id, day)`, FK komposit ke `wa_sessions` (ON DELETE CASCADE), RLS ENABLE+FORCE. Terisi dari `blast_recipients` yang berstatus QUEUED/SENT dikelompokkan per nomor pengirim dan hari kalender zona kampanye. Dispatcher menambah hitungan saat pesan diantre; warm-up membaca hari pertama dan hitungan hari ini dari sini, sehingga menghapus kampanye atau kirim ulang tidak mereset riwayat. Aman pada data yang ada. Rilis: jalankan `backup-run.sh` sebelum `release.sh`.

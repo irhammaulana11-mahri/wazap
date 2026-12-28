@@ -342,7 +342,9 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
         checkRules(cfg);
         if (cfg.session_ids.length === 0) throw new AppError('NO_SENDER_SESSION', 422, 'Pilih minimal satu nomor pengirim');
         if (cfg.template_ids.length === 0) throw new AppError('NO_TEMPLATE', 422, 'Pilih minimal satu template');
-        const weights = checkWeights(p.template_weights ?? r.template_weights, cfg.template_ids);
+        const weights = p.template_weights !== undefined
+          ? checkWeights(p.template_weights, cfg.template_ids)
+          : Object.fromEntries(Object.entries((r.template_weights ?? {}) as Record<string, number>).filter(([k]) => cfg.template_ids.includes(k)));
         await assertOwnSessionsAndTemplates(c, a.tenantId, cfg.session_ids, cfg.template_ids);
         if (!(await c.query('SELECT 1 FROM blast_templates WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND is_active LIMIT 1', [a.tenantId, cfg.template_ids])).rows[0])
           throw new AppError('NO_TEMPLATE', 422, 'Semua template terpilih nonaktif');

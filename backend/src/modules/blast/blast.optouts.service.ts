@@ -2,7 +2,22 @@ import type pg from 'pg';
 import type { GatewayDb } from '../../database/gateway.js';
 import { AppError } from '../../http/errors.js';
 import { auditBlast, ctxOf, notFound, UUID_RE, type BlastActor } from './blast.common.js';
+import { recountCampaign } from './blast.campaigns.service.js';
 import { isOptoutKeyword, normalizeKeyword, normalizePhone } from './blast.util.js';
+
+/** Pesan kampanye yang sudah diantre (QUEUED, job masih PENDING) untuk nomor yang baru berhenti dibatalkan dan penerimanya dilewati. */
+export async function cancelQueuedForPhone(c: pg.PoolClient, tenantId: string, phone: string): Promise<number> {
+  const rows = (await c.query(
+    `WITH pulled AS (
+       UPDATE message_queue q SET status = 'CANCELLED', last_error_code = 'OPTED_OUT', completed_at = now()
+        WHERE q.tenant_id = $1 AND q.status = 'PENDING'
+          AND q.id IN (SELECT queue_job_id FROM blast_recipients WHERE tenant_id = $1 AND phone = $2 AND status = 'QUEUED' AND queue_job_id IS NOT NULL)
+        RETURNING q.id)
+     UPDATE blast_recipients SET status = 'SKIPPED', error_code = 'OPTED_OUT', processed_at = now()
+      WHERE tenant_id = $1 AND queue_job_id IN (SELECT id FROM pulled) RETURNING campaign_id`, [tenantId, phone])).rows;
+  for (const id of new Set(rows.map((r) => r.campaign_id as string))) await recountCampaign(c, id);
+  return rows.length;
+}
 
 export const DEFAULT_OPTOUT_KEYWORDS = ['STOP', 'BERHENTI', 'UNSUBSCRIBE'];
 /** Pesan lebih panjang dari ini tidak mungkin berupa kata kunci: dilewati tanpa query (jalur pesan masuk tetap murah). */
@@ -22,7 +37,9 @@ export async function maybeRecordOptout(c: pg.PoolClient, tenantId: string, phon
   const r = await c.query(
     `INSERT INTO blast_optouts (tenant_id, phone, source, keyword) VALUES ($1,$2,'KEYWORD',$3) ON CONFLICT (tenant_id, phone) DO NOTHING`,
     [tenantId, phone.slice(0, 24), normalizeKeyword(text).slice(0, 32)]);
-  return (r.rowCount ?? 0) > 0;
+  const created = (r.rowCount ?? 0) > 0;
+  if (created) await cancelQueuedForPhone(c, tenantId, phone.slice(0, 24));
+  return created;
 }
 
 /** Daftar berhenti per workspace: baca, tambah manual, hapus. */
@@ -44,7 +61,7 @@ export function createOptoutService(db: GatewayDb) {
         const ins = (await c.query(
           `INSERT INTO blast_optouts (tenant_id, phone, source, created_by) VALUES ($1,$2,'MANUAL',$3) ON CONFLICT (tenant_id, phone) DO NOTHING RETURNING *`,
           [a.tenantId, phone, a.userId ?? null])).rows[0];
-        if (ins) { await auditBlast(c, a, 'blast.optout_added', 'blast_optout', ins.id, { phone_tail: phone.slice(-4), source: 'MANUAL' }); return { created: true, optout: view(ins) }; }
+        if (ins) { await cancelQueuedForPhone(c, a.tenantId, phone); await auditBlast(c, a, 'blast.optout_added', 'blast_optout', ins.id, { phone_tail: phone.slice(-4), source: 'MANUAL' }); return { created: true, optout: view(ins) }; }
         return { created: false, optout: view((await c.query('SELECT * FROM blast_optouts WHERE tenant_id = $1 AND phone = $2', [a.tenantId, phone])).rows[0]) };
       });
     },

@@ -55,25 +55,33 @@ export function renderTemplate(body: string, v: { name: string | null; phone: st
   return (v.name ? out : out.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([,.!?;:])/g, '$1')).trim();
 }
 
+/** Variabel `{{...}}` disembunyikan sementara agar boleh berada di dalam pilihan spintax (`{Halo {{name}}|Hai}`), lalu dikembalikan utuh. */
+function protectVars(body: string): { text: string; restore: (s: string) => string } {
+  const saved: string[] = [];
+  const text = body.replace(/\{\{[^{}]*\}\}/g, (m) => { saved.push(m); return `\u0001${saved.length - 1}\u0002`; });
+  return { text, restore: (s) => s.replace(/\u0001(\d+)\u0002/g, (_m, i: string) => saved[Number(i)] ?? '') };
+}
+
 /** Grup spintax: `{a|b|c}` (kurung tunggal, minimal satu `|`, tanpa kurung di dalam); `{{...}}` bukan spintax. */
 const SPINTAX = /(?<!\{)\{([^{}]*\|[^{}]*)\}(?!\})/g;
 
 /** Ganti tiap grup spintax dengan satu alternatif acak. Grup yang tak seimbang dibiarkan; bila ada alternatif kosong terpilih, spasi dirapikan. */
 export function expandSpintax(body: string, rnd: (n: number) => number): string {
   let emptied = false;
-  const out = body.replace(SPINTAX, (_m, inner: string) => {
+  const { text, restore } = protectVars(body);
+  const out = restore(text.replace(SPINTAX, (_m, inner: string) => {
     const options = inner.split('|');
     const pick = options[rnd(options.length)] ?? '';
     if (pick === '') emptied = true;
     return pick;
-  });
+  }));
   return emptied ? out.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([,.!?;:])/g, '$1').trim() : out;
 }
 
 /** Jumlah grup spintax dan alternatif terbanyak dalam satu grup (untuk membatasi kerumitan). */
 export function spintaxStats(body: string): { groups: number; maxOptions: number } {
   let groups = 0, maxOptions = 0;
-  for (const m of body.matchAll(SPINTAX)) { groups++; maxOptions = Math.max(maxOptions, m[1]!.split('|').length); }
+  for (const m of protectVars(body).text.matchAll(SPINTAX)) { groups++; maxOptions = Math.max(maxOptions, m[1]!.split('|').length); }
   return { groups, maxOptions };
 }
 
@@ -106,7 +114,8 @@ export function isOptoutKeyword(text: string | null | undefined, keywords: strin
 
 const FORMULA_START = /^[=+\-@\t\r]/;
 const csvCell = (v: string): string => {
-  const s = FORMULA_START.test(v) ? `'${v}` : v; // netralkan rumus spreadsheet (CSV injection)
+  // Netralkan rumus spreadsheet (CSV injection): di awal sel dan setelah ; tab atau baris baru di dalam sel (Excel berlokal Indonesia memecah di ;).
+  const s = (FORMULA_START.test(v) ? `'${v}` : v).replace(/([;\t\r\n])(?=[=+@]|-(?![\w]))/g, "$1'").replace(/([;\t\r\n])(?=-\d)/g, "$1'");
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 /** Baris-baris sel -> teks CSV (CRLF, diawali BOM UTF-8 agar Excel membaca UTF-8). Sel yang diawali = + - @ tab CR diberi awalan `'`. */

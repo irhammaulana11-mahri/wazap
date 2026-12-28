@@ -131,21 +131,25 @@ export function createBlastDispatcher(o: BlastDispatcherOpts) {
       const capOf = new Map<string, number>(); const usedToday = new Map<string, number>();
       if (camp.warmup_enabled) {
         const hist = (await c.query(
-          `SELECT assigned_session_id AS sid, min(processed_at) AS first,
-                  count(*) FILTER (WHERE (processed_at AT TIME ZONE $3)::date = $4::date)::int AS today
-             FROM blast_recipients WHERE tenant_id = $1 AND assigned_session_id = ANY($2::uuid[]) AND processed_at IS NOT NULL GROUP BY assigned_session_id`,
-          [camp.tenant_id, [...alive], camp.timezone, today])).rows;
+          `SELECT session_id AS sid, min(day)::text AS first, COALESCE(sum(sent) FILTER (WHERE day = $3::date), 0)::int AS today
+             FROM blast_sender_days WHERE tenant_id = $1 AND session_id = ANY($2::uuid[]) GROUP BY session_id`,
+          [camp.tenant_id, [...alive], today])).rows;
         const byS = new Map<string, any>(hist.map((h) => [h.sid as string, h]));
         for (const sid of alive) {
           const h = byS.get(sid);
-          const days = h?.first ? daysBetweenKeys(dayKey(new Date(h.first), camp.timezone), today) : 0;
+          const days = h?.first ? daysBetweenKeys(h.first as string, today) : 0;
           capOf.set(sid, Math.min(camp.max_per_session_per_day, warmupLimit(days, { start: camp.warmup_start_per_day, step: camp.warmup_step_per_day, max: camp.max_per_session_per_day })));
           usedToday.set(sid, h?.today ?? 0);
         }
       }
       const usedOf = (sid: string) => Math.max(state.sessions![sid]!.sent_today ?? 0, usedToday.get(sid) ?? 0);
       const underLimit = [...alive].filter((sid) => usedOf(sid) < (capOf.get(sid) ?? camp.max_per_session_per_day));
-      if (underLimit.length === 0) { await pause(c, id, 'DAILY_LIMIT_REACHED'); log.info({ campaignId: id }, 'blast: kampanye dijeda (batas harian)'); return 1; }
+      if (underLimit.length === 0) {
+        // Tanpa penerima PENDING, batas harian tidak menahan apa pun: biarkan RUNNING agar hasil antrean menutup kampanye (COMPLETED).
+        const pending = (await c.query(`SELECT 1 FROM blast_recipients WHERE campaign_id = $1 AND status = 'PENDING' LIMIT 1`, [id])).rows[0];
+        if (!pending) { if (changed) await recountCampaign(c, id); if (await completeIfDone(c, id)) changed++; return changed; }
+        await pause(c, id, 'DAILY_LIMIT_REACHED'); log.info({ campaignId: id }, 'blast: kampanye dijeda (batas harian)'); return 1;
+      }
 
       const ready = (camp.session_ids as string[]).filter((sid) => underLimit.includes(sid) && (!state.sessions![sid]!.next_send_at || new Date(state.sessions![sid]!.next_send_at!) <= at));
       if (ready.length) {
@@ -153,6 +157,10 @@ export function createBlastDispatcher(o: BlastDispatcherOpts) {
           `SELECT t.id, t.message_type, t.body, t.media_id, m.kind AS media_kind FROM blast_templates t LEFT JOIN media_files m ON m.id = t.media_id AND m.tenant_id = t.tenant_id
             WHERE t.tenant_id = $1 AND t.id = ANY($2::uuid[]) AND t.is_active ORDER BY t.created_at, t.id`, [camp.tenant_id, camp.template_ids])).rows;
         if (tpls.length === 0) { await pause(c, id, 'NO_ACTIVE_TEMPLATE'); return 1; }
+        // Template berbobot 0 berarti "tidak dipakai": bila semua yang aktif berbobot 0 padahal ada yang berbobot lebih dari 0 (nonaktif/dihapus), jeda, jangan jatuh ke merata.
+        const tw = (camp.template_weights ?? {}) as Record<string, number>;
+        const wOf = (tid: string) => tw[tid] ?? 1;
+        if (tpls.every((t) => wOf(t.id as string) === 0) && (camp.template_ids as string[]).some((tid) => wOf(tid) > 0)) { await pause(c, id, 'NO_ACTIVE_TEMPLATE'); return 1; }
 
         // urutan nomor pengirim: ROUND_ROBIN mulai dari rr_index, RANDOM diacak
         const order = [...ready];
@@ -174,6 +182,9 @@ export function createBlastDispatcher(o: BlastDispatcherOpts) {
             changed++; continue;
           }
           await c.query(`UPDATE blast_recipients SET status = 'QUEUED', queue_job_id = $2, assigned_session_id = $3, assigned_template_id = $4, processed_at = now() WHERE id = $1`, [rec.id, r.jobId, sid, tpl.id]);
+          await c.query(
+            `INSERT INTO blast_sender_days (tenant_id, session_id, day, sent) VALUES ($1,$2,$3::date,1)
+             ON CONFLICT (tenant_id, session_id, day) DO UPDATE SET sent = blast_sender_days.sent + 1`, [camp.tenant_id, sid, today]);
           const gap = camp.delay_min_sec + rnd(camp.delay_max_sec - camp.delay_min_sec + 1);
           const s = state.sessions![sid]!;
           s.sent_today = (s.sent_today ?? 0) + 1; s.next_send_at = new Date(at.getTime() + gap * 1000).toISOString();

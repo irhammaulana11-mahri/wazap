@@ -423,13 +423,6 @@ export const BlastPage: React.FC = () => {
     enabled: wizardOpen && !editingCampaign && (sessionsQuery.data || []).length > 0,
   });
 
-  const statsQuery = useQuery({
-    queryKey: ['blast-campaign-stats', detailCampaignId],
-    queryFn: () => api.getBlastCampaignStats(detailCampaignId!),
-    enabled: !!detailCampaignId,
-    refetchInterval: () => (detailQuery.data?.meta?.campaign?.status === 'RUNNING' ? 15000 : false),
-  });
-
   const wizGroups = groupsQuery.data?.groups ?? [];
 
   const detailQuery = useQuery({
@@ -444,6 +437,13 @@ export const BlastPage: React.FC = () => {
     refetchInterval: (query) =>
       query.state.data?.meta?.campaign?.status === 'RUNNING' ? 5000 : false,
     refetchIntervalInBackground: false,
+  });
+
+  const statsQuery = useQuery({
+    queryKey: ['blast-campaign-stats', detailCampaignId],
+    queryFn: () => api.getBlastCampaignStats(detailCampaignId!),
+    enabled: !!detailCampaignId,
+    refetchInterval: () => (detailQuery.data?.meta?.campaign?.status === 'RUNNING' ? 15000 : false),
   });
 
   useEffect(() => {

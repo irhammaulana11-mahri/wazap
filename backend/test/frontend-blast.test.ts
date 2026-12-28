@@ -206,3 +206,10 @@ test('temuan Minor ulasan akhir di UI: bobot, warm-up, grup, statistik, ringkasa
     assert.match(m, /role="dialog"/); assert.match(m, /aria-modal="true"/); assert.match(m, /e\.key === 'Escape'/);
   }
 });
+
+test('BlastPage: query yang bergantung pada query lain dideklarasikan sesudahnya (hindari galat TDZ saat render)', () => {
+  const page = read('pages/BlastPage.tsx');
+  const detail = page.indexOf('const detailQuery = useQuery');
+  const stats = page.indexOf('const statsQuery = useQuery');
+  assert.ok(detail > 0 && stats > detail, 'statsQuery memakai detailQuery, jadi harus ditulis sesudahnya');
+});

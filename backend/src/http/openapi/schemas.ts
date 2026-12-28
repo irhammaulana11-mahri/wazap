@@ -72,6 +72,7 @@ export const BlastSettings = named('BlastSettings', z.looseObject({
   max_per_session_per_day: int, max_recipients_per_campaign: int, quiet_hours_enabled: bool, send_window_start: str, send_window_end: str, timezone: str,
   optout_keywords: z.array(str), optout_hint: nl(str), updated_at: nl(Dt),
 }));
+export const BlastTemplatePreview = named('BlastTemplatePreview', z.looseObject({ samples: z.array(str) }));
 export const BlastTestSend = named('BlastTestSend', z.looseObject({ job_id: Uuid, preview: str }));
 export const BlastOptout = named('BlastOptout', z.looseObject({ id: Uuid, phone: str, source: z.enum(['KEYWORD', 'MANUAL']), keyword: nl(str), created_at: Dt }));
 export const BlastCampaign = named('BlastCampaign', z.looseObject({

@@ -173,3 +173,46 @@ test('composeMessage menyusun isi pesan dari template dan penerima (Task 0)', ()
   assert.equal(U.composeMessage({ body: null }, { contact_name: 'Budi', phone: '6281' }), '');
   assert.equal(U.composeMessage({ body: 'Halo {{name}}, apa kabar' }, { contact_name: null, phone: '6281' }), 'Halo, apa kabar');
 });
+
+test('expandSpintax: pilih satu alternatif per grup, variabel utuh, tak seimbang dibiarkan, kosong dirapikan (Task 10)', () => {
+  const one = () => 1, zero = () => 0;
+  assert.equal(U.expandSpintax('{halo|hai} {{name}}', one), 'hai {{name}}');
+  assert.equal(U.composeMessage({ body: '{halo|hai} {{name}}' }, { contact_name: 'Budi', phone: '1' }, { rnd: one }), 'hai Budi');
+  assert.equal(U.expandSpintax('{a|b', one), '{a|b');
+  assert.equal(U.expandSpintax('a|b}', one), 'a|b}');
+  assert.equal(U.expandSpintax('{a|}x', one), 'x');
+  assert.equal(U.expandSpintax('Halo {|kak} Budi', zero), 'Halo Budi');
+  assert.equal(U.expandSpintax('{{a|b}}', one), '{{a|b}}'); // kurung ganda bukan spintax
+  assert.equal(U.expandSpintax('{{name}}', one), '{{name}}');
+  assert.equal(U.expandSpintax('tanpa grup {x}', one), 'tanpa grup {x}'); // tanpa | bukan spintax
+  assert.equal(U.expandSpintax('{a|b} dan {c|d}', (n) => n - 1), 'b dan d');
+  // nama penerima tidak ditafsirkan sebagai spintax
+  assert.equal(U.composeMessage({ body: 'Halo {{name}}' }, { contact_name: '{x|y}', phone: '1' }, { rnd: one }), 'Halo {x|y}');
+  // tanpa rnd (mis. pratinjau lama): isi tidak diubah
+  assert.equal(U.composeMessage({ body: '{a|b}' }, { contact_name: null, phone: '1' }), '{a|b}');
+  assert.deepEqual(U.spintaxStats('{a|b|c} {d|e} {f}'), { groups: 2, maxOptions: 3 });
+});
+
+test('toCsv: kutip, BOM, CRLF, dan netralisasi rumus spreadsheet (Task 3)', () => {
+  const csv = U.toCsv([['nomor', 'nama'], ['=1+1', 'a,b'], ['+62', 'x"y'], ['-1', 'l1\nl2'], ['@SUM(A1)', ' ok'], ['\tTab', 'biasa']]);
+  assert.equal(csv.charCodeAt(0), 0xFEFF);
+  assert.equal(csv.slice(1), 'nomor,nama\r\n\'=1+1,"a,b"\r\n\'+62,"x""y"\r\n\'-1,"l1\nl2"\r\n\'@SUM(A1), ok\r\n\'\tTab,biasa\r\n');
+  assert.equal(U.csvFilenameSlug('Promo Akhir Bulan! 😀 (v2)'), 'promo-akhir-bulan-v2');
+  assert.equal(U.csvFilenameSlug('😀'), 'kampanye');
+});
+
+test('parseCsv: BOM, pemisah otomatis, header berbeda, kutipan, tanpa header, baris tidak valid (Task 5)', () => {
+  const a = U.parseCsv('\uFEFFNomor;Nama\r\n0812-2222-3333;Dewi\r\n081222233334;Andi\r\n\r\n');
+  assert.deepEqual(a, { items: [{ phone: '6281222223333', name: 'Dewi' }, { phone: '6281222233334', name: 'Andi' }], invalid: 0, delimiter: ';' });
+  const b = U.parseCsv('phone,name\n081200000001,"Budi, S.Kom"\n081200000002,"Si ""Bos"""\n"081200000003","Baris\nbaru"\n');
+  assert.deepEqual(b.items.map((x) => x.name), ['Budi, S.Kom', 'Si "Bos"', 'Baris\nbaru']);
+  assert.equal(b.delimiter, ',');
+  const c = U.parseCsv('0811111111,Ani\nbukan nomor,X\n0822222222\n');
+  assert.deepEqual([c.items.length, c.invalid, c.items[1]!.name], [2, 1, null]);
+  const d = U.parseCsv('Nama\tHP\nIta\t0833333333\n');
+  assert.deepEqual([d.delimiter, d.items], ['\t', [{ phone: '62833333333', name: 'Ita' }]]);
+  assert.deepEqual(U.parseCsv(''), { items: [], invalid: 0, delimiter: ',' });
+  assert.deepEqual(U.parseCsv('no_hp\n0844444444').items, [{ phone: '62844444444', name: null }]);
+  const big = U.parseCsv(Array.from({ length: 5000 }, (_, i) => `0813${String(10000000 + i)}`).join('\n'));
+  assert.equal(big.items.length, 5000);
+});

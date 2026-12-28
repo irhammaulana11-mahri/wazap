@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased --- Blasting lanjutan, Rilis B: variasi pesan, ekspor dan impor CSV (2026-12-28, ADR-070)
+
+-   Tanpa migrasi. Backend: variasi pesan `{halo|hai}` (dipilih acak per penerima; `{{name}}` tidak terganggu; batas 20 grup dan 10 pilihan; `POST /blast/templates/preview`), ekspor hasil kampanye `GET /blast/campaigns/:id/export` (CSV ber-BOM, rumus dinetralkan, filter status), impor penerima `recipients.csv` (header, pemisah, kutipan dikenali; digabung dengan kontak dan input manual).
+-   Frontend: bantuan variasi dan tombol "Lihat contoh" di editor template, tombol "Ekspor CSV" di rincian kampanye (unduh bertoken lewat fetch), pilihan berkas CSV di langkah penerima wizard. Tes: `blast`, `blast-campaigns`, `frontend-blast`.
+
 ## Unreleased --- Blasting lanjutan, Rilis A: daftar berhenti, jadwal kirim, kirim uji (2026-12-28, ADR-070)
 
 -   Migrasi 0031: tabel `blast_optouts`, kolom `optout_keywords`/`optout_hint` (pengaturan) dan `optout_hint` (kampanye). Migrasi 0032: status `SCHEDULED` dan `scheduled_at`.

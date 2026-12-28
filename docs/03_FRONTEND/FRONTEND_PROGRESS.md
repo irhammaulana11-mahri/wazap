@@ -99,6 +99,11 @@
 - **Blockers:** Tidak ada.
 - **Next recommended task:** Commit & rilis (migrasi 0028 & 0029 + build frontend/backend).
 
+### 2026-12-28 — Blasting lanjutan Rilis B: Variasi Pesan, Ekspor CSV, Impor CSV (dikerjakan Claude Code, ADR-070)
+- **Status:** `REVIEW` (build dan tes otomatis hijau; uji nyata dan tampilan 360 px/gelap menunggu pemilik produk).
+- **Perubahan:** `BlastPage.tsx` (bantuan variasi + "Lihat contoh", tombol Ekspor CSV di rincian, sumber 3 Impor Berkas CSV di wizard), `services/api.ts`, `types/index.ts`; tes `frontend-blast.test.ts`.
+- **Uji manual:** buat template `{halo|hai} {{name}}` lalu klik Lihat contoh; ekspor CSV kampanye dan buka di spreadsheet; impor CSV 2 kolom (nomor;nama) saat membuat kampanye.
+
 ### 2026-12-28 — Blasting lanjutan Rilis A: Daftar Berhenti, Jadwal Kirim, Kirim Uji (dikerjakan Claude Code, ADR-070)
 - **Status:** `REVIEW` (build dan tes otomatis hijau; pemeriksaan tampilan peramban 360 px/gelap dan uji nyata menunggu pemilik produk).
 - **Perubahan:** komponen baru `components/blast/OptoutTab.tsx`, `ScheduleModal.tsx`, `TestSendModal.tsx`; `BlastPage.tsx` (tab Daftar Berhenti, isian kata kunci dan catatan akhir pesan di Pengaturan dan wizard, status Terjadwal + tombol Jadwalkan/Batalkan Jadwal/Mulai Sekarang, tombol Kirim uji di kartu template, penghitung dilewati karena berhenti), `services/api.ts`, `types/index.ts`, `AuditLogsPage.tsx`; tes `frontend-blast.test.ts`.

@@ -751,6 +751,7 @@ export interface CreateBlastCampaignBody {
     all_contacts?: boolean;
     contacts?: string[];
     manual?: string;
+    csv?: string;
   };
   session_ids?: string[];
   template_ids?: string[];

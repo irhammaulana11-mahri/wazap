@@ -1147,6 +1147,17 @@ export const api = {
     return res.data;
   },
 
+  exportBlastCampaignCsv: async (id: string, status?: BlastRecipientStatus): Promise<Blob> => {
+    const q = status ? `?status=${encodeURIComponent(status)}` : '';
+    return request<Blob>(
+      `/api/v1/blast/campaigns/${encodeURIComponent(id)}/export${q}`,
+      { method: 'GET' },
+      false,
+      0,
+      'blob'
+    );
+  },
+
   getMediaBlob: async (id: string): Promise<Blob> => {
     return request<Blob>(
       `/api/v1/media/${encodeURIComponent(id)}/content`,
@@ -1216,6 +1227,14 @@ export const api = {
       `/api/v1/blast/templates/${encodeURIComponent(id)}/test-send`,
       { method: 'POST', body: JSON.stringify(body) }
     );
+    return res.data;
+  },
+
+  previewBlastTemplate: async (body: string, name?: string): Promise<{ samples: string[] }> => {
+    const res = await request<ApiResponse<{ samples: string[] }>>('/api/v1/blast/templates/preview', {
+      method: 'POST',
+      body: JSON.stringify(name ? { body, name } : { body }),
+    });
     return res.data;
   },
 

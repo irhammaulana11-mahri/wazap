@@ -507,3 +507,62 @@ test('duplikat kampanye: DRAFT baru dengan pengaturan sama dan semua penerima PE
   assert.equal((await dup(a.tok, src.id)).statusCode, 403);
   assert.equal((await plat(`SELECT count(*)::int n FROM audit_logs WHERE tenant_id = $1 AND action = 'blast.campaign_duplicated'`, [a.tenantId]))[0].n, 3);
 });
+
+test('spintax: template terlalu kompleks ditolak 422, pratinjau memberi 3 contoh, dispatcher mengantre teks yang sudah dipilih (Task 10)', { skip }, async () => {
+  const a = await tenant(); const sid = await session(a);
+  const many = Array.from({ length: 21 }, () => '{a|b}').join(' ');
+  const bad = await call('POST', '/blast/templates', a.tok, { name: 'X', message_type: 'TEXT', body: many });
+  assert.deepEqual([bad.statusCode, bad.json().error.code], [422, 'SPINTAX_TOO_COMPLEX']);
+  const wide = await call('POST', '/blast/templates', a.tok, { name: 'X', message_type: 'TEXT', body: `{${Array.from({ length: 11 }, (_, i) => `o${i}`).join('|')}}` });
+  assert.equal(wide.json().error.code, 'SPINTAX_TOO_COMPLEX');
+  const ok = await call('POST', '/blast/templates', a.tok, { name: 'Ok', message_type: 'TEXT', body: '{halo|hai} {{name}}' });
+  assert.equal(ok.statusCode, 201, ok.body);
+
+  const pv = await call('POST', '/blast/templates/preview', a.tok, { body: '{halo|hai} {{name}}, {{phone}}', name: 'Ani' });
+  assert.equal(pv.statusCode, 200, pv.body);
+  assert.equal(pv.json().data.samples.length, 3);
+  for (const s of pv.json().data.samples) assert.match(s, /^(halo|hai) Ani, 6281234567890$/);
+  assert.equal((await call('POST', '/blast/templates/preview', a.tok, { body: 'x', foo: 1 })).statusCode, 400);
+
+  pick = (n) => n - 1; // alternatif terakhir
+  const c = await create(a, [sid], [ok.json().data.id], { manual: '6281000000031' });
+  await start(a, c.id); await dispatcher.runOnce();
+  assert.equal((await plat(`SELECT payload->>'text' AS t FROM message_queue WHERE tenant_id = $1`, [a.tenantId]))[0].t, 'hai');
+  pick = () => 0;
+});
+
+test('ekspor hasil kampanye ke CSV: kolom, filter status, rumus dinetralkan, berkas aman, tenant lain 404, VIEWER boleh membaca (Task 3)', { skip }, async () => {
+  const a = await tenant(); const b = await tenant(); const sid = await session(a); const tp = await tpl(a, 'Halo');
+  const c = await create(a, [sid], [tp], manual(['6281000000041,=HYPERLINK("x")', '6281000000042,Budi', '6281000000043']), { name: 'Promo Akhir Bulan! (v2)' });
+  await plat(`UPDATE blast_recipients SET status = 'SENT', assigned_session_id = $2, assigned_template_id = $3, processed_at = '2026-12-21T03:00:00Z' WHERE campaign_id = $1 AND phone = '6281000000041'`, [c.id, sid, tp]);
+  await plat(`UPDATE blast_recipients SET status = 'FAILED', error_code = 'RECIPIENT_NOT_ON_WHATSAPP', contact_name = 'Budi, S.Kom' WHERE campaign_id = $1 AND phone = '6281000000042'`, [c.id]);
+  const r = await call('GET', `/blast/campaigns/${c.id}/export`, a.tok);
+  assert.equal(r.statusCode, 200, r.body);
+  assert.match(String(r.headers['content-type']), /^text\/csv; charset=utf-8/);
+  assert.match(String(r.headers['content-disposition']), /^attachment; filename="kampanye-promo-akhir-bulan-v2-\d{8}\.csv"$/);
+  const lines = r.body.slice(1).split('\r\n').filter(Boolean);
+  assert.equal(r.body.charCodeAt(0), 0xFEFF);
+  assert.equal(lines[0], 'nomor,nama,status,kode_galat,nomor_pengirim,template,diproses_pada');
+  assert.equal(lines.length, 4);
+  assert.match(lines[1]!, /^6281000000041,"'=HYPERLINK\(""x""\)",SENT,,s\d+,T\d+,2026-12-21T03:00:00\.000Z$/);
+  assert.match(lines[2]!, /^6281000000042,"Budi, S\.Kom",FAILED,RECIPIENT_NOT_ON_WHATSAPP,,,$/);
+  const failed = await call('GET', `/blast/campaigns/${c.id}/export?status=FAILED`, a.tok);
+  assert.equal(failed.body.slice(1).split('\r\n').filter(Boolean).length, 2);
+  assert.equal((await call('GET', `/blast/campaigns/${c.id}/export?status=BUKAN`, a.tok)).statusCode, 400);
+  assert.equal((await call('GET', `/blast/campaigns/${c.id}/export`, b.tok)).statusCode, 404);
+  await db.tx({ tenantId: a.tenantId }, (x: any) => x.query(`UPDATE tenant_memberships SET role = 'VIEWER' WHERE tenant_id = $1`, [a.tenantId]));
+  assert.equal((await call('GET', `/blast/campaigns/${c.id}/export`, a.tok)).statusCode, 200);
+});
+
+test('impor CSV saat membuat kampanye: digabung dengan sumber lain, duplikat dan tidak valid dihitung, dipotong batas kirim (Task 5)', { skip }, async () => {
+  const a = await tenant(); const sid = await session(a); const tp = await tpl(a, 'Halo');
+  const csv = '\uFEFFNomor;Nama\r\n0812-2222-3333;Dewi\r\n6281222223333;Dewi lagi\r\nbukan;X\r\n081222233335;Eko\r\n';
+  const c = await create(a, [sid], [tp], { csv, manual: '081222233336,Fani' });
+  assert.deepEqual(c.import, { accepted: 3, duplicates: 1, invalid: 1, skipped_lid_only: 0, over_limit: 0, opted_out: 0 });
+  const rows = (await campaign(a, c.id)).data;
+  assert.deepEqual(rows.map((r: any) => [r.phone, r.name]), [['6281222223333', 'Dewi'], ['6281222233335', 'Eko'], ['6281222233336', 'Fani']]);
+  const big = Array.from({ length: 300 }, (_, i) => `0813${String(10000000 + i)}`).join('\n');
+  const capped = await create(a, [sid], [tp], { csv: big }, { max_send_limit: 200 });
+  assert.deepEqual([capped.import.accepted, capped.import.over_limit], [200, 100]);
+  assert.equal((await call('POST', '/blast/campaigns', a.tok, { ...campaignBody([sid], [tp]), recipients: { csv: 'x'.repeat(800_001) } })).statusCode, 400);
+});

@@ -55,17 +55,40 @@ export function renderTemplate(body: string, v: { name: string | null; phone: st
   return (v.name ? out : out.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([,.!?;:])/g, '$1')).trim();
 }
 
+/** Grup spintax: `{a|b|c}` (kurung tunggal, minimal satu `|`, tanpa kurung di dalam); `{{...}}` bukan spintax. */
+const SPINTAX = /(?<!\{)\{([^{}]*\|[^{}]*)\}(?!\})/g;
+
+/** Ganti tiap grup spintax dengan satu alternatif acak. Grup yang tak seimbang dibiarkan; bila ada alternatif kosong terpilih, spasi dirapikan. */
+export function expandSpintax(body: string, rnd: (n: number) => number): string {
+  let emptied = false;
+  const out = body.replace(SPINTAX, (_m, inner: string) => {
+    const options = inner.split('|');
+    const pick = options[rnd(options.length)] ?? '';
+    if (pick === '') emptied = true;
+    return pick;
+  });
+  return emptied ? out.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([,.!?;:])/g, '$1').trim() : out;
+}
+
+/** Jumlah grup spintax dan alternatif terbanyak dalam satu grup (untuk membatasi kerumitan). */
+export function spintaxStats(body: string): { groups: number; maxOptions: number } {
+  let groups = 0, maxOptions = 0;
+  for (const m of body.matchAll(SPINTAX)) { groups++; maxOptions = Math.max(maxOptions, m[1]!.split('|').length); }
+  return { groups, maxOptions };
+}
+
 export interface ComposeOpts {
   /** Catatan di akhir pesan (mis. cara berhenti), ditambahkan setelah dua baris kosong bila isi pesan tidak kosong. */
   optoutHint?: string | null;
-  /** Bilangan bulat acak di [0, n); dipakai variasi pesan. */
+  /** Bilangan bulat acak di [0, n); bila diberikan, spintax `{a|b}` diperluas. */
   rnd?: (n: number) => number;
 }
 
 /** Satu-satunya tempat isi pesan blasting disusun (dispatcher dan kirim uji memakai fungsi ini). */
 export function composeMessage(tpl: { body: string | null }, rec: { contact_name: string | null; phone: string }, o: ComposeOpts = {}): string {
   if (!tpl.body) return '';
-  const text = renderTemplate(tpl.body, { name: rec.contact_name, phone: rec.phone });
+  const body = o.rnd ? expandSpintax(tpl.body, o.rnd) : tpl.body;
+  const text = renderTemplate(body, { name: rec.contact_name, phone: rec.phone });
   const hint = o.optoutHint?.trim();
   return text && hint ? `${text}\n\n${hint}` : text;
 }
@@ -79,4 +102,65 @@ export function isOptoutKeyword(text: string | null | undefined, keywords: strin
   if (!text) return false;
   const t = normalizeKeyword(text);
   return t.length > 0 && keywords.some((k) => normalizeKeyword(k) === t);
+}
+
+const FORMULA_START = /^[=+\-@\t\r]/;
+const csvCell = (v: string): string => {
+  const s = FORMULA_START.test(v) ? `'${v}` : v; // netralkan rumus spreadsheet (CSV injection)
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+/** Baris-baris sel -> teks CSV (CRLF, diawali BOM UTF-8 agar Excel membaca UTF-8). Sel yang diawali = + - @ tab CR diberi awalan `'`. */
+export function toCsv(rows: string[][]): string {
+  return '\uFEFF' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+/** Bagian nama berkas aman dari nama kampanye: huruf kecil a-z0-9 dan tanda hubung; kosong menjadi "kampanye". */
+export function csvFilenameSlug(name: string): string {
+  return name.normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'kampanye';
+}
+
+const CSV_PHONE_HEADERS = ['phone', 'nomor', 'no_hp', 'nohp', 'hp', 'telepon', 'telp', 'whatsapp', 'wa', 'no_wa', 'nomor_hp', 'nomor_telepon'];
+const CSV_NAME_HEADERS = ['name', 'nama', 'nama_kontak', 'contact_name'];
+
+/** Pecah teks CSV menjadi baris-baris sel (RFC 4180: kutipan, "" sebagai kutip, baris baru di dalam kutipan). */
+function csvRecords(text: string, delimiter: string): string[][] {
+  const records: string[][] = []; let row: string[] = []; let cell = ''; let quoted = false;
+  const endCell = () => { row.push(cell); cell = ''; };
+  const endRow = () => { endCell(); if (row.some((x) => x.trim() !== '')) records.push(row); row = []; };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quoted) {
+      if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; } else cell += ch;
+    } else if (ch === '"' && cell === '') quoted = true;
+    else if (ch === delimiter) endCell();
+    else if (ch === '\n') endRow();
+    else if (ch !== '\r') cell += ch;
+  }
+  if (cell !== '' || row.length) endRow();
+  return records;
+}
+
+/**
+ * CSV -> penerima. BOM dibuang; pemisah (`,` `;` tab) dideteksi dari baris pertama di luar kutipan. Baris pertama dianggap header bila ada sel yang
+ * cocok dengan nama kolom nomor (phone, nomor, no_hp, hp, telepon, whatsapp, ...); kolom nama dari name/nama. Tanpa header: kolom 1 nomor, kolom 2 nama.
+ * Baris tidak kosong yang nomornya tidak valid dihitung `invalid`.
+ */
+export function parseCsv(text: string): { items: ParsedRecipient[]; invalid: number; delimiter: ',' | ';' | '\t' } {
+  const src = text.replace(/^\uFEFF/, '');
+  const first = src.split(/\r?\n/).find((l) => l.trim() !== '') ?? '';
+  const count = (d: string) => { let n = 0, q = false; for (const ch of first) { if (ch === '"') q = !q; else if (!q && ch === d) n++; } return n; };
+  const delimiter = ([',', ';', '\t'] as const).reduce((best, d) => (count(d) > count(best) ? d : best), ',' as ',' | ';' | '\t');
+  const records = csvRecords(src, delimiter);
+  const norm = (s: string) => s.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  let phoneIdx = 0, nameIdx = 1;
+  const head = records[0]?.map(norm) ?? [];
+  const hp = head.findIndex((h) => CSV_PHONE_HEADERS.includes(h));
+  if (hp >= 0) { phoneIdx = hp; nameIdx = head.findIndex((h) => CSV_NAME_HEADERS.includes(h)); records.shift(); }
+  const items: ParsedRecipient[] = []; let invalid = 0;
+  for (const r of records) {
+    const phone = normalizePhone(r[phoneIdx] ?? '');
+    if (!phone) { invalid++; continue; }
+    const name = nameIdx >= 0 ? (r[nameIdx] ?? '').trim().slice(0, 120) : '';
+    items.push({ phone, name: name || null });
+  }
+  return { items, invalid, delimiter };
 }

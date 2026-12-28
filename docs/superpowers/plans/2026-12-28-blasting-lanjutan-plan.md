@@ -216,7 +216,7 @@ Setiap rilis diakhiri: suite penuh hijau → commit (atas permintaan) → pemili
 - Test: `backend/test/blast.test.ts`, `backend/test/blast-campaigns.test.ts`
 
 **Interfaces:**
-- Produces: `parseCsv(text: string): { items: ParsedRecipient[]; invalid: number; delimiter: ',' | ';' | '\t' }` — membuang BOM, mendeteksi pemisah dari baris pertama, mengenali header bila sel pertama bukan nomor (kolom nomor = `phone|nomor|no_hp|hp|telepon|whatsapp`, kolom nama = `name|nama`, tanpa beda huruf besar-kecil; tanpa header: kolom 1 nomor, kolom 2 nama), mendukung sel berkutip yang memuat pemisah dan baris baru, memakai `normalizePhone`. `recipients.csv: z.string().max(1_000_000)` ditambahkan ke `CampaignCreate`; hasilnya digabung ke `found` setelah `contacts` dan sebelum `manual`, dihitung di `import.invalid` dan `import.duplicates` seperti sumber lain.
+- Produces: `parseCsv(text: string): { items: ParsedRecipient[]; invalid: number; delimiter: ',' | ';' | '\t' }` — membuang BOM, mendeteksi pemisah dari baris pertama, mengenali header bila sel pertama bukan nomor (kolom nomor = `phone|nomor|no_hp|hp|telepon|whatsapp`, kolom nama = `name|nama`, tanpa beda huruf besar-kecil; tanpa header: kolom 1 nomor, kolom 2 nama), mendukung sel berkutip yang memuat pemisah dan baris baru, memakai `normalizePhone`. `recipients.csv: z.string().max(800_000)` (turun dari 1.000.000 karena `bodyLimit` Fastify 1 MiB) ditambahkan ke `CampaignCreate`; hasilnya digabung ke `found` setelah `contacts` dan sebelum `manual`, dihitung di `import.invalid` dan `import.duplicates` seperti sumber lain.
 
 - [ ] **Step 1: Tulis tes gagal**: CSV dengan BOM + header `Nomor;Nama` + pemisah `;` → dua penerima bernama; header `phone,name` dengan nama `"Budi, S.Kom"` → nama utuh; tanpa header → kolom 1 dan 2; baris kosong dan baris bukan nomor → `invalid`; 5.000 baris tetap diproses dan dipotong `max_send_limit` (`import.over_limit` terisi); nomor ganda → `duplicates`; `create` dengan `csv` dan `manual` sekaligus menggabungkan keduanya.
 - [ ] **Step 2: Jalankan** tes → GAGAL.
@@ -341,9 +341,9 @@ Setiap rilis diakhiri: suite penuh hijau → commit (atas permintaan) → pemili
 | 1 | REVIEW | Rilis A: tes hijau (suite 692/692); menunggu commit dan rilis pemilik |
 | 2 | REVIEW | Rilis A: tes hijau (suite 692/692); menunggu commit dan rilis pemilik |
 | 4 | REVIEW | Rilis A: tes hijau (suite 692/692); menunggu commit dan rilis pemilik |
-| 10 | NOT_STARTED | |
-| 3 | NOT_STARTED | |
-| 5 | NOT_STARTED | |
+| 10 | REVIEW | Rilis B: tes hijau (suite 699/699); menunggu commit dan rilis pemilik |
+| 3 | REVIEW | Rilis B: tes hijau (suite 699/699); menunggu commit dan rilis pemilik |
+| 5 | REVIEW | Rilis B: tes hijau (suite 699/699); menunggu commit dan rilis pemilik |
 | 6 | NOT_STARTED | |
 | 7 | NOT_STARTED | |
 | 8 | NOT_STARTED | |

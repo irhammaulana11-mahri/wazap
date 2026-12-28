@@ -145,3 +145,21 @@ test('kirim uji template: klien API, tombol hanya non-VIEWER, modal memakai sesi
   assert.match(m, /Dibatasi 5 kali per 10 menit/);
   assert.ok(read('pages/AuditLogsPage.tsx').includes('blast.test_sent'));
 });
+
+test('Rilis B: contoh variasi pesan, ekspor CSV bertoken, impor CSV di wizard (ADR-070)', () => {
+  const api = read('services/api.ts');
+  assert.match(api, /\/api\/v1\/blast\/templates\/preview/);
+  assert.match(api, /\/api\/v1\/blast\/campaigns\/\$\{[^}]+\}\/export/);
+  assert.match(api, /exportBlastCampaignCsv[\s\S]{0,400}'blob'/);
+  assert.doesNotMatch(api, /export\?token=/, 'token tidak boleh di URL unduhan');
+  const p = read('pages/BlastPage.tsx');
+  assert.match(p, /\{halo\|hai\|selamat pagi\}/);
+  assert.match(p, /Lihat contoh/);
+  assert.match(p, /SPINTAX_TOO_COMPLEX/);
+  assert.match(p, /Ekspor CSV/);
+  assert.match(p, /handleExportCsv/);
+  assert.match(p, /FileReader/);
+  assert.match(p, /csv:\s*wizCsvText\.trim\(\) \|\| undefined/);
+  assert.match(p, /CSV_MAX_BYTES/);
+  assert.match(read('types/index.ts'), /csv\?:\s*string/);
+});

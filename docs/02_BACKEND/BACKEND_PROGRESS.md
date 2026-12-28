@@ -615,3 +615,7 @@ Migrasi 0020, API `/alerts/*`, evaluator dan pengirim di worker, rotasi kunci da
 - **Status:** `REVIEW` (suite penuh 692/692 hijau; belum dirilis).
 - **Perubahan:** migrasi 0031 (`blast_optouts`, kata kunci/catatan berhenti) dan 0032 (`SCHEDULED`, `scheduled_at`); `blast.optouts.service.ts`, `blast.testsend.service.ts`; kait pesan masuk di `engine/inbox.ts`; `promoteDue` dan lewati-berhenti di `blast-dispatcher.ts`; `schedule`/`unschedule`; `composeMessage` di `blast.util.ts`; OpenAPI 138 operasi.
 - **Rilis membawa migrasi 0031 dan 0032:** jalankan `backup-run.sh` sebelum `release.sh`.
+
+### 2026-12-28 — Blasting lanjutan Rilis B: variasi pesan, ekspor CSV, impor CSV (ADR-070)
+- **Status:** `REVIEW` (suite penuh 699/699 hijau; belum dirilis).
+- **Perubahan:** `expandSpintax`/`spintaxStats`/`toCsv`/`csvFilenameSlug`/`parseCsv` di `blast.util.ts`; validasi spintax dan `preview` di `blast.templates.service.ts`; `exportCsv` dan `recipients.csv` di `blast.campaigns.service.ts`; OpenAPI 140 operasi. Tanpa migrasi (rilis cukup `git pull` lalu `release.sh`; cadangan tetap dianjurkan).

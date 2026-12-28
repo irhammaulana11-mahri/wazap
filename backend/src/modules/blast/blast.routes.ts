@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import crypto from 'node:crypto';
 import { z } from 'zod';
 import { ok } from '../../http/errors.js';
 import { requireAccess } from '../identity/guard.js';
@@ -21,14 +22,16 @@ const Cfg = {
 };
 const CampaignCreate = z.strictObject({
   name: Name,
-  recipients: z.strictObject({ all_contacts: z.boolean().optional(), contacts: z.array(z.string().max(32)).max(5000).optional(), manual: z.string().max(200_000).optional() }),
+  recipients: z.strictObject({ all_contacts: z.boolean().optional(), contacts: z.array(z.string().max(32)).max(5000).optional(), manual: z.string().max(200_000).optional(), csv: z.string().max(800_000).optional() }),
   ...Cfg,
 });
 const CampaignPatchSchema = z.strictObject({ name: Name.optional(), ...Cfg })
   .refine((v) => Object.keys(v).length > 0, 'Minimal satu field harus diisi');
+const ExportQuery = z.strictObject({ status: z.enum(['PENDING', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED']).optional() });
 const RetryBody = z.strictObject({ include_uncertain: z.boolean().optional() });
 const ScheduleBody = z.strictObject({ scheduled_at: z.iso.datetime({ offset: true }) });
 const TestSendBody = z.strictObject({ to: z.string().trim().min(1).max(32), session_id: z.uuid(), name: z.string().trim().max(120).nullish() });
+const PreviewBody = z.strictObject({ body: z.string().min(1).max(4096), name: z.string().trim().max(120).nullish(), phone: z.string().trim().max(32).nullish() });
 const DuplicateBody = z.strictObject({ name: Name.optional() });
 const DetailQuery = PageSchema.extend({ status: z.enum(['PENDING', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED']).optional() });
 const TemplateCreate = z.strictObject({ name: Name, message_type: z.enum(['TEXT', 'MEDIA']), body: Body.nullish(), media_id: z.string().max(64).nullish(), is_active: z.boolean().optional() });
@@ -57,6 +60,7 @@ export async function blastRoutes(app: FastifyInstance, { blast, authenticate }:
     const r = await blast.templates.list(req.auth!.tenantId, { page: q.page, pageSize: q.page_size });
     return ok(r.rows, { page: q.page, page_size: q.page_size, total: r.total });
   });
+  app.post('/blast/templates/preview', { preHandler: read }, async (req) => ok(blast.templates.preview(PreviewBody.parse(req.body), (n) => crypto.randomInt(n))));
   app.post('/blast/templates', { preHandler: write }, async (req, reply) =>
     reply.code(201).send(ok(await blast.templates.create(actorOf(req.auth!, req), TemplateCreate.parse(req.body)))));
   app.patch('/blast/templates/:id', { preHandler: write }, async (req) =>
@@ -79,6 +83,11 @@ export async function blastRoutes(app: FastifyInstance, { blast, authenticate }:
     const q = DetailQuery.parse(req.query);
     const r = await blast.campaigns.detail(req.auth!.tenantId, IdParam.parse(req.params).id, { page: q.page, pageSize: q.page_size, status: q.status });
     return ok(r.rows, { page: q.page, page_size: q.page_size, total: r.total, campaign: r.campaign });
+  });
+  app.get('/blast/campaigns/:id/export', { preHandler: read }, async (req, reply) => {
+    const q = ExportQuery.parse(req.query);
+    const r = await blast.campaigns.exportCsv(req.auth!.tenantId, IdParam.parse(req.params).id, q.status);
+    return reply.type('text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${r.filename}"`).header('X-Export-Rows', String(r.rows)).send(r.csv);
   });
   app.patch('/blast/campaigns/:id', { preHandler: write }, async (req) =>
     ok(await blast.campaigns.update(actorOf(req.auth!, req), IdParam.parse(req.params).id, CampaignPatchSchema.parse(req.body))));
@@ -117,6 +126,7 @@ export async function blastRoutes(app: FastifyInstance, { blast, authenticate }:
 export const routeContracts: Record<string, RouteContract> = {
   'GET /blast/templates': { query: PageSchema },
   'POST /blast/templates': { body: TemplateCreate },
+  'POST /blast/templates/preview': { body: PreviewBody },
   'PATCH /blast/templates/:id': { params: IdParam, body: TemplatePatch },
   'POST /blast/templates/:id/test-send': { params: IdParam, body: TestSendBody },
   'DELETE /blast/templates/:id': { params: IdParam },
@@ -127,6 +137,7 @@ export const routeContracts: Record<string, RouteContract> = {
   'GET /blast/campaigns': { query: PageSchema },
   'POST /blast/campaigns': { body: CampaignCreate },
   'GET /blast/campaigns/:id': { params: IdParam, query: DetailQuery },
+  'GET /blast/campaigns/:id/export': { params: IdParam, query: ExportQuery },
   'PATCH /blast/campaigns/:id': { params: IdParam, body: CampaignPatchSchema },
   'DELETE /blast/campaigns/:id': { params: IdParam },
   'POST /blast/campaigns/:id/retry-failed': { params: IdParam, body: RetryBody },

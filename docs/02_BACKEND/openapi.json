@@ -6230,7 +6230,7 @@
         "tags": [
           "Blasting"
         ],
-        "summary": "Buat template. TEXT wajib body; MEDIA wajib media_id (body = keterangan). Variabel {{name}} dan {{phone}}",
+        "summary": "Buat template. TEXT wajib body; MEDIA wajib media_id (body = keterangan). Variabel {{name}} dan {{phone}}; variasi {a|b|c} dipilih acak per penerima (maks 20 grup, 10 pilihan)",
         "description": "OWNER/MEMBER (scope messages:send). 422 MEDIA_NOT_FOUND bila media bukan milik workspace.",
         "security": [
           {
@@ -6315,6 +6315,122 @@
                     },
                     "data": {
                       "$ref": "#/components/schemas/BlastTemplate"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/blast/templates/preview": {
+      "post": {
+        "operationId": "post_blast_templates_preview",
+        "tags": [
+          "Blasting"
+        ],
+        "summary": "Pratinjau tiga contoh hasil render template (variabel {{name}}/{{phone}} dan variasi {a|b}) tanpa menyimpan",
+        "description": "422 SPINTAX_TOO_COMPLEX bila lebih dari 20 grup atau 10 pilihan per grup.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:read"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER",
+          "VIEWER"
+        ],
+        "x-required-scope": "messages:read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "phone": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 32
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "body"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BlastTemplatePreview"
                     }
                   },
                   "required": [
@@ -7436,6 +7552,10 @@
                       "manual": {
                         "type": "string",
                         "maxLength": 200000
+                      },
+                      "csv": {
+                        "type": "string",
+                        "maxLength": 800000
                       }
                     },
                     "additionalProperties": false
@@ -8286,6 +8406,102 @@
           },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/blast/campaigns/{id}/export": {
+      "get": {
+        "operationId": "get_blast_campaigns_id_export",
+        "tags": [
+          "Blasting"
+        ],
+        "summary": "Unduh hasil kampanye sebagai CSV (nomor, nama, status, kode_galat, nomor_pengirim, template, diproses_pada); query status opsional",
+        "description": "Berkas UTF-8 dengan BOM, maks 2000 baris. Sel yang diawali = + - @ diberi awalan apostrof (anti injeksi rumus). Header Content-Disposition attachment dan X-Export-Rows.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "QUEUED",
+                "SENT",
+                "FAILED",
+                "SKIPPED"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:read"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER",
+          "VIEWER"
+        ],
+        "x-required-scope": "messages:read",
+        "responses": {
+          "200": {
+            "description": "Berkas ekspor (streaming); isi mengikuti format yang diminta",
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; filename=\"wazap-<slug>-<jenis>-<tanggal>.<csv|ndjson>\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Export-Rows": {
+                "description": "Jumlah baris saat ekspor dimulai (tepat untuk jenis berentang waktu dan chats/members; perkiraan untuk contacts)",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -18625,6 +18841,21 @@
           "is_active",
           "created_at",
           "updated_at"
+        ],
+        "additionalProperties": {}
+      },
+      "BlastTemplatePreview": {
+        "type": "object",
+        "properties": {
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "samples"
         ],
         "additionalProperties": {}
       },

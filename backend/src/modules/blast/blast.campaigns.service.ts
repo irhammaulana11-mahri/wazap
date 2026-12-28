@@ -4,11 +4,11 @@ import { AppError } from '../../http/errors.js';
 import { contactsCte } from '../chats/contacts-sql.js';
 import { auditBlast, ctxOf, notFound, UUID_RE, type BlastActor } from './blast.common.js';
 import { assertOwnSessionsAndTemplates, checkRules, DEFAULT_SETTINGS } from './blast.settings.service.js';
-import { inSendWindow, normalizePhone, parseManual } from './blast.util.js';
+import { csvFilenameSlug, inSendWindow, normalizePhone, parseCsv, parseManual, toCsv } from './blast.util.js';
 
 export interface CampaignInput {
   name: string;
-  recipients: { all_contacts?: boolean; contacts?: string[]; manual?: string };
+  recipients: { all_contacts?: boolean; contacts?: string[]; manual?: string; csv?: string };
   session_ids?: string[]; template_ids?: string[]; sender_strategy?: 'ROUND_ROBIN' | 'RANDOM';
   delay_min_sec?: number; delay_max_sec?: number; max_per_session_per_day?: number; max_send_limit?: number;
   quiet_hours_enabled?: boolean; send_window_start?: string; send_window_end?: string; timezone?: string;
@@ -88,6 +88,7 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
           for (const x of rows) { if (x.phone) add(x.phone, x.name); else imp.skipped_lid_only++; }
         }
         for (const raw of r.contacts ?? []) { const p = normalizePhone(raw); if (p) add(p, null); else imp.invalid++; }
+        if (r.csv) { const m = parseCsv(r.csv); imp.invalid += m.invalid; for (const x of m.items) add(x.phone, x.name); }
         if (r.manual) { const m = parseManual(r.manual); imp.invalid += m.invalid; for (const x of m.items) add(x.phone, x.name); }
         // nama kontak tersimpan untuk nomor yang belum bernama
         const nameless = [...found].filter(([, n]) => !n).map(([p]) => p);
@@ -140,6 +141,29 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
     },
 
     /** DRAFT atau PAUSED -> RUNNING. Perlu minimal satu sesi terpilih CONNECTED dan satu template aktif. */
+    /** Hasil kampanye sebagai CSV (maks 2000 baris, jadi tanpa streaming). `status` opsional menyaring penerima. */
+    async exportCsv(tenantId: string, id: string, status?: string) {
+      if (!UUID_RE.test(id)) throw notFound('Kampanye');
+      return db.tx({ tenantId }, async (c) => {
+        const camp = (await c.query('SELECT id, name FROM blast_campaigns WHERE id = $1 AND tenant_id = $2', [id, tenantId])).rows[0];
+        if (!camp) throw notFound('Kampanye');
+        const args: unknown[] = [id, tenantId]; let where = 'r.campaign_id = $1 AND r.tenant_id = $2';
+        if (status) { args.push(status); where += ` AND r.status = $${args.length}`; }
+        const rows = (await c.query(
+          `SELECT r.phone, r.contact_name, r.status, r.error_code, s.phone_number AS sender_phone, s.session_name, t.name AS template_name, r.processed_at
+             FROM blast_recipients r
+             LEFT JOIN wa_sessions s ON s.id = r.assigned_session_id AND s.tenant_id = r.tenant_id
+             LEFT JOIN blast_templates t ON t.id = r.assigned_template_id AND t.tenant_id = r.tenant_id
+            WHERE ${where} ORDER BY r.seq`, args)).rows;
+        const csv = toCsv([
+          ['nomor', 'nama', 'status', 'kode_galat', 'nomor_pengirim', 'template', 'diproses_pada'],
+          ...rows.map((x) => [x.phone, x.contact_name ?? '', x.status, x.error_code ?? '', x.sender_phone ?? x.session_name ?? '', x.template_name ?? '', x.processed_at ? new Date(x.processed_at).toISOString() : '']),
+        ]);
+        const day = now().toISOString().slice(0, 10).replace(/-/g, '');
+        return { csv, filename: `kampanye-${csvFilenameSlug(camp.name)}-${day}.csv`, rows: rows.length };
+      });
+    },
+
     async start(a: BlastActor, id: string) {
       return db.tx(ctxOf(a), async (c) => {
         const r = await lockCampaign(c, a.tenantId, id);

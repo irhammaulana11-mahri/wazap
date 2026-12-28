@@ -47,6 +47,7 @@ import {
   Smartphone,
   Ban,
   Send,
+  Download,
 } from 'lucide-react';
 import { OptoutTab } from '../components/blast/OptoutTab';
 import { ScheduleModal } from '../components/blast/ScheduleModal';
@@ -164,6 +165,9 @@ const mapBlastError = (err: any, fallback: string): string => {
   if (code === 'NO_CONNECTED_SESSION') {
     return 'Tidak ada nomor pengirim yang sedang terhubung (CONNECTED). Hubungkan minimal 1 sesi WhatsApp terlebih dahulu.';
   }
+  if (code === 'SPINTAX_TOO_COMPLEX') {
+    return 'Variasi {a|b} terlalu rumit: maksimal 20 grup dan 10 pilihan per grup.';
+  }
   if (code === 'SCHEDULE_IN_PAST') {
     return 'Waktu jadwal sudah lewat atau terlalu dekat; pilih waktu yang lebih jauh ke depan.';
   }
@@ -201,6 +205,15 @@ const countManualLines = (raw: string): number => {
     total += allLookLikePhones ? parts.length : 1;
   }
   return total;
+};
+
+const CSV_MAX_BYTES = 700 * 1024;
+
+/** Perkiraan jumlah baris data CSV (tanpa header); hitungan pasti dari server setelah kampanye dibuat. */
+const countCsvRows = (raw: string): number => {
+  const lines = raw.split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length === 0) return 0;
+  return /\d{6,}/.test(lines[0]!) ? lines.length : lines.length - 1;
 };
 
 const getTimezoneOptions = (current: string): string[] =>
@@ -273,6 +286,7 @@ export const BlastPage: React.FC = () => {
   const [tplMediaId, setTplMediaId] = useState('');
   const [tplActive, setTplActive] = useState(true);
   const [tplError, setTplError] = useState('');
+  const [tplSamples, setTplSamples] = useState<string[] | null>(null);
 
   // Settings form state (tanpa pilihan nomor pengirim & template default)
   const [settingsForm, setSettingsForm] = useState<PutBlastSettingsBody>({
@@ -307,6 +321,8 @@ export const BlastPage: React.FC = () => {
   const [wizContactsPage, setWizContactsPage] = useState(1);
   const [wizContactSearch, setWizContactSearch] = useState('');
   const [wizManualText, setWizManualText] = useState('');
+  const [wizCsvText, setWizCsvText] = useState('');
+  const [wizCsvName, setWizCsvName] = useState('');
   const [wizStrategy, setWizStrategy] = useState<BlastSenderStrategy>('ROUND_ROBIN');
   const [wizDelayMin, setWizDelayMin] = useState(10);
   const [wizDelayMax, setWizDelayMax] = useState(60);
@@ -614,6 +630,35 @@ export const BlastPage: React.FC = () => {
     },
   });
 
+  const [exportBusy, setExportBusy] = useState(false);
+  const handleExportCsv = async () => {
+    if (!detailCampaignId || exportBusy) return;
+    setExportBusy(true);
+    try {
+      const blob = await api.exportBlastCampaignCsv(detailCampaignId, detailStatusFilter || undefined);
+      const name = (detailQuery.data?.meta?.campaign?.name || 'kampanye').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'kampanye';
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kampanye-${name}${detailStatusFilter ? `-${detailStatusFilter.toLowerCase()}` : ''}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('success', 'Hasil kampanye diunduh sebagai CSV.');
+    } catch (err: any) {
+      showToast('error', mapBlastError(err, 'Gagal mengunduh hasil kampanye.'));
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  const previewTemplateMutation = useMutation({
+    mutationFn: () => api.previewBlastTemplate(tplBody),
+    onSuccess: (r) => setTplSamples(r.samples),
+    onError: (err: any) => showToast('error', mapBlastError(err, 'Gagal membuat contoh pesan.')),
+  });
+
   const saveSettingsMutation = useMutation({
     mutationFn: (body: PutBlastSettingsBody) =>
       api.updateBlastSettings({
@@ -739,6 +784,7 @@ export const BlastPage: React.FC = () => {
     setTplMediaId('');
     setTplActive(true);
     setTplError('');
+    setTplSamples(null);
     setTemplateModalOpen(true);
   };
 
@@ -750,6 +796,7 @@ export const BlastPage: React.FC = () => {
     setTplMediaId(t.media_id || '');
     setTplActive(t.is_active);
     setTplError('');
+    setTplSamples(null);
     setTemplateModalOpen(true);
   };
 
@@ -819,6 +866,8 @@ export const BlastPage: React.FC = () => {
     setWizContactsPage(1);
     setWizContactSearch('');
     setWizManualText('');
+    setWizCsvText('');
+    setWizCsvName('');
     setWizStrategy(s?.sender_strategy || 'ROUND_ROBIN');
     setWizDelayMin(s?.delay_min_sec ?? 10);
     setWizDelayMax(s?.delay_max_sec ?? 60);
@@ -844,6 +893,8 @@ export const BlastPage: React.FC = () => {
     setWizSelectedPhones([]);
     setWizContactSearch('');
     setWizManualText('');
+    setWizCsvText('');
+    setWizCsvName('');
     setWizStrategy(c.sender_strategy);
     setWizDelayMin(c.delay_min_sec);
     setWizDelayMax(c.delay_max_sec);
@@ -868,13 +919,14 @@ export const BlastPage: React.FC = () => {
       ? contactsTotal
       : wizSelectedPhones.length;
     const manualPart = countManualLines(wizManualText);
-    return Math.min(wizMaxSendLimit, contactPart + manualPart);
+    return Math.min(wizMaxSendLimit, contactPart + manualPart + countCsvRows(wizCsvText));
   }, [
     editingCampaign,
     wizAllContacts,
     contactsTotal,
     wizSelectedPhones.length,
     wizManualText,
+    wizCsvText,
     wizMaxSendLimit,
   ]);
 
@@ -928,10 +980,10 @@ export const BlastPage: React.FC = () => {
   const goToStep4FromStep3 = () => {
     setWizError('');
     const hasContacts = wizAllContacts || wizSelectedPhones.length > 0;
-    const hasManual = wizManualText.trim().length > 0;
+    const hasManual = wizManualText.trim().length > 0 || wizCsvText.trim().length > 0;
     if (!hasContacts && !hasManual) {
       setWizError(
-        'Pilih minimal 1 kontak tersimpan atau masukkan daftar nomor manual.'
+        'Pilih minimal 1 kontak tersimpan, masukkan daftar nomor manual, atau impor berkas CSV.'
       );
       return;
     }
@@ -971,6 +1023,7 @@ export const BlastPage: React.FC = () => {
             ? wizSelectedPhones
             : undefined,
         manual: wizManualText.trim() || undefined,
+        csv: wizCsvText.trim() || undefined,
       },
       session_ids: wizSessionIds,
       template_ids: wizTemplateIds,
@@ -1985,6 +2038,26 @@ export const BlastPage: React.FC = () => {
                   placeholder="Halo {{name}}, kami ada info terbaru untuk Anda..."
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
                 />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Variasi otomatis: tulis {'{halo|hai|selamat pagi}'}, satu pilihan dipakai acak untuk tiap penerima.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={!tplBody.trim() || previewTemplateMutation.isPending}
+                    onClick={() => previewTemplateMutation.mutate()}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 disabled:opacity-50 cursor-pointer"
+                  >
+                    {previewTemplateMutation.isPending ? 'Memuat...' : 'Lihat contoh'}
+                  </button>
+                </div>
+                {tplSamples && (
+                  <div className="space-y-1.5">
+                    {tplSamples.map((s, i) => (
+                      <pre key={i} className="whitespace-pre-wrap break-words p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-[11px] text-slate-900 dark:text-slate-100 font-sans">{s}</pre>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -2027,13 +2100,26 @@ export const BlastPage: React.FC = () => {
                   Daftar penerima dan status pengiriman
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setDetailCampaignId(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  disabled={exportBusy}
+                  onClick={handleExportCsv}
+                  title="Unduh hasil sebagai CSV (mengikuti filter status)"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 disabled:opacity-50 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{exportBusy ? 'Mengunduh...' : 'Ekspor CSV'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailCampaignId(null)}
+                  aria-label="Tutup"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             <div className="shrink-0 px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto">
@@ -2640,6 +2726,54 @@ export const BlastPage: React.FC = () => {
                     />
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       Satu penerima per baris (<code className="font-mono">nomor</code> atau <code className="font-mono">nomor,nama</code>), atau beberapa nomor dipisah koma. Awalan 0 otomatis dinormalisasi ke 62.
+                    </p>
+                  </div>
+
+                  {/* Sumber 3: Impor Berkas CSV */}
+                  <div className="space-y-1.5">
+                    <label htmlFor="wiz-csv" className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
+                      3. Impor Berkas CSV (Opsional)
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        id="wiz-csv"
+                        type="file"
+                        accept=".csv,text/csv,text/plain"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!f) return;
+                          if (f.size > CSV_MAX_BYTES) {
+                            setWizError('Berkas CSV terlalu besar (maksimal 700 KB).');
+                            return;
+                          }
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            setWizError('');
+                            setWizCsvText(String(reader.result ?? ''));
+                            setWizCsvName(f.name);
+                          };
+                          reader.onerror = () => setWizError('Berkas CSV tidak dapat dibaca.');
+                          reader.readAsText(f);
+                        }}
+                        className="text-xs text-slate-700 dark:text-slate-300 file:mr-2 file:px-3 file:py-1.5 file:rounded-lg file:border file:border-slate-200 dark:file:border-slate-700 file:bg-white dark:file:bg-slate-900 file:text-xs file:font-semibold"
+                      />
+                      {wizCsvName && (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          {wizCsvName} (±{countCsvRows(wizCsvText)} baris)
+                          <button
+                            type="button"
+                            aria-label="Hapus berkas CSV"
+                            onClick={() => { setWizCsvText(''); setWizCsvName(''); }}
+                            className="p-0.5 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Kolom <code className="font-mono">nomor</code> dan (opsional) <code className="font-mono">nama</code>; header, pemisah koma, titik koma, atau tab dikenali otomatis. Hasil impor (sah, tidak valid, duplikat) tampil setelah kampanye dibuat.
                     </p>
                   </div>
                 </div>

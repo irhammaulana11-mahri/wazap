@@ -213,3 +213,11 @@ Tabel `blast_templates` (teks atau media; FK komposit ke `media_files` dengan `O
 ## 0030_blast_retry (2026-12-28, ADR-069)
 
 `blast_recipients.attempt integer NOT NULL DEFAULT 0 CHECK (attempt >= 0)`. Dipakai fitur kirim ulang penerima gagal: kunci idempotensi dispatcher menjadi `blast:<kampanye>:<penerima>:a<attempt>` bila `attempt > 0` (percobaan pertama tetap memakai kunci lama), agar job baru dibuat dan job lama yang gagal tidak dipakai ulang. Aditif dan aman diulang; tanpa perubahan kebijakan RLS.
+
+## 0031_blast_optout (2026-12-28, ADR-070)
+
+Tabel `blast_optouts` (RLS ENABLE+FORCE; `tenant_id`, `phone`, `source` KEYWORD/MANUAL, `keyword`, unik `(tenant_id, phone)`). Kolom `blast_settings.optout_keywords text[]` (bawaan STOP/BERHENTI/UNSUBSCRIBE, 1–10 kata), `blast_settings.optout_hint` dan `blast_campaigns.optout_hint` (catatan akhir pesan, maks 200). `audit_logs.target_type` ditambah `blast_optout`. Aman dijalankan pada data yang ada (hanya penambahan).
+
+## 0032_blast_schedule (2026-12-28, ADR-070)
+
+`blast_campaigns.status` ditambah `SCHEDULED`; kolom `scheduled_at timestamptz` dengan CHECK `(status = 'SCHEDULED') = (scheduled_at IS NOT NULL)`; indeks parsial `(scheduled_at) WHERE status = 'SCHEDULED'`. Dispatcher mengubah SCHEDULED yang jatuh tempo menjadi RUNNING. Aman pada data yang ada (semua baris lama bukan SCHEDULED, `scheduled_at` NULL).

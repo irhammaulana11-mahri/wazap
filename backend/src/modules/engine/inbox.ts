@@ -1,6 +1,7 @@
 import type { IncomingMessage } from '../whatsapp/adapter.js';
 import type { Lease, LeaseService } from './lease.service.js';
 import { notifyEvents } from '../realtime/event-channel.js';
+import { maybeRecordOptout } from '../blast/blast.optouts.service.js';
 
 // eslint-disable-next-line no-control-regex
 const clean = (s: string | undefined, n: number) => (s ? s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n) || null : null);
@@ -43,6 +44,8 @@ export function createInbox(leases: LeaseService) {
             clean(m.senderName, 100), m.senderPhone?.slice(0, 20) ?? null]
         );
         if (ins.rowCount !== 1) return false;
+        // Daftar berhenti blasting (ADR-070): pesan 1:1 masuk berisi kata kunci persis.
+        if (!m.fromMe && !m.group && m.phone) await maybeRecordOptout(c, tenantId, m.phone, m.text);
         // Hanya realtime (dashboard), TANPA outbox: pesan dari ponsel tidak memicu webhook.
         if (m.fromMe) {
           await notifyEvents(c, [{ tenantId, id: ins.rows[0].id, event: 'message.phone_sent', occurredAt: m.timestamp.toISOString(),

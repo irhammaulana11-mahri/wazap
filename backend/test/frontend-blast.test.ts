@@ -95,3 +95,53 @@ test('kirim ulang yang gagal dan duplikat kampanye: klien API, tombol berizin, k
   const audit = read('pages/AuditLogsPage.tsx');
   for (const a of ['blast.campaign_retried', 'blast.campaign_duplicated']) assert.ok(audit.includes(a), a);
 });
+
+test('daftar berhenti: klien API, tab, aksi disembunyikan untuk VIEWER, catatan akhir pesan, label audit (ADR-070)', () => {
+  const api = read('services/api.ts');
+  for (const re of [/\/api\/v1\/blast\/optouts\?page=/, /\/api\/v1\/blast\/optouts'/, /\/api\/v1\/blast\/optouts\/\$\{[^}]+\}/]) assert.match(api, re);
+  const p = read('pages/BlastPage.tsx');
+  assert.match(p, /key:\s*'optouts'[\s\S]{0,80}Daftar Berhenti/);
+  assert.match(p, /<OptoutTab isViewer=\{isViewer\}/);
+  assert.match(p, /optout_hint/);
+  assert.match(p, /opted_out/);
+  const t = read('components/blast/OptoutTab.tsx');
+  assert.match(t, /!isViewer && \(\s*<form/);
+  assert.match(t, /!isViewer && \(\s*<button/);
+  assert.match(t, /confirm\(/);
+  const audit = read('pages/AuditLogsPage.tsx');
+  for (const a of ['blast.optout_added', 'blast.optout_removed']) assert.ok(audit.includes(a), a);
+});
+
+test('jadwal kirim: klien API, status Terjadwal, tombol berizin, modal, label audit (ADR-070)', () => {
+  const api = read('services/api.ts');
+  assert.match(api, /\/api\/v1\/blast\/campaigns\/\$\{[^}]+\}\/schedule/);
+  assert.match(api, /\/api\/v1\/blast\/campaigns\/\$\{[^}]+\}\/unschedule/);
+  assert.match(api, /scheduled_at:\s*scheduledAt/);
+  const types = read('types/index.ts');
+  assert.match(types, /'SCHEDULED'/);
+  assert.match(types, /scheduled_at:\s*string \| null/);
+  const p = read('pages/BlastPage.tsx');
+  assert.match(p, /SCHEDULED:\s*\{\s*label:\s*'Terjadwal'/);
+  assert.match(p, /!isViewer && \(c\.status === 'DRAFT' \|\| c\.status === 'PAUSED'\) && \(\s*<button[\s\S]{0,200}setScheduleTarget\(c\)/);
+  assert.match(p, /Batalkan Jadwal/);
+  assert.match(p, /Mulai Sekarang/);
+  assert.match(p, /SCHEDULE_IN_PAST/);
+  const m = read('components/blast/ScheduleModal.tsx');
+  assert.match(m, /datetime-local/);
+  assert.match(m, /toISOString\(\)/);
+  const audit = read('pages/AuditLogsPage.tsx');
+  for (const a of ['blast.campaign_scheduled', 'blast.campaign_unscheduled']) assert.ok(audit.includes(a), a);
+});
+
+test('kirim uji template: klien API, tombol hanya non-VIEWER, modal memakai sesi tersambung, label audit (ADR-070)', () => {
+  const api = read('services/api.ts');
+  assert.match(api, /\/api\/v1\/blast\/templates\/\$\{[^}]+\}\/test-send/);
+  const p = read('pages/BlastPage.tsx');
+  assert.match(p, /!isViewer && \(\s*<div className="flex items-center gap-1 shrink-0">\s*<button[\s\S]{0,120}setTestSendTemplate\(t\)/);
+  assert.match(p, /testSendTemplate && !isViewer/);
+  const m = read('components/blast/TestSendModal.tsx');
+  assert.match(m, /status === 'CONNECTED'/);
+  assert.match(m, /session_id:\s*sessionId/);
+  assert.match(m, /Dibatasi 5 kali per 10 menit/);
+  assert.ok(read('pages/AuditLogsPage.tsx').includes('blast.test_sent'));
+});

@@ -146,6 +146,18 @@ test('pesan masuk: tersimpan (chat+pesan), event message.incoming dengan teks, d
   assert.equal(ev[0].payload.session_id, s.id); assert.equal(ev[0].payload.type, 'text');
 });
 
+test('pesan masuk "STOP" memasukkan nomor ke daftar berhenti blasting; kalimat panjang, pesan dari ponsel, dan grup tidak (ADR-070)', { skip }, async () => {
+  const tn = await newTenant(); const e = await newEngine();
+  const s = await connected(tn, e);
+  const optouts = () => q('SELECT phone, source, keyword FROM blast_optouts WHERE tenant_id = $1 ORDER BY phone', [tn.tenantId]);
+  s.fake.incoming({ providerMessageId: 'OPT-1', phone: '6285500003333', text: 'jangan stop dulu ya' });
+  s.fake.incoming({ providerMessageId: 'OPT-2', phone: '6285500004444', text: 'STOP', fromMe: true });
+  s.fake.incoming({ providerMessageId: 'OPT-3', phone: '6285500005555', text: ' Stop. ' });
+  await waitFor(async () => (await optouts()).length === 1, 'nomor berhenti tersimpan');
+  await sleep(100);
+  assert.deepEqual(await optouts(), [{ phone: '6285500005555', source: 'KEYWORD', keyword: 'STOP' }]);
+});
+
 test('pesan keluar dicerminkan; receipt DELIVERED/READ hanya maju; receipt asing diabaikan', { skip }, async () => {
   const tn = await newTenant(); const e = await newEngine();
   const s = await connected(tn, e);

@@ -12,6 +12,7 @@ export interface CampaignInput {
   session_ids?: string[]; template_ids?: string[]; sender_strategy?: 'ROUND_ROBIN' | 'RANDOM';
   delay_min_sec?: number; delay_max_sec?: number; max_per_session_per_day?: number; max_send_limit?: number;
   quiet_hours_enabled?: boolean; send_window_start?: string; send_window_end?: string; timezone?: string;
+  optout_hint?: string | null;
 }
 
 export interface CampaignPatch {
@@ -19,16 +20,20 @@ export interface CampaignPatch {
   session_ids?: string[]; template_ids?: string[]; sender_strategy?: 'ROUND_ROBIN' | 'RANDOM';
   delay_min_sec?: number; delay_max_sec?: number; max_per_session_per_day?: number; max_send_limit?: number;
   quiet_hours_enabled?: boolean; send_window_start?: string; send_window_end?: string; timezone?: string;
+  optout_hint?: string | null;
 }
 
 export const campaignView = (r: any, now: Date) => ({
   id: r.id, name: r.name, status: r.status, session_ids: r.session_ids, template_ids: r.template_ids, sender_strategy: r.sender_strategy,
   delay_min_sec: r.delay_min_sec, delay_max_sec: r.delay_max_sec, max_per_session_per_day: r.max_per_session_per_day, max_send_limit: r.max_send_limit,
-  quiet_hours_enabled: r.quiet_hours_enabled, send_window_start: r.send_window_start, send_window_end: r.send_window_end, timezone: r.timezone,
+  quiet_hours_enabled: r.quiet_hours_enabled, send_window_start: r.send_window_start, send_window_end: r.send_window_end, timezone: r.timezone, optout_hint: r.optout_hint ?? null,
   total_recipients: r.total_recipients, queued_count: r.queued_count, sent_count: r.sent_count, failed_count: r.failed_count, skipped_count: r.skipped_count,
-  pause_reason: r.pause_reason, in_send_window: inSendWindow(now, r), started_at: r.started_at, completed_at: r.completed_at, created_at: r.created_at, updated_at: r.updated_at,
+  pause_reason: r.pause_reason, scheduled_at: r.scheduled_at ?? null, in_send_window: inSendWindow(now, r), started_at: r.started_at, completed_at: r.completed_at, created_at: r.created_at, updated_at: r.updated_at,
 });
 const recipientView = (r: any) => ({ id: r.id, phone: r.phone, name: r.contact_name, status: r.status, assigned_session_id: r.assigned_session_id, assigned_template_id: r.assigned_template_id, error_code: r.error_code, processed_at: r.processed_at });
+
+const MIN_SCHEDULE_AHEAD_MS = 60_000;
+const MAX_SCHEDULE_AHEAD_MS = 60 * 24 * 3600_000;
 
 /** Hitung ulang penghitung kampanye dari penerima (sumber kebenaran tunggal; idempoten). */
 export async function recountCampaign(c: pg.PoolClient, campaignId: string): Promise<void> {
@@ -73,7 +78,7 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
 
         // ---- kumpulkan penerima (urutan = urutan kirim; yang pertama menang) ----
         const found = new Map<string, string | null>();
-        const imp = { accepted: 0, duplicates: 0, invalid: 0, skipped_lid_only: 0, over_limit: 0 };
+        const imp = { accepted: 0, duplicates: 0, invalid: 0, skipped_lid_only: 0, over_limit: 0, opted_out: 0 };
         const add = (phone: string, name: string | null) => {
           if (found.has(phone)) { imp.duplicates++; if (!found.get(phone) && name) found.set(phone, name); } else found.set(phone, name);
         };
@@ -89,17 +94,22 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
         if (nameless.length) {
           for (const x of (await c.query(`${contactsCte('$1')} SELECT phone, name FROM ct WHERE phone = ANY($2::text[]) AND name IS NOT NULL`, [a.tenantId, nameless])).rows) found.set(x.phone, x.name);
         }
+        // nomor yang sudah berhenti tidak ikut (ADR-070)
+        if (found.size) {
+          for (const x of (await c.query('SELECT phone FROM blast_optouts WHERE tenant_id = $1 AND phone = ANY($2::text[])', [a.tenantId, [...found.keys()]])).rows) { found.delete(x.phone); imp.opted_out++; }
+        }
         let list = [...found];
         if (list.length > cfg.max_send_limit) { imp.over_limit = list.length - cfg.max_send_limit; list = list.slice(0, cfg.max_send_limit); }
         imp.accepted = list.length;
         if (imp.accepted === 0) throw new AppError('NO_RECIPIENTS', 422, 'Tidak ada penerima yang valid', [imp]);
 
+        const optoutHint = i.optout_hint === undefined ? (saved.optout_hint ?? null) : (i.optout_hint?.trim() || null);
         const camp = (await c.query(
           `INSERT INTO blast_campaigns (tenant_id, name, session_ids, template_ids, sender_strategy, delay_min_sec, delay_max_sec, max_per_session_per_day, max_send_limit,
-             quiet_hours_enabled, send_window_start, send_window_end, timezone, total_recipients, created_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+             quiet_hours_enabled, send_window_start, send_window_end, timezone, total_recipients, created_by, optout_hint)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
           [a.tenantId, i.name, cfg.session_ids, cfg.template_ids, cfg.sender_strategy, cfg.delay_min_sec, cfg.delay_max_sec, cfg.max_per_session_per_day, cfg.max_send_limit,
-           cfg.quiet_hours_enabled, cfg.send_window_start, cfg.send_window_end, cfg.timezone, imp.accepted, a.userId ?? null])).rows[0];
+           cfg.quiet_hours_enabled, cfg.send_window_start, cfg.send_window_end, cfg.timezone, imp.accepted, a.userId ?? null, optoutHint])).rows[0];
         await c.query(
           `INSERT INTO blast_recipients (tenant_id, campaign_id, phone, contact_name) SELECT $1, $2, t.p, t.n FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS t(p, n, o) ORDER BY t.o`,
           [a.tenantId, camp.id, list.map(([p]) => p), list.map(([, n]) => (n ? n.slice(0, 120) : null))]);
@@ -133,13 +143,43 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
     async start(a: BlastActor, id: string) {
       return db.tx(ctxOf(a), async (c) => {
         const r = await lockCampaign(c, a.tenantId, id);
-        if (r.status !== 'DRAFT' && r.status !== 'PAUSED') throw invalidState(r, 'dimulai');
+        if (r.status !== 'DRAFT' && r.status !== 'PAUSED' && r.status !== 'SCHEDULED') throw invalidState(r, 'dimulai');
         const live = (await c.query(`SELECT count(*)::int n FROM wa_sessions WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND status = 'CONNECTED' AND desired_state = 'CONNECTED'`, [a.tenantId, r.session_ids])).rows[0].n;
         if (!live) throw new AppError('NO_CONNECTED_SESSION', 409, 'Tidak ada nomor pengirim terpilih yang sedang tersambung');
         if (!(await c.query('SELECT 1 FROM blast_templates WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND is_active LIMIT 1', [a.tenantId, r.template_ids])).rows[0])
           throw new AppError('NO_TEMPLATE', 422, 'Tidak ada template aktif pada kampanye ini');
-        const u = (await c.query(`UPDATE blast_campaigns SET status = 'RUNNING', pause_reason = NULL, started_at = COALESCE(started_at, now()) WHERE id = $1 RETURNING *`, [id])).rows[0];
-        await auditBlast(c, a, 'blast.campaign_started', 'blast_campaign', id, { name: r.name, resumed: r.status === 'PAUSED' });
+        const u = (await c.query(`UPDATE blast_campaigns SET status = 'RUNNING', pause_reason = NULL, scheduled_at = NULL, started_at = COALESCE(started_at, now()) WHERE id = $1 RETURNING *`, [id])).rows[0];
+        await auditBlast(c, a, 'blast.campaign_started', 'blast_campaign', id, { name: r.name, resumed: r.status === 'PAUSED', from_schedule: r.status === 'SCHEDULED' });
+        return campaignView(u, now());
+      });
+    },
+
+    /** DRAFT/PAUSED -> SCHEDULED: dijalankan dispatcher saat `scheduled_at` tiba (jam operasional tetap berlaku). */
+    async schedule(a: BlastActor, id: string, when: Date) {
+      return db.tx(ctxOf(a), async (c) => {
+        const r = await lockCampaign(c, a.tenantId, id);
+        if (r.status !== 'DRAFT' && r.status !== 'PAUSED') throw invalidState(r, 'dijadwalkan');
+        const ahead = when.getTime() - now().getTime();
+        if (!(ahead >= MIN_SCHEDULE_AHEAD_MS)) throw new AppError('SCHEDULE_IN_PAST', 422, 'Waktu jadwal harus paling cepat 1 menit dari sekarang');
+        if (ahead > MAX_SCHEDULE_AHEAD_MS) throw new AppError('SCHEDULE_TOO_FAR', 422, 'Waktu jadwal paling jauh 60 hari ke depan');
+        if (!(await c.query('SELECT 1 FROM blast_templates WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND is_active LIMIT 1', [a.tenantId, r.template_ids])).rows[0])
+          throw new AppError('NO_TEMPLATE', 422, 'Tidak ada template aktif pada kampanye ini');
+        if (!(await c.query(`SELECT 1 FROM wa_sessions WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND status <> 'DELETED' LIMIT 1`, [a.tenantId, r.session_ids])).rows[0])
+          throw new AppError('NO_SENDER_SESSION', 422, 'Semua nomor pengirim kampanye ini sudah dihapus');
+        const u = (await c.query(`UPDATE blast_campaigns SET status = 'SCHEDULED', scheduled_at = $2, pause_reason = NULL WHERE id = $1 RETURNING *`, [id, when])).rows[0];
+        await auditBlast(c, a, 'blast.campaign_scheduled', 'blast_campaign', id, { name: r.name, scheduled_at: when.toISOString() });
+        return campaignView(u, now());
+      });
+    },
+
+    /** SCHEDULED -> DRAFT (belum pernah berjalan) atau PAUSED (pernah berjalan; dilanjutkan manual lewat `start`). */
+    async unschedule(a: BlastActor, id: string) {
+      return db.tx(ctxOf(a), async (c) => {
+        const r = await lockCampaign(c, a.tenantId, id);
+        if (r.status !== 'SCHEDULED') throw invalidState(r, 'dibatalkan jadwalnya');
+        const back = r.started_at ? "status = 'PAUSED', pause_reason = 'USER'" : "status = 'DRAFT'";
+        const u = (await c.query(`UPDATE blast_campaigns SET ${back}, scheduled_at = NULL WHERE id = $1 RETURNING *`, [id])).rows[0];
+        await auditBlast(c, a, 'blast.campaign_unscheduled', 'blast_campaign', id, { name: r.name });
         return campaignView(u, now());
       });
     },
@@ -162,7 +202,7 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
     async cancel(a: BlastActor, id: string) {
       return db.tx(ctxOf(a), async (c) => {
         const r = await lockCampaign(c, a.tenantId, id);
-        if (!['DRAFT', 'RUNNING', 'PAUSED'].includes(r.status)) throw invalidState(r, 'dibatalkan');
+        if (!['DRAFT', 'SCHEDULED', 'RUNNING', 'PAUSED'].includes(r.status)) throw invalidState(r, 'dibatalkan');
         await c.query(
           `WITH pulled AS (
              UPDATE message_queue q SET status = 'CANCELLED', last_error_code = 'CANCELLED_BY_CLIENT', completed_at = now()
@@ -171,7 +211,7 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
            UPDATE blast_recipients SET status = 'SKIPPED', error_code = 'CAMPAIGN_CANCELLED', processed_at = now()
             WHERE campaign_id = $1 AND (status = 'PENDING' OR queue_job_id IN (SELECT id FROM pulled))`, [id, a.tenantId]);
         await recountCampaign(c, id);
-        const u = (await c.query(`UPDATE blast_campaigns SET status = 'CANCELLED', pause_reason = NULL, completed_at = now() WHERE id = $1 RETURNING *`, [id])).rows[0];
+        const u = (await c.query(`UPDATE blast_campaigns SET status = 'CANCELLED', pause_reason = NULL, scheduled_at = NULL, completed_at = now() WHERE id = $1 RETURNING *`, [id])).rows[0];
         await auditBlast(c, a, 'blast.campaign_cancelled', 'blast_campaign', id, { name: r.name, skipped: u.skipped_count });
         return campaignView(u, now());
       });
@@ -206,10 +246,11 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
           `UPDATE blast_campaigns SET
              name = $2, session_ids = $3, template_ids = $4, sender_strategy = $5,
              delay_min_sec = $6, delay_max_sec = $7, max_per_session_per_day = $8, max_send_limit = $9,
-             quiet_hours_enabled = $10, send_window_start = $11, send_window_end = $12, timezone = $13
+             quiet_hours_enabled = $10, send_window_start = $11, send_window_end = $12, timezone = $13, optout_hint = $14
            WHERE id = $1 RETURNING *`,
           [id, nextName, cfg.session_ids, cfg.template_ids, cfg.sender_strategy, cfg.delay_min_sec, cfg.delay_max_sec,
-           cfg.max_per_session_per_day, cfg.max_send_limit, cfg.quiet_hours_enabled, cfg.send_window_start, cfg.send_window_end, cfg.timezone]
+           cfg.max_per_session_per_day, cfg.max_send_limit, cfg.quiet_hours_enabled, cfg.send_window_start, cfg.send_window_end, cfg.timezone,
+           p.optout_hint === undefined ? (r.optout_hint ?? null) : (p.optout_hint?.trim() || null)]
         )).rows[0];
         await auditBlast(c, a, 'blast.campaign_updated', 'blast_campaign', id, { name: nextName });
         return campaignView(u, now());
@@ -235,7 +276,8 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
           `UPDATE blast_recipients SET status = 'PENDING', error_code = NULL, queue_job_id = NULL, assigned_session_id = NULL, assigned_template_id = NULL,
                   processed_at = NULL, attempt = attempt + 1
             WHERE campaign_id = $1 AND tenant_id = $2
-              AND (status = 'SKIPPED' OR (status = 'FAILED' AND COALESCE(error_code, '') <> ALL($3::text[]) AND ($4 OR COALESCE(error_code, '') <> ALL($5::text[]))))`,
+              AND ((status = 'SKIPPED' AND (COALESCE(error_code, '') <> 'OPTED_OUT' OR NOT EXISTS (SELECT 1 FROM blast_optouts o WHERE o.tenant_id = blast_recipients.tenant_id AND o.phone = blast_recipients.phone)))
+                   OR (status = 'FAILED' AND COALESCE(error_code, '') <> ALL($3::text[]) AND ($4 OR COALESCE(error_code, '') <> ALL($5::text[]))))`,
           [id, a.tenantId, permanent, o.includeUncertain === true, uncertain])).rowCount ?? 0;
         if (reset === 0) throw new AppError('NOTHING_TO_RETRY', 422, 'Tidak ada penerima yang dapat dikirim ulang', [{ excluded_uncertain: excluded.uncertain, excluded_permanent: excluded.permanent }]);
         await recountCampaign(c, id);
@@ -260,10 +302,10 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
         const name = (o.name ?? `${r.name} (salinan)`).slice(0, 120);
         const camp = (await c.query(
           `INSERT INTO blast_campaigns (tenant_id, name, session_ids, template_ids, sender_strategy, delay_min_sec, delay_max_sec, max_per_session_per_day, max_send_limit,
-             quiet_hours_enabled, send_window_start, send_window_end, timezone, total_recipients, created_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14) RETURNING *`,
+             quiet_hours_enabled, send_window_start, send_window_end, timezone, total_recipients, created_by, optout_hint)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14,$15) RETURNING *`,
           [a.tenantId, name, sessionIds, templateIds, r.sender_strategy, r.delay_min_sec, r.delay_max_sec, r.max_per_session_per_day, r.max_send_limit,
-           r.quiet_hours_enabled, r.send_window_start, r.send_window_end, r.timezone, a.userId ?? null])).rows[0];
+           r.quiet_hours_enabled, r.send_window_start, r.send_window_end, r.timezone, a.userId ?? null, r.optout_hint ?? null])).rows[0];
         await c.query(
           `INSERT INTO blast_recipients (tenant_id, campaign_id, phone, contact_name)
            SELECT tenant_id, $2, phone, contact_name FROM blast_recipients WHERE campaign_id = $1 AND tenant_id = $3 ORDER BY seq`, [id, camp.id, a.tenantId]);

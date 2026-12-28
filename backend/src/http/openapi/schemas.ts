@@ -69,15 +69,18 @@ export const Group = named('Group', z.looseObject({ id: Uuid, session_id: Uuid, 
 export const BlastTemplate = named('BlastTemplate', z.looseObject({ id: Uuid, name: str, message_type: z.enum(['TEXT', 'MEDIA']), body: nl(str), media_id: nl(Uuid), is_active: bool, created_at: Dt, updated_at: Dt }));
 export const BlastSettings = named('BlastSettings', z.looseObject({
   session_ids: z.array(Uuid), template_ids: z.array(Uuid), sender_strategy: z.enum(['ROUND_ROBIN', 'RANDOM']), delay_min_sec: int, delay_max_sec: int,
-  max_per_session_per_day: int, max_recipients_per_campaign: int, quiet_hours_enabled: bool, send_window_start: str, send_window_end: str, timezone: str, updated_at: nl(Dt),
+  max_per_session_per_day: int, max_recipients_per_campaign: int, quiet_hours_enabled: bool, send_window_start: str, send_window_end: str, timezone: str,
+  optout_keywords: z.array(str), optout_hint: nl(str), updated_at: nl(Dt),
 }));
+export const BlastTestSend = named('BlastTestSend', z.looseObject({ job_id: Uuid, preview: str }));
+export const BlastOptout = named('BlastOptout', z.looseObject({ id: Uuid, phone: str, source: z.enum(['KEYWORD', 'MANUAL']), keyword: nl(str), created_at: Dt }));
 export const BlastCampaign = named('BlastCampaign', z.looseObject({
-  id: Uuid, name: str, status: z.enum(['DRAFT', 'RUNNING', 'PAUSED', 'COMPLETED', 'CANCELLED', 'FAILED']), session_ids: z.array(Uuid), template_ids: z.array(Uuid),
+  id: Uuid, name: str, status: z.enum(['DRAFT', 'SCHEDULED', 'RUNNING', 'PAUSED', 'COMPLETED', 'CANCELLED', 'FAILED']), session_ids: z.array(Uuid), template_ids: z.array(Uuid),
   sender_strategy: z.enum(['ROUND_ROBIN', 'RANDOM']), delay_min_sec: int, delay_max_sec: int, max_per_session_per_day: int, max_send_limit: int,
   quiet_hours_enabled: bool, send_window_start: str, send_window_end: str, timezone: str, total_recipients: int, queued_count: int, sent_count: int, failed_count: int, skipped_count: int,
-  pause_reason: nl(str), in_send_window: bool, started_at: nl(Dt), completed_at: nl(Dt), created_at: Dt, updated_at: Dt,
+  pause_reason: nl(str), scheduled_at: nl(Dt), optout_hint: nl(str), in_send_window: bool, started_at: nl(Dt), completed_at: nl(Dt), created_at: Dt, updated_at: Dt,
 }));
-export const BlastCampaignCreated = BlastCampaign.extend({ import: z.looseObject({ accepted: int, duplicates: int, invalid: int, skipped_lid_only: int, over_limit: int }) });
+export const BlastCampaignCreated = BlastCampaign.extend({ import: z.looseObject({ accepted: int, duplicates: int, invalid: int, skipped_lid_only: int, over_limit: int, opted_out: int }) });
 export const BlastRecipient = z.looseObject({
   id: Uuid, phone: str, name: nl(str), status: z.enum(['PENDING', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED']), assigned_session_id: nl(Uuid), assigned_template_id: nl(Uuid), error_code: nl(str), processed_at: nl(Dt),
 });

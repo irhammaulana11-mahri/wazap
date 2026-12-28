@@ -5,10 +5,10 @@ import { AppError } from '../../http/errors.js';
 import type { Principal } from '../identity/principal.js';
 import type { MessageService } from '../messaging/messages.service.js';
 import { recountCampaign } from '../blast/blast.campaigns.service.js';
-import { dayKey, inSendWindow, renderTemplate } from '../blast/blast.util.js';
+import { BLAST_PRIORITY } from '../blast/blast.common.js';
+import { composeMessage, dayKey, inSendWindow } from '../blast/blast.util.js';
 
-/** Prioritas antrean pesan blasting: di bawah bawaan (5) agar pesan transaksional tidak tertahan di belakang blasting. */
-export const BLAST_PRIORITY = 2;
+export { BLAST_PRIORITY };
 const RECOVERING = ['PENDING_ASSIGNMENT', 'INITIALIZING', 'CONNECTING', 'RECONNECTING'];
 
 interface SessionState { next_send_at?: string | null; sent_today?: number; day_key?: string }
@@ -71,7 +71,7 @@ export function createBlastDispatcher(o: BlastDispatcherOpts) {
   async function enqueue(p: Principal, camp: any, rec: any, sessionId: string, tpl: any): Promise<{ jobId: string } | { skipSession: true } | { stop: true } | { fail: string }> {
     // percobaan > 0 (kirim ulang yang gagal) memakai kunci berbeda agar job baru dibuat, bukan job lama yang gagal
     const key = rec.attempt > 0 ? `blast:${camp.id}:${rec.id}:a${rec.attempt}` : `blast:${camp.id}:${rec.id}`;
-    const text = tpl.body ? renderTemplate(tpl.body, { name: rec.contact_name, phone: rec.phone }) : '';
+    const text = composeMessage(tpl, rec, { optoutHint: camp.optout_hint, rnd });
     try {
       const r = tpl.message_type === 'MEDIA'
         ? await messages.sendMedia(p, { sessionId, to: rec.phone, type: tpl.media_kind, mediaId: tpl.media_id, caption: text || undefined, priority: BLAST_PRIORITY, idempotencyKey: key })
@@ -91,6 +91,13 @@ export function createBlastDispatcher(o: BlastDispatcherOpts) {
     }
   }
 
+  /** Kampanye SCHEDULED yang waktunya tiba (juga yang terlewat lama saat server mati) menjadi RUNNING; workspace tidak aktif ditahan. */
+  async function promoteDue(): Promise<number> {
+    return db.tx({ platform: true }, async (c) => (await c.query(
+      `UPDATE blast_campaigns c SET status = 'RUNNING', scheduled_at = NULL, pause_reason = NULL, started_at = COALESCE(c.started_at, $1)
+        FROM tenants t WHERE t.id = c.tenant_id AND t.status = 'ACTIVE' AND c.status = 'SCHEDULED' AND c.scheduled_at <= $1`, [now()])).rowCount ?? 0);
+  }
+
   async function processCampaign(id: string): Promise<number> {
     return db.tx({ platform: true }, async (c) => {
       const camp = (await c.query(`SELECT * FROM blast_campaigns WHERE id = $1 AND status = 'RUNNING' FOR UPDATE SKIP LOCKED`, [id])).rows[0];
@@ -98,6 +105,12 @@ export function createBlastDispatcher(o: BlastDispatcherOpts) {
       const at = now();
       if (!inSendWindow(at, camp)) return 0; // di luar jam operasional: tetap RUNNING, menunggu jendela berikutnya
       let changed = 0;
+
+      // Nomor yang berhenti sesudah kampanye dibuat tidak boleh dikirimi (ADR-070); satu pernyataan, memakai UNIQUE (tenant_id, phone).
+      const skipped = (await c.query(
+        `UPDATE blast_recipients r SET status = 'SKIPPED', error_code = 'OPTED_OUT', processed_at = now()
+          WHERE r.campaign_id = $1 AND r.status = 'PENDING' AND EXISTS (SELECT 1 FROM blast_optouts o WHERE o.tenant_id = r.tenant_id AND o.phone = r.phone)`, [id])).rowCount ?? 0;
+      if (skipped) { changed += skipped; await recountCampaign(c, id); }
 
       const sess = (await c.query('SELECT id, status, desired_state FROM wa_sessions WHERE tenant_id = $1 AND id = ANY($2::uuid[])', [camp.tenant_id, camp.session_ids])).rows;
       const alive = new Set<string>(sess.filter((s) => s.status === 'CONNECTED' && s.desired_state === 'CONNECTED').map((s) => s.id));
@@ -161,6 +174,7 @@ export function createBlastDispatcher(o: BlastDispatcherOpts) {
   return {
     async runOnce(): Promise<number> {
       let n = await syncResults();
+      n += await promoteDue();
       const ids = (await db.tx({ platform: true }, (c) => c.query(
         `SELECT c.id FROM blast_campaigns c JOIN tenants t ON t.id = c.tenant_id AND t.status = 'ACTIVE' WHERE c.status = 'RUNNING' ORDER BY c.updated_at, c.id LIMIT $1`, [o.maxCampaigns ?? 50]))).rows;
       for (const r of ids) {

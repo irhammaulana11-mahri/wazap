@@ -50,6 +50,11 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'blast.campaign_cancelled': 'Kampanye blasting dibatalkan',
   'blast.campaign_retried': 'Kampanye blasting dikirim ulang (yang gagal)',
   'blast.campaign_duplicated': 'Kampanye blasting diduplikat',
+  'blast.campaign_scheduled': 'Kampanye blasting dijadwalkan',
+  'blast.campaign_unscheduled': 'Jadwal kampanye blasting dibatalkan',
+  'blast.test_sent': 'Pesan uji template blasting dikirim',
+  'blast.optout_added': 'Nomor ditambah ke daftar berhenti blasting',
+  'blast.optout_removed': 'Nomor dihapus dari daftar berhenti blasting',
   'blast.campaign_deleted': 'Kampanye blasting dihapus',
 };
 
@@ -204,6 +209,11 @@ export const AuditLogsPage: React.FC = () => {
               <option value="blast.campaign_paused">Kampanye Blasting Dijeda</option>
               <option value="blast.campaign_retried">Kampanye Blasting Dikirim Ulang</option>
               <option value="blast.campaign_duplicated">Kampanye Blasting Diduplikat</option>
+              <option value="blast.campaign_scheduled">Kampanye Blasting Dijadwalkan</option>
+              <option value="blast.campaign_unscheduled">Jadwal Kampanye Blasting Dibatalkan</option>
+              <option value="blast.test_sent">Pesan Uji Blasting Dikirim</option>
+              <option value="blast.optout_added">Daftar Berhenti Blasting Ditambah</option>
+              <option value="blast.optout_removed">Daftar Berhenti Blasting Dihapus</option>
               <option value="blast.campaign_cancelled">Kampanye Blasting Dibatalkan</option>
               <option value="blast.campaign_deleted">Kampanye Blasting Dihapus</option>
             </select>

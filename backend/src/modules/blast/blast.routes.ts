@@ -17,6 +17,7 @@ const Cfg = {
   delay_min_sec: z.number().int().min(10).max(3600).optional(), delay_max_sec: z.number().int().min(10).max(3600).optional(),
   max_per_session_per_day: z.number().int().min(1).max(1000).optional(), max_send_limit: z.number().int().min(1).max(2000).optional(),
   quiet_hours_enabled: z.boolean().optional(), send_window_start: Hm.optional(), send_window_end: Hm.optional(), timezone: z.string().trim().min(1).max(64).optional(),
+  optout_hint: z.string().trim().max(200).nullable().optional(),
 };
 const CampaignCreate = z.strictObject({
   name: Name,
@@ -26,6 +27,8 @@ const CampaignCreate = z.strictObject({
 const CampaignPatchSchema = z.strictObject({ name: Name.optional(), ...Cfg })
   .refine((v) => Object.keys(v).length > 0, 'Minimal satu field harus diisi');
 const RetryBody = z.strictObject({ include_uncertain: z.boolean().optional() });
+const ScheduleBody = z.strictObject({ scheduled_at: z.iso.datetime({ offset: true }) });
+const TestSendBody = z.strictObject({ to: z.string().trim().min(1).max(32), session_id: z.uuid(), name: z.string().trim().max(120).nullish() });
 const DuplicateBody = z.strictObject({ name: Name.optional() });
 const DetailQuery = PageSchema.extend({ status: z.enum(['PENDING', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED']).optional() });
 const TemplateCreate = z.strictObject({ name: Name, message_type: z.enum(['TEXT', 'MEDIA']), body: Body.nullish(), media_id: z.string().max(64).nullish(), is_active: z.boolean().optional() });
@@ -36,7 +39,9 @@ export const SettingsBody = z.strictObject({
   delay_min_sec: z.number().int().min(10).max(3600), delay_max_sec: z.number().int().min(10).max(3600),
   max_per_session_per_day: z.number().int().min(1).max(1000), max_recipients_per_campaign: z.number().int().min(1).max(2000),
   quiet_hours_enabled: z.boolean(), send_window_start: Hm, send_window_end: Hm, timezone: z.string().trim().min(1).max(64),
+  optout_keywords: z.array(z.string().trim().min(1).max(32)).min(1).max(10).optional(), optout_hint: z.string().trim().max(200).nullable().optional(),
 });
+const OptoutAdd = z.strictObject({ phone: z.string().trim().min(1).max(32) });
 
 export interface BlastRoutesOpts {
   blast: BlastService;
@@ -56,6 +61,10 @@ export async function blastRoutes(app: FastifyInstance, { blast, authenticate }:
     reply.code(201).send(ok(await blast.templates.create(actorOf(req.auth!, req), TemplateCreate.parse(req.body)))));
   app.patch('/blast/templates/:id', { preHandler: write }, async (req) =>
     ok(await blast.templates.update(actorOf(req.auth!, req), IdParam.parse(req.params).id, TemplatePatch.parse(req.body))));
+  app.post('/blast/templates/:id/test-send', { preHandler: write }, async (req, reply) => {
+    const b = TestSendBody.parse(req.body);
+    return reply.code(202).send(ok(await blast.testSend.send(actorOf(req.auth!, req), IdParam.parse(req.params).id, { to: b.to, sessionId: b.session_id, name: b.name })));
+  });
   app.delete('/blast/templates/:id', { preHandler: write }, async (req) =>
     ok(await blast.templates.remove(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
 
@@ -83,9 +92,23 @@ export async function blastRoutes(app: FastifyInstance, { blast, authenticate }:
     const b = DuplicateBody.parse(req.body ?? {});
     return reply.code(201).send(ok(await blast.campaigns.duplicate(actorOf(req.auth!, req), IdParam.parse(req.params).id, { name: b.name })));
   });
+  app.post('/blast/campaigns/:id/schedule', { preHandler: write }, async (req) =>
+    ok(await blast.campaigns.schedule(actorOf(req.auth!, req), IdParam.parse(req.params).id, new Date(ScheduleBody.parse(req.body).scheduled_at))));
+  app.post('/blast/campaigns/:id/unschedule', { preHandler: write }, async (req) => ok(await blast.campaigns.unschedule(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
   app.post('/blast/campaigns/:id/start', { preHandler: write }, async (req) => ok(await blast.campaigns.start(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
   app.post('/blast/campaigns/:id/pause', { preHandler: write }, async (req) => ok(await blast.campaigns.pause(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
   app.post('/blast/campaigns/:id/cancel', { preHandler: write }, async (req) => ok(await blast.campaigns.cancel(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
+
+  app.get('/blast/optouts', { preHandler: read }, async (req) => {
+    const q = PageSchema.parse(req.query);
+    const r = await blast.optouts.list(req.auth!.tenantId, { page: q.page, pageSize: q.page_size });
+    return ok(r.rows, { page: q.page, page_size: q.page_size, total: r.total });
+  });
+  app.post('/blast/optouts', { preHandler: write }, async (req, reply) => {
+    const r = await blast.optouts.add(actorOf(req.auth!, req), OptoutAdd.parse(req.body).phone);
+    return reply.code(r.created ? 201 : 200).send(ok(r.optout));
+  });
+  app.delete('/blast/optouts/:id', { preHandler: write }, async (req) => ok(await blast.optouts.remove(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
 
   app.get('/blast/settings', { preHandler: read }, async (req) => ok(await blast.settings.get(req.auth!.tenantId)));
   app.put('/blast/settings', { preHandler: write }, async (req) => ok(await blast.settings.put(actorOf(req.auth!, req), SettingsBody.parse(req.body))));
@@ -95,8 +118,12 @@ export const routeContracts: Record<string, RouteContract> = {
   'GET /blast/templates': { query: PageSchema },
   'POST /blast/templates': { body: TemplateCreate },
   'PATCH /blast/templates/:id': { params: IdParam, body: TemplatePatch },
+  'POST /blast/templates/:id/test-send': { params: IdParam, body: TestSendBody },
   'DELETE /blast/templates/:id': { params: IdParam },
   'PUT /blast/settings': { body: SettingsBody },
+  'GET /blast/optouts': { query: PageSchema },
+  'POST /blast/optouts': { body: OptoutAdd },
+  'DELETE /blast/optouts/:id': { params: IdParam },
   'GET /blast/campaigns': { query: PageSchema },
   'POST /blast/campaigns': { body: CampaignCreate },
   'GET /blast/campaigns/:id': { params: IdParam, query: DetailQuery },
@@ -104,6 +131,8 @@ export const routeContracts: Record<string, RouteContract> = {
   'DELETE /blast/campaigns/:id': { params: IdParam },
   'POST /blast/campaigns/:id/retry-failed': { params: IdParam, body: RetryBody },
   'POST /blast/campaigns/:id/duplicate': { params: IdParam, body: DuplicateBody },
+  'POST /blast/campaigns/:id/schedule': { params: IdParam, body: ScheduleBody },
+  'POST /blast/campaigns/:id/unschedule': { params: IdParam },
   'POST /blast/campaigns/:id/start': { params: IdParam },
   'POST /blast/campaigns/:id/pause': { params: IdParam },
   'POST /blast/campaigns/:id/cancel': { params: IdParam },

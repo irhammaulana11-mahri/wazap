@@ -167,3 +167,9 @@ test('util: jendela jam kirim (termasuk lewat tengah malam), kunci hari, nomor, 
   assert.equal(U.renderTemplate('Halo {{name}}, apa kabar?', { name: null, phone: '6281' }), 'Halo, apa kabar?');
   assert.equal(U.renderTemplate('{{name}} selamat datang', { name: null, phone: '6281' }), 'selamat datang');
 });
+
+test('composeMessage menyusun isi pesan dari template dan penerima (Task 0)', () => {
+  assert.equal(U.composeMessage({ body: 'Halo {{name}}' }, { contact_name: 'Budi', phone: '6281' }), 'Halo Budi');
+  assert.equal(U.composeMessage({ body: null }, { contact_name: 'Budi', phone: '6281' }), '');
+  assert.equal(U.composeMessage({ body: 'Halo {{name}}, apa kabar' }, { contact_name: null, phone: '6281' }), 'Halo, apa kabar');
+});

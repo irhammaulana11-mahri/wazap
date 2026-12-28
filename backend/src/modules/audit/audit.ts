@@ -12,13 +12,14 @@ export type AuditAction =
   | 'group.enabled' | 'group.disabled'
   | 'blast.settings_updated' | 'blast.template_created' | 'blast.template_updated' | 'blast.template_deleted'
   | 'blast.campaign_created' | 'blast.campaign_updated' | 'blast.campaign_started' | 'blast.campaign_paused' | 'blast.campaign_cancelled' | 'blast.campaign_deleted' | 'blast.campaign_retried' | 'blast.campaign_duplicated'
+  | 'blast.test_sent' | 'blast.campaign_scheduled' | 'blast.campaign_unscheduled' | 'blast.optout_added' | 'blast.optout_removed'
   | 'alert_channel.created' | 'alert_channel.updated' | 'alert_channel.deleted' | 'alert_channel.disabled' | 'alert_rule.updated';
 
 export interface AuditEntry {
   tenantId: string;
   actor: { userId: string | null; email?: string | null; role?: Role | null };
   action: AuditAction;
-  targetType: 'member' | 'invitation' | 'settings' | 'join_request' | 'join_code' | 'account' | 'api_key' | 'session' | 'tenant' | 'export' | 'alert_channel' | 'alert_rule' | 'group' | 'blast_template' | 'blast_settings' | 'blast_campaign';
+  targetType: 'member' | 'invitation' | 'settings' | 'join_request' | 'join_code' | 'account' | 'api_key' | 'session' | 'tenant' | 'export' | 'alert_channel' | 'alert_rule' | 'group' | 'blast_template' | 'blast_settings' | 'blast_campaign' | 'blast_optout';
   targetId?: string | null;
   targetEmail?: string | null;
   /** Detail perubahan (mis. peran sebelum/sesudah). JANGAN memasukkan token/rahasia. */

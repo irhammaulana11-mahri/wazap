@@ -45,9 +45,14 @@ import {
   ShieldAlert,
   Search,
   Smartphone,
+  Ban,
+  Send,
 } from 'lucide-react';
+import { OptoutTab } from '../components/blast/OptoutTab';
+import { ScheduleModal } from '../components/blast/ScheduleModal';
+import { TestSendModal } from '../components/blast/TestSendModal';
 
-type BlastTab = 'campaigns' | 'templates' | 'settings';
+type BlastTab = 'campaigns' | 'templates' | 'optouts' | 'settings';
 
 const TIMEZONE_OPTIONS = [
   'Asia/Jakarta',
@@ -65,6 +70,11 @@ const STATUS_META: Record<
     label: 'Draf',
     className:
       'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700',
+  },
+  SCHEDULED: {
+    label: 'Terjadwal',
+    className:
+      'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
   },
   RUNNING: {
     label: 'Berjalan',
@@ -153,6 +163,12 @@ const mapBlastError = (err: any, fallback: string): string => {
   }
   if (code === 'NO_CONNECTED_SESSION') {
     return 'Tidak ada nomor pengirim yang sedang terhubung (CONNECTED). Hubungkan minimal 1 sesi WhatsApp terlebih dahulu.';
+  }
+  if (code === 'SCHEDULE_IN_PAST') {
+    return 'Waktu jadwal sudah lewat atau terlalu dekat; pilih waktu yang lebih jauh ke depan.';
+  }
+  if (code === 'SCHEDULE_TOO_FAR') {
+    return 'Waktu jadwal paling jauh 60 hari ke depan.';
   }
   if (code === 'NOTHING_TO_RETRY') {
     return 'Tidak ada penerima yang dapat dikirim ulang (yang tersisa bukan pengguna WhatsApp atau hasilnya tidak pasti).';
@@ -271,7 +287,9 @@ export const BlastPage: React.FC = () => {
     send_window_start: '08:00',
     send_window_end: '20:00',
     timezone: 'Asia/Jakarta',
+    optout_hint: null,
   });
+  const [settingsKeywords, setSettingsKeywords] = useState('STOP, BERHENTI, UNSUBSCRIBE');
   const [settingsError, setSettingsError] = useState('');
 
   // 4-step Campaign Wizard state (Create & Edit)
@@ -298,6 +316,7 @@ export const BlastPage: React.FC = () => {
   const [wizWindowStart, setWizWindowStart] = useState('08:00');
   const [wizWindowEnd, setWizWindowEnd] = useState('20:00');
   const [wizTimezone, setWizTimezone] = useState('Asia/Jakarta');
+  const [wizOptoutHint, setWizOptoutHint] = useState('');
   const [wizError, setWizError] = useState('');
 
   // ==========================================
@@ -308,7 +327,7 @@ export const BlastPage: React.FC = () => {
     queryFn: () => api.listBlastCampaigns(campaignsPage, 15),
     refetchInterval: (query) => {
       const hasRunning = query.state.data?.items?.some(
-        (c) => c.status === 'RUNNING'
+        (c) => c.status === 'RUNNING' || c.status === 'SCHEDULED'
       );
       return hasRunning ? 5000 : false;
     },
@@ -376,7 +395,9 @@ export const BlastPage: React.FC = () => {
         send_window_start: s.send_window_start,
         send_window_end: s.send_window_end,
         timezone: s.timezone,
+        optout_hint: s.optout_hint,
       });
+      setSettingsKeywords((s.optout_keywords || []).join(', '));
     }
   }, [settingsQuery.data]);
 
@@ -448,6 +469,33 @@ export const BlastPage: React.FC = () => {
     },
     onError: (err: any) => {
       showToast('error', mapBlastError(err, 'Gagal memulai kampanye.'));
+      if (err?.code === 'INVALID_STATE') invalidateBlast();
+    },
+  });
+
+  const [testSendTemplate, setTestSendTemplate] = useState<BlastTemplateItem | null>(null);
+  const [scheduleTarget, setScheduleTarget] = useState<BlastCampaignItem | null>(null);
+  const scheduleMutation = useMutation({
+    mutationFn: ({ id, at }: { id: string; at: string }) => api.scheduleBlastCampaign(id, at),
+    onSuccess: () => {
+      setScheduleTarget(null);
+      showToast('success', 'Kampanye dijadwalkan.');
+      invalidateBlast();
+    },
+    onError: (err: any) => {
+      showToast('error', mapBlastError(err, 'Gagal menjadwalkan kampanye.'));
+      if (err?.code === 'INVALID_STATE') { setScheduleTarget(null); invalidateBlast(); }
+    },
+  });
+
+  const unscheduleMutation = useMutation({
+    mutationFn: (id: string) => api.unscheduleBlastCampaign(id),
+    onSuccess: () => {
+      showToast('info', 'Jadwal kampanye dibatalkan.');
+      invalidateBlast();
+    },
+    onError: (err: any) => {
+      showToast('error', mapBlastError(err, 'Gagal membatalkan jadwal.'));
       if (err?.code === 'INVALID_STATE') invalidateBlast();
     },
   });
@@ -751,7 +799,12 @@ export const BlastPage: React.FC = () => {
       setSettingsError(err);
       return;
     }
-    saveSettingsMutation.mutate(settingsForm);
+    const keywords = settingsKeywords.split(',').map((k) => k.trim()).filter(Boolean);
+    if (keywords.length < 1 || keywords.length > 10 || keywords.some((k) => k.length > 32)) {
+      setSettingsError('Kata kunci berhenti: isi 1 sampai 10 kata (dipisah koma), masing-masing paling banyak 32 karakter.');
+      return;
+    }
+    saveSettingsMutation.mutate({ ...settingsForm, optout_keywords: keywords });
   };
 
   const openCampaignWizard = () => {
@@ -775,6 +828,7 @@ export const BlastPage: React.FC = () => {
     setWizWindowStart(s?.send_window_start || '08:00');
     setWizWindowEnd(s?.send_window_end || '20:00');
     setWizTimezone(s?.timezone || 'Asia/Jakarta');
+    setWizOptoutHint(s?.optout_hint ?? '');
     setWizError('');
     setWizardStep(1);
     setWizardOpen(true);
@@ -799,6 +853,7 @@ export const BlastPage: React.FC = () => {
     setWizWindowStart(c.send_window_start);
     setWizWindowEnd(c.send_window_end);
     setWizTimezone(c.timezone);
+    setWizOptoutHint(c.optout_hint ?? '');
     setWizError('');
     setWizardStep(1);
     setWizardOpen(true);
@@ -901,6 +956,7 @@ export const BlastPage: React.FC = () => {
           send_window_start: wizWindowStart,
           send_window_end: wizWindowEnd,
           timezone: wizTimezone.trim(),
+          optout_hint: wizOptoutHint.trim() || null,
         },
       });
       return;
@@ -927,6 +983,7 @@ export const BlastPage: React.FC = () => {
       send_window_start: wizWindowStart,
       send_window_end: wizWindowEnd,
       timezone: wizTimezone.trim(),
+      optout_hint: wizOptoutHint.trim() || null,
     };
     createCampaignMutation.mutate(body);
   };
@@ -1002,6 +1059,7 @@ export const BlastPage: React.FC = () => {
           [
             { key: 'campaigns', label: 'Kampanye', icon: <Megaphone className="w-4 h-4" /> },
             { key: 'templates', label: 'Template Pesan', icon: <FileText className="w-4 h-4" /> },
+            { key: 'optouts', label: 'Daftar Berhenti', icon: <Ban className="w-4 h-4" /> },
             { key: 'settings', label: 'Pengaturan Blasting', icon: <Sliders className="w-4 h-4" /> },
           ] as const
         ).map((t) => (
@@ -1057,6 +1115,11 @@ export const BlastPage: React.FC = () => {
                 <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300">
                   Melebihi batas: {lastImportBanner.summary.over_limit}
                 </span>
+                {lastImportBanner.summary.opted_out > 0 && (
+                  <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300">
+                    Dilewati (berhenti): {lastImportBanner.summary.opted_out}
+                  </span>
+                )}
               </div>
             </div>
           )}
@@ -1116,6 +1179,12 @@ export const BlastPage: React.FC = () => {
                           )}
                         </div>
 
+                        {c.status === 'SCHEDULED' && c.scheduled_at && (
+                          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>Mulai {new Date(c.scheduled_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                          </div>
+                        )}
                         {c.status === 'PAUSED' && c.pause_reason && (
                           <p className="text-xs text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -1143,7 +1212,7 @@ export const BlastPage: React.FC = () => {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {!isViewer && (c.status === 'DRAFT' || c.status === 'PAUSED') && (
+                        {!isViewer && (c.status === 'DRAFT' || c.status === 'PAUSED' || c.status === 'SCHEDULED') && (
                           <button
                             type="button"
                             disabled={startMutation.isPending}
@@ -1151,7 +1220,28 @@ export const BlastPage: React.FC = () => {
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold disabled:opacity-50 transition cursor-pointer"
                           >
                             <Play className="w-3.5 h-3.5" />
-                            <span>{c.status === 'PAUSED' ? 'Lanjutkan' : 'Mulai'}</span>
+                            <span>{c.status === 'PAUSED' ? 'Lanjutkan' : c.status === 'SCHEDULED' ? 'Mulai Sekarang' : 'Mulai'}</span>
+                          </button>
+                        )}
+                        {!isViewer && (c.status === 'DRAFT' || c.status === 'PAUSED') && (
+                          <button
+                            type="button"
+                            onClick={() => setScheduleTarget(c)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 rounded-xl text-xs font-bold transition cursor-pointer"
+                          >
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>Jadwalkan</span>
+                          </button>
+                        )}
+                        {!isViewer && c.status === 'SCHEDULED' && (
+                          <button
+                            type="button"
+                            disabled={unscheduleMutation.isPending}
+                            onClick={() => unscheduleMutation.mutate(c.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold disabled:opacity-50 transition cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>Batalkan Jadwal</span>
                           </button>
                         )}
                         {!isViewer && c.status === 'RUNNING' && (
@@ -1167,6 +1257,7 @@ export const BlastPage: React.FC = () => {
                         )}
                         {!isViewer &&
                           (c.status === 'DRAFT' ||
+                            c.status === 'SCHEDULED' ||
                             c.status === 'RUNNING' ||
                             c.status === 'PAUSED') && (
                             <button
@@ -1393,6 +1484,15 @@ export const BlastPage: React.FC = () => {
                           <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
+                              onClick={() => setTestSendTemplate(t)}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                              title="Kirim uji ke nomor sendiri"
+                              aria-label={`Kirim uji template ${t.name}`}
+                            >
+                              <Send className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => openEditTemplateModal(t)}
                               className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                               title="Ubah template"
@@ -1467,6 +1567,8 @@ export const BlastPage: React.FC = () => {
           )}
         </div>
       )}
+
+      {activeTab === 'optouts' && <OptoutTab isViewer={isViewer} />}
 
       {/* ========================================== */}
       {/* TAB 3: PENGATURAN BLASTING (TANPA NOMOR & TEMPLATE DEFAULT) */}
@@ -1677,6 +1779,42 @@ export const BlastPage: React.FC = () => {
                 </div>
               </div>
 
+              <div className="space-y-3">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Berhenti Menerima Pesan</h3>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Kata kunci berhenti (pisahkan dengan koma)
+                  </label>
+                  <input
+                    type="text"
+                    disabled={isViewer}
+                    value={settingsKeywords}
+                    onChange={(e) => setSettingsKeywords(e.target.value)}
+                    placeholder="STOP, BERHENTI, UNSUBSCRIBE"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                  />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Balasan yang isinya sama persis dengan salah satu kata ini (tanpa beda huruf besar-kecil) memasukkan nomor ke Daftar Berhenti.
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Catatan di akhir setiap pesan (opsional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={200}
+                    disabled={isViewer}
+                    value={settingsForm.optout_hint ?? ''}
+                    onChange={(e) =>
+                      setSettingsForm((prev) => ({ ...prev, optout_hint: e.target.value || null }))
+                    }
+                    placeholder="Balas STOP untuk berhenti menerima pesan"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
               {!isViewer && (
                 <div className="flex items-center justify-end">
                   <button
@@ -1698,6 +1836,25 @@ export const BlastPage: React.FC = () => {
       {/* ========================================== */}
       {/* MODAL: TAMBAH / EDIT TEMPLATE */}
       {/* ========================================== */}
+      {testSendTemplate && !isViewer && (
+        <TestSendModal
+          templateId={testSendTemplate.id}
+          templateName={testSendTemplate.name}
+          sessions={sessions}
+          onClose={() => setTestSendTemplate(null)}
+        />
+      )}
+
+      {scheduleTarget && !isViewer && (
+        <ScheduleModal
+          campaignName={scheduleTarget.name}
+          quietHours={{ enabled: scheduleTarget.quiet_hours_enabled, start: scheduleTarget.send_window_start, end: scheduleTarget.send_window_end, timezone: scheduleTarget.timezone }}
+          busy={scheduleMutation.isPending}
+          onClose={() => setScheduleTarget(null)}
+          onSubmit={(at) => scheduleMutation.mutate({ id: scheduleTarget.id, at })}
+        />
+      )}
+
       {templateModalOpen && !isViewer && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
           <div
@@ -2331,6 +2488,22 @@ export const BlastPage: React.FC = () => {
                 </div>
               )}
 
+              {wizardStep === 2 && (
+                <div className="space-y-1 mt-4">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Catatan di akhir pesan (opsional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={200}
+                    value={wizOptoutHint}
+                    onChange={(e) => setWizOptoutHint(e.target.value)}
+                    placeholder="Balas STOP untuk berhenti menerima pesan"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                  />
+                </div>
+              )}
+
               {/* LANGKAH 3: PILIH PENERIMA (KONTAK WAZAP + NOMOR MANUAL) */}
               {wizardStep === 3 && !editingCampaign && (
                 <div className="space-y-4">
@@ -2514,6 +2687,12 @@ export const BlastPage: React.FC = () => {
                         {wizQuietEnabled
                           ? `${wizWindowStart}–${wizWindowEnd} (${wizTimezone})`
                           : 'Nonaktif (24 jam)'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">Catatan Berhenti</span>
+                      <span className="font-bold text-slate-900 dark:text-white text-right break-words min-w-0">
+                        {wizOptoutHint.trim() || 'Tidak ada'}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">

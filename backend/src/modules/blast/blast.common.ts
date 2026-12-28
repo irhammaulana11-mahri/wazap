@@ -4,6 +4,8 @@ import { recordAudit, type AuditEntry } from '../audit/audit.js';
 import { readMembership } from '../team/team-lock.js';
 import { AppError } from '../../http/errors.js';
 
+/** Prioritas antrean pesan blasting: di bawah bawaan (5) agar pesan transaksional tidak tertahan di belakang blasting. */
+export const BLAST_PRIORITY = 2;
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const notFound = (what: string) => new AppError('NOT_FOUND', 404, `${what} tidak ditemukan`);
 

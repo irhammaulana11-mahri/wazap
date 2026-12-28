@@ -76,11 +76,11 @@ test('buat kampanye: impor penerima (manual, kontak, duplikat, tidak valid, bata
   await plat(`INSERT INTO wa_group_members (tenant_id, session_id, group_id, member_jid, lid_jid) VALUES ($1,$2,$3,'999@lid','999@lid')`, [a.tenantId, sid, g]);
 
   const all = await create(a, [sid], [tp], { all_contacts: true });
-  assert.deepEqual(all.import, { accepted: 2, duplicates: 0, invalid: 0, skipped_lid_only: 1, over_limit: 0 });
+  assert.deepEqual(all.import, { accepted: 2, duplicates: 0, invalid: 0, skipped_lid_only: 1, over_limit: 0, opted_out: 0 });
   assert.deepEqual([all.status, all.total_recipients, all.pause_reason, all.in_send_window], ['DRAFT', 2, null, true]);
 
   const mixed = await create(a, [sid], [tp], { contacts: ['081000000001', '6281000000001'], ...manual(['0812-2222-3333,Dewi', '6281000000002', 'bukan nomor', '081222233334; Andi']) });
-  assert.deepEqual(mixed.import, { accepted: 4, duplicates: 1, invalid: 1, skipped_lid_only: 0, over_limit: 0 });
+  assert.deepEqual(mixed.import, { accepted: 4, duplicates: 1, invalid: 1, skipped_lid_only: 0, over_limit: 0, opted_out: 0 });
   const rec = (await campaign(a, mixed.id)).data;
   assert.deepEqual(rec.map((r: any) => [r.phone, r.name, r.status]), [
     ['6281000000001', 'Siti', 'PENDING'], ['6281222223333', 'Dewi', 'PENDING'], ['6281000000002', 'Budi', 'PENDING'], ['6281222233334', 'Andi', 'PENDING']]);

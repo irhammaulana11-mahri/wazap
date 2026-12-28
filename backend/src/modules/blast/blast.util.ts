@@ -54,3 +54,29 @@ export function renderTemplate(body: string, v: { name: string | null; phone: st
   const out = body.replace(/\{\{\s*name\s*\}\}/gi, v.name ?? '').replace(/\{\{\s*phone\s*\}\}/gi, v.phone);
   return (v.name ? out : out.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([,.!?;:])/g, '$1')).trim();
 }
+
+export interface ComposeOpts {
+  /** Catatan di akhir pesan (mis. cara berhenti), ditambahkan setelah dua baris kosong bila isi pesan tidak kosong. */
+  optoutHint?: string | null;
+  /** Bilangan bulat acak di [0, n); dipakai variasi pesan. */
+  rnd?: (n: number) => number;
+}
+
+/** Satu-satunya tempat isi pesan blasting disusun (dispatcher dan kirim uji memakai fungsi ini). */
+export function composeMessage(tpl: { body: string | null }, rec: { contact_name: string | null; phone: string }, o: ComposeOpts = {}): string {
+  if (!tpl.body) return '';
+  const text = renderTemplate(tpl.body, { name: rec.contact_name, phone: rec.phone });
+  const hint = o.optoutHint?.trim();
+  return text && hint ? `${text}\n\n${hint}` : text;
+}
+
+const KW_EDGE = /^[\s.!?,;:'"“”‘’]+|[\s.!?,;:'"“”‘’]+$/g;
+/** Normalisasi kata kunci berhenti: tanpa tanda baca di ujung, spasi ganda dirapatkan, huruf besar. */
+export const normalizeKeyword = (s: string): string => s.replace(KW_EDGE, '').replace(/\s+/g, ' ').toUpperCase();
+
+/** Pesan dianggap permintaan berhenti hanya bila isinya SAMA PERSIS dengan salah satu kata kunci (kalimat panjang yang memuat kata itu tidak dihitung). */
+export function isOptoutKeyword(text: string | null | undefined, keywords: string[]): boolean {
+  if (!text) return false;
+  const t = normalizeKeyword(text);
+  return t.length > 0 && keywords.some((k) => normalizeKeyword(k) === t);
+}

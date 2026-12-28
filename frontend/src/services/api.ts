@@ -51,6 +51,7 @@ import {
   CreateBlastTemplateBody,
   UpdateBlastTemplateBody,
   BlastSettings,
+  BlastOptoutItem,
   PutBlastSettingsBody,
   BlastCampaignItem,
   CreateBlastCampaignBody,
@@ -1207,6 +1208,17 @@ export const api = {
     return res.data;
   },
 
+  testSendBlastTemplate: async (
+    id: string,
+    body: { to: string; session_id: string; name?: string }
+  ): Promise<{ job_id: string; preview: string }> => {
+    const res = await request<ApiResponse<{ job_id: string; preview: string }>>(
+      `/api/v1/blast/templates/${encodeURIComponent(id)}/test-send`,
+      { method: 'POST', body: JSON.stringify(body) }
+    );
+    return res.data;
+  },
+
   getBlastSettings: async (): Promise<BlastSettings> => {
     const res = await request<ApiResponse<BlastSettings>>('/api/v1/blast/settings');
     return res.data;
@@ -1261,9 +1273,54 @@ export const api = {
     };
   },
 
+  listBlastOptouts: async (
+    page = 1,
+    pageSize = 25
+  ): Promise<{ items: BlastOptoutItem[]; meta: BlastPaginationMeta }> => {
+    const res = await request<ApiResponse<BlastOptoutItem[]>>(
+      `/api/v1/blast/optouts?page=${page}&page_size=${pageSize}`
+    );
+    return {
+      items: res.data || [],
+      meta: (res.meta as BlastPaginationMeta) || { page, page_size: pageSize, total: (res.data || []).length },
+    };
+  },
+
+  addBlastOptout: async (phone: string): Promise<BlastOptoutItem> => {
+    const res = await request<ApiResponse<BlastOptoutItem>>('/api/v1/blast/optouts', {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    });
+    return res.data;
+  },
+
+  deleteBlastOptout: async (id: string): Promise<{ id: string; deleted: boolean }> => {
+    const res = await request<ApiResponse<{ id: string; deleted: boolean }>>(
+      `/api/v1/blast/optouts/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+    return res.data;
+  },
+
   startBlastCampaign: async (id: string): Promise<BlastCampaignItem> => {
     const res = await request<ApiResponse<BlastCampaignItem>>(
       `/api/v1/blast/campaigns/${encodeURIComponent(id)}/start`,
+      { method: 'POST' }
+    );
+    return res.data;
+  },
+
+  scheduleBlastCampaign: async (id: string, scheduledAt: string): Promise<BlastCampaignItem> => {
+    const res = await request<ApiResponse<BlastCampaignItem>>(
+      `/api/v1/blast/campaigns/${encodeURIComponent(id)}/schedule`,
+      { method: 'POST', body: JSON.stringify({ scheduled_at: scheduledAt }) }
+    );
+    return res.data;
+  },
+
+  unscheduleBlastCampaign: async (id: string): Promise<BlastCampaignItem> => {
+    const res = await request<ApiResponse<BlastCampaignItem>>(
+      `/api/v1/blast/campaigns/${encodeURIComponent(id)}/unschedule`,
       { method: 'POST' }
     );
     return res.data;

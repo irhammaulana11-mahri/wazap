@@ -99,6 +99,11 @@
 - **Blockers:** Tidak ada.
 - **Next recommended task:** Commit & rilis (migrasi 0028 & 0029 + build frontend/backend).
 
+### 2026-12-28 — Blasting lanjutan Rilis A: Daftar Berhenti, Jadwal Kirim, Kirim Uji (dikerjakan Claude Code, ADR-070)
+- **Status:** `REVIEW` (build dan tes otomatis hijau; pemeriksaan tampilan peramban 360 px/gelap dan uji nyata menunggu pemilik produk).
+- **Perubahan:** komponen baru `components/blast/OptoutTab.tsx`, `ScheduleModal.tsx`, `TestSendModal.tsx`; `BlastPage.tsx` (tab Daftar Berhenti, isian kata kunci dan catatan akhir pesan di Pengaturan dan wizard, status Terjadwal + tombol Jadwalkan/Batalkan Jadwal/Mulai Sekarang, tombol Kirim uji di kartu template, penghitung dilewati karena berhenti), `services/api.ts`, `types/index.ts`, `AuditLogsPage.tsx`; tes `frontend-blast.test.ts`.
+- **Uji manual yang menunggu pemilik:** balas "STOP" dari nomor penerima lalu cek tab Daftar Berhenti; jadwalkan kampanye 2–3 menit ke depan; kirim uji ke nomor sendiri.
+
 ### 2026-12-28 — Blasting: Kirim Ulang yang Gagal dan Duplikat Kampanye (dikerjakan Claude Code atas izin pemilik produk)
 - **Status:** `DONE` (dirilis 2026-12-28 dengan migrasi 0030; uji kirim nyata dan tampilan dikonfirmasi pemilik produk).
 - **Perubahan:** `BlastPage.tsx` (tombol "Kirim Ulang Gagal" untuk COMPLETED/PAUSED/CANCELLED yang punya penerima Gagal/Dilewati; "Duplikat"; konfirmasi risiko duplikat bertahap untuk hasil tidak pasti), `services/api.ts`, `types/index.ts`, `AuditLogsPage.tsx` (2 label aksi), tes `frontend-blast.test.ts`.

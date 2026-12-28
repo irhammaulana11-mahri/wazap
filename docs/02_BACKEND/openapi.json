@@ -6573,6 +6573,129 @@
         }
       }
     },
+    "/api/v1/blast/templates/{id}/test-send": {
+      "post": {
+        "operationId": "post_blast_templates_id_test_send",
+        "tags": [
+          "Blasting"
+        ],
+        "summary": "Kirim uji satu pesan template ke nomor tertentu lewat nomor pengirim yang tersambung (tidak membuat kampanye/penerima)",
+        "description": "400 INVALID_PHONE; 409 NO_CONNECTED_SESSION; 429 RATE_LIMITED (maks 5 per 10 menit per workspace). Variabel dan catatan berhenti dirender seperti pengiriman nyata.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:send"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER"
+        ],
+        "x-required-scope": "messages:send",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "to": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                  },
+                  "session_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "to",
+                  "session_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Diterima (diproses asinkron)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BlastTestSend"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/api/v1/blast/settings": {
       "get": {
         "operationId": "get_blast_settings",
@@ -6722,6 +6845,27 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 64
+                  },
+                  "optout_keywords": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    }
+                  },
+                  "optout_hint": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -6781,6 +6925,334 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/blast/optouts": {
+      "get": {
+        "operationId": "get_blast_optouts",
+        "tags": [
+          "Blasting"
+        ],
+        "summary": "Daftar nomor berhenti (opt-out) workspace, terbaru dahulu",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:read"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER",
+          "VIEWER"
+        ],
+        "x-required-scope": "messages:read",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BlastOptout"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "page_size": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "total_capped": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "page_size",
+                        "total"
+                      ],
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_blast_optouts",
+        "tags": [
+          "Blasting"
+        ],
+        "summary": "Tambah nomor ke daftar berhenti secara manual (nomor dinormalkan; sudah ada = 200 dengan baris yang ada)",
+        "description": "400 INVALID_PHONE. Nomor juga masuk otomatis saat pesan masuk 1:1 berisi kata kunci berhenti persis (default STOP, BERHENTI, UNSUBSCRIBE).",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:send"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER"
+        ],
+        "x-required-scope": "messages:send",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                  }
+                },
+                "required": [
+                  "phone"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BlastOptout"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Dibuat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BlastOptout"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/blast/optouts/{id}": {
+      "delete": {
+        "operationId": "delete_blast_optouts_id",
+        "tags": [
+          "Blasting"
+        ],
+        "summary": "Hapus nomor dari daftar berhenti",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:send"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER"
+        ],
+        "x-required-scope": "messages:send",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "deleted": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "deleted"
+                      ],
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -7026,6 +7498,17 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 64
+                  },
+                  "optout_hint": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -7063,6 +7546,7 @@
                           "type": "string",
                           "enum": [
                             "DRAFT",
+                            "SCHEDULED",
                             "RUNNING",
                             "PAUSED",
                             "COMPLETED",
@@ -7154,6 +7638,23 @@
                             "null"
                           ]
                         },
+                        "scheduled_at": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "optout_hint": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "in_send_window": {
                           "type": "boolean"
                         },
@@ -7214,6 +7715,11 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "opted_out": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
@@ -7221,7 +7727,8 @@
                             "duplicates",
                             "invalid",
                             "skipped_lid_only",
-                            "over_limit"
+                            "over_limit",
+                            "opted_out"
                           ],
                           "additionalProperties": {}
                         }
@@ -7247,6 +7754,8 @@
                         "failed_count",
                         "skipped_count",
                         "pause_reason",
+                        "scheduled_at",
+                        "optout_hint",
                         "in_send_window",
                         "started_at",
                         "completed_at",
@@ -7620,6 +8129,17 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 64
+                  },
+                  "optout_hint": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -7985,13 +8505,204 @@
         }
       }
     },
+    "/api/v1/blast/campaigns/{id}/schedule": {
+      "post": {
+        "operationId": "post_blast_campaigns_id_schedule",
+        "tags": [
+          "Blasting"
+        ],
+        "summary": "Jadwalkan kampanye (DRAFT/PAUSED -> SCHEDULED); dijalankan otomatis saat waktunya tiba, jam operasional tetap berlaku",
+        "description": "scheduled_at ISO-8601 dengan zona, 1 menit sampai 60 hari ke depan (422 SCHEDULE_IN_PAST / SCHEDULE_TOO_FAR). Ubah kampanye saat SCHEDULED: batalkan jadwal dulu.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:send"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER"
+        ],
+        "x-required-scope": "messages:send",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "scheduled_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "scheduled_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BlastCampaign"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/blast/campaigns/{id}/unschedule": {
+      "post": {
+        "operationId": "post_blast_campaigns_id_unschedule",
+        "tags": [
+          "Blasting"
+        ],
+        "summary": "Batalkan jadwal (SCHEDULED -> DRAFT, atau PAUSED bila kampanye pernah berjalan)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:send"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER"
+        ],
+        "x-required-scope": "messages:send",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BlastCampaign"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/api/v1/blast/campaigns/{id}/start": {
       "post": {
         "operationId": "post_blast_campaigns_id_start",
         "tags": [
           "Blasting"
         ],
-        "summary": "Mulai atau lanjutkan kampanye (DRAFT/PAUSED -> RUNNING)",
+        "summary": "Mulai atau lanjutkan kampanye (DRAFT/PAUSED/SCHEDULED -> RUNNING; SCHEDULED = mulai sekarang)",
         "description": "409 INVALID_STATE; 409 NO_CONNECTED_SESSION; 422 NO_TEMPLATE.",
         "parameters": [
           {
@@ -17550,6 +18261,7 @@
             "type": "string",
             "enum": [
               "DRAFT",
+              "SCHEDULED",
               "RUNNING",
               "PAUSED",
               "COMPLETED",
@@ -17641,6 +18353,23 @@
               "null"
             ]
           },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "optout_hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "in_send_window": {
             "type": "boolean"
           },
@@ -17696,11 +18425,50 @@
           "failed_count",
           "skipped_count",
           "pause_reason",
+          "scheduled_at",
+          "optout_hint",
           "in_send_window",
           "started_at",
           "completed_at",
           "created_at",
           "updated_at"
+        ],
+        "additionalProperties": {}
+      },
+      "BlastOptout": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "KEYWORD",
+              "MANUAL"
+            ]
+          },
+          "keyword": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "phone",
+          "source",
+          "keyword",
+          "created_at"
         ],
         "additionalProperties": {}
       },
@@ -17760,6 +18528,18 @@
           "timezone": {
             "type": "string"
           },
+          "optout_keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "optout_hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "updated_at": {
             "anyOf": [
               {
@@ -17784,6 +18564,8 @@
           "send_window_start",
           "send_window_end",
           "timezone",
+          "optout_keywords",
+          "optout_hint",
           "updated_at"
         ],
         "additionalProperties": {}
@@ -17843,6 +18625,23 @@
           "is_active",
           "created_at",
           "updated_at"
+        ],
+        "additionalProperties": {}
+      },
+      "BlastTestSend": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "preview": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "preview"
         ],
         "additionalProperties": {}
       },

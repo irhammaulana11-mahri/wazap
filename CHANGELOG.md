@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased --- Blasting lanjutan, Rilis A: daftar berhenti, jadwal kirim, kirim uji (2026-12-28, ADR-070)
+
+-   Migrasi 0031: tabel `blast_optouts`, kolom `optout_keywords`/`optout_hint` (pengaturan) dan `optout_hint` (kampanye). Migrasi 0032: status `SCHEDULED` dan `scheduled_at`.
+-   Backend: daftar berhenti (`GET/POST /blast/optouts`, `DELETE /blast/optouts/:id`); nomor masuk otomatis saat pesan masuk 1:1 berisi kata kunci persis (hook di `engine/inbox.ts`; chat tanpa nomor/LID dan grup diabaikan), disaring saat kampanye dibuat (`import.opted_out`), dilewati dispatcher (`SKIPPED`/`OPTED_OUT`), dan tidak ikut kirim ulang selama masih berhenti. Catatan akhir pesan opsional (`optout_hint`). Jadwal (`POST /blast/campaigns/:id/schedule|unschedule`; dispatcher menaikkan SCHEDULED yang jatuh tempo, termasuk yang terlewat saat server mati). Kirim uji (`POST /blast/templates/:id/test-send`, 5 per 10 menit). `composeMessage` menjadi satu-satunya penyusun isi pesan.
+-   Frontend: tab "Daftar Berhenti", isian kata kunci dan catatan di Pengaturan dan wizard, penghitung "dilewati (berhenti)", status Terjadwal dengan modal Jadwalkan/Batalkan Jadwal/Mulai Sekarang, tombol Kirim uji di kartu template, label audit baru. Tes: `blast-optout`, `blast-schedule`, `blast-testsend`, `inbox`, `frontend-blast`.
+
 ## Unreleased --- Blasting: kirim ulang yang gagal dan duplikat kampanye (2026-12-28)
 
 -   Backend: `POST /blast/campaigns/:id/retry-failed` (FAILED/SKIPPED kembali PENDING pada COMPLETED/PAUSED/CANCELLED; SENT dan QUEUED tidak disentuh; nomor non-WhatsApp dan hasil tidak pasti dikecualikan kecuali `include_uncertain`; kampanye menjadi PAUSED) dan `POST /blast/campaigns/:id/duplicate` (DRAFT baru, pengaturan dan penerima sama; sesi/template terhapus dibuang). Migrasi 0030: `blast_recipients.attempt`; kunci idempotensi dispatcher memuat `:a<attempt>` agar job baru dibuat. Aksi audit `blast.campaign_retried` dan `blast.campaign_duplicated`.

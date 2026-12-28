@@ -636,6 +636,7 @@ export type BlastTemplateType = 'TEXT' | 'MEDIA';
 export type BlastSenderStrategy = 'ROUND_ROBIN' | 'RANDOM';
 export type BlastCampaignStatus =
   | 'DRAFT'
+  | 'SCHEDULED'
   | 'RUNNING'
   | 'PAUSED'
   | 'COMPLETED'
@@ -686,10 +687,24 @@ export interface BlastSettings {
   send_window_start: string;
   send_window_end: string;
   timezone: string;
+  optout_keywords: string[];
+  optout_hint: string | null;
   updated_at: string | null;
 }
 
-export type PutBlastSettingsBody = Omit<BlastSettings, 'updated_at'>;
+/** Kata kunci dan catatan berhenti opsional: tidak dikirim = server mempertahankan nilai tersimpan. */
+export type PutBlastSettingsBody = Omit<BlastSettings, 'updated_at' | 'optout_keywords' | 'optout_hint'> & {
+  optout_keywords?: string[];
+  optout_hint?: string | null;
+};
+
+export interface BlastOptoutItem {
+  id: string;
+  phone: string;
+  source: 'KEYWORD' | 'MANUAL';
+  keyword: string | null;
+  created_at: string;
+}
 
 export interface BlastImportSummary {
   accepted: number;
@@ -697,6 +712,7 @@ export interface BlastImportSummary {
   invalid: number;
   skipped_lid_only: number;
   over_limit: number;
+  opted_out: number;
 }
 
 export interface BlastCampaignItem {
@@ -714,12 +730,14 @@ export interface BlastCampaignItem {
   send_window_start: string;
   send_window_end: string;
   timezone: string;
+  optout_hint: string | null;
   total_recipients: number;
   queued_count: number;
   sent_count: number;
   failed_count: number;
   skipped_count: number;
   pause_reason: BlastPauseReason | null;
+  scheduled_at: string | null;
   in_send_window: boolean;
   started_at: string | null;
   completed_at: string | null;
@@ -745,6 +763,7 @@ export interface CreateBlastCampaignBody {
   send_window_start?: string;
   send_window_end?: string;
   timezone?: string;
+  optout_hint?: string | null;
 }
 
 export interface CreateBlastCampaignResult extends BlastCampaignItem {

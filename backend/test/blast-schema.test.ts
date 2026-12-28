@@ -32,7 +32,7 @@ test('tabel blasting ada; RLS ENABLE+FORCE aktif', { skip }, async () => {
     `SELECT relname, relrowsecurity AS e, relforcerowsecurity AS f FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = $1 AND relkind = 'r' AND relname LIKE 'blast\_%' ORDER BY relname`, [t!.schema])).rows;
   assert.deepEqual(r.map((x) => [x.relname, x.e, x.f]), [
-    ['blast_campaigns', true, true], ['blast_recipients', true, true], ['blast_settings', true, true], ['blast_templates', true, true]]);
+    ['blast_campaigns', true, true], ['blast_optouts', true, true], ['blast_recipients', true, true], ['blast_settings', true, true], ['blast_templates', true, true]]);
 });
 
 test('template: TEXT wajib body tanpa media; MEDIA wajib media; media milik tenant lain ditolak; media terpakai tidak bisa dihapus', { skip }, async () => {

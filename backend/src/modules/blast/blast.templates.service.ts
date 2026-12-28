@@ -67,13 +67,13 @@ export function createTemplateService(db: GatewayDb) {
       });
     },
 
-    /** Hapus. 409 TEMPLATE_IN_USE bila dipakai kampanye RUNNING/PAUSED; dilepas otomatis dari pengaturan tersimpan. */
+    /** Hapus. 409 TEMPLATE_IN_USE bila dipakai kampanye SCHEDULED/RUNNING/PAUSED; dilepas otomatis dari pengaturan tersimpan. */
     async remove(a: BlastActor, id: string) {
       if (!UUID_RE.test(id)) throw notFound('Template');
       return db.tx(ctxOf(a), async (c) => {
         const cur = (await c.query('SELECT name FROM blast_templates WHERE id = $1 AND tenant_id = $2 FOR UPDATE', [id, a.tenantId])).rows[0];
         if (!cur) throw notFound('Template');
-        const used = (await c.query(`SELECT 1 FROM blast_campaigns WHERE tenant_id = $1 AND status IN ('RUNNING','PAUSED') AND $2::uuid = ANY(template_ids) LIMIT 1`, [a.tenantId, id])).rows[0];
+        const used = (await c.query(`SELECT 1 FROM blast_campaigns WHERE tenant_id = $1 AND status IN ('SCHEDULED','RUNNING','PAUSED') AND $2::uuid = ANY(template_ids) LIMIT 1`, [a.tenantId, id])).rows[0];
         if (used) throw new AppError('TEMPLATE_IN_USE', 409, 'Template dipakai kampanye yang sedang berjalan atau dijeda; batalkan atau tunggu kampanye selesai');
         await c.query('UPDATE blast_settings SET template_ids = array_remove(template_ids, $2::uuid) WHERE tenant_id = $1 AND $2::uuid = ANY(template_ids)', [a.tenantId, id]);
         await c.query('DELETE FROM blast_templates WHERE id = $1 AND tenant_id = $2', [id, a.tenantId]);

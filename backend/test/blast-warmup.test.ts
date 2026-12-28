@@ -40,6 +40,7 @@ let n = 0;
 const plat = async (sql: string, args: unknown[] = []) => (await db.tx({ platform: true }, (c: any) => c.query(sql, args))).rows;
 const call = (method: string, url: string, tok: string, payload?: object) => app.inject({ method, url: `/api/v1${url}`, headers: { authorization: `Bearer ${tok}` }, ...(payload ? { payload } : {}) });
 async function setup(count: number, cfg: Record<string, unknown> = {}) {
+  clock = new Date('2026-12-21T03:00:00Z'); // 10:00 WIB; tiap tes mulai dari hari yang sama
   const r = await identity.register({ email: `bw${++n}@x.test`, password: 'correct-horse-battery', tenantName: `BW ${n}` });
   const userId = (await plat('SELECT user_id FROM tenant_memberships WHERE tenant_id = $1', [r.tenant.id]))[0].user_id as string;
   const s = await sessions.create({ type: 'user', tenantId: r.tenant.id, userId, role: 'OWNER' }, { name: `s${++n}`, autoConnect: false });
@@ -83,7 +84,10 @@ test('warm-up: nomor tanpa riwayat hanya mengirim batas awal; kampanye tanpa war
   const sent = await drain(x);
   assert.equal(sent, 5);
   const c = await get(x);
-  assert.deepEqual([c.status, c.pause_reason], ['PAUSED', 'DAILY_LIMIT_REACHED']);
+  assert.deepEqual([c.status, c.pause_reason], ['RUNNING', null]);
+  // hari berikutnya (WIB): batas naik (5 + 5) dan kampanye lanjut sendiri
+  clock = new Date(clock.getTime() + 24 * 3600_000);
+  assert.equal(await drain(x) - sent, 10);
 
   const y = await setup(30); // tanpa warm-up: batas harian 100 tidak menahan 30 penerima
   await call('POST', `/blast/campaigns/${y.id}/start`, y.tok);

@@ -6599,7 +6599,7 @@
           "Blasting"
         ],
         "summary": "Hapus template",
-        "description": "409 TEMPLATE_IN_USE bila dipakai kampanye RUNNING/PAUSED. Template dilepas otomatis dari pengaturan tersimpan.",
+        "description": "409 TEMPLATE_IN_USE bila dipakai kampanye SCHEDULED/RUNNING/PAUSED. Template dilepas otomatis dari pengaturan tersimpan.",
         "parameters": [
           {
             "name": "id",
@@ -6879,7 +6879,7 @@
         "tags": [
           "Blasting"
         ],
-        "summary": "Simpan pengaturan blasting (mengganti seluruhnya)",
+        "summary": "Simpan pengaturan blasting (isian opsional `optout_keywords`, `optout_hint`, `warmup_*` dipertahankan bila tidak dikirim; lainnya diganti)",
         "description": "Jeda minimal 10 dtk, maks >= min dan <= 3600; 422 SESSION_NOT_FOUND / TEMPLATE_NOT_FOUND bila bukan milik workspace.",
         "security": [
           {
@@ -7520,7 +7520,7 @@
           "Blasting"
         ],
         "summary": "Buat kampanye (DRAFT) dengan penerima dari kontak tersimpan dan/atau nomor tempel; pengaturan tersimpan menjadi snapshot",
-        "description": "recipients: all_contacts, contacts (nomor), manual (satu per baris: \"nomor\" atau \"nomor,nama\"). Hasil impor di `import`. 422 NO_RECIPIENTS / NO_SENDER_SESSION / NO_TEMPLATE / SESSION_NOT_FOUND / TEMPLATE_NOT_FOUND.",
+        "description": "recipients: all_contacts (opsional `filter` {source: chat|group, active_within_days 1-365: pernah membalas}), contacts (nomor), manual (satu per baris: \"nomor\" atau \"nomor,nama\"), csv (string maks 800.000 karakter; header dan pemisah dikenali), group_ids (maks 50 grup aktif). Hasil impor di `import` (accepted, duplicates, invalid, skipped_lid_only, over_limit, opted_out, groups_skipped). Opsional: warmup_*, template_weights (id template ke 0-100), optout_hint. 422 NO_RECIPIENTS / NO_SENDER_SESSION / NO_TEMPLATE / SESSION_NOT_FOUND / TEMPLATE_NOT_FOUND / INVALID_TEMPLATE_WEIGHT.",
         "security": [
           {
             "bearerAuth": []
@@ -8546,7 +8546,7 @@
           "Blasting"
         ],
         "summary": "Statistik balasan kampanye: terkirim, membalas, persentase, berhenti, dan rincian per template dan per nomor pengirim",
-        "description": "Hanya penerima SENT. Balasan = pesan masuk chat pribadi dari nomor penerima dalam 72 jam setelah kiriman (window_hours). Nomor yang masuk daftar berhenti sesudah kiriman dihitung opted_out, bukan replied.",
+        "description": "Hanya penerima SENT. reply_rate dalam persen 0-100 (satu desimal). Balasan = pesan masuk chat pribadi dari nomor penerima dalam 72 jam setelah waktu pesan diantre (window_hours); riwayat pesan dihapus oleh retensi (bawaan 180 hari), jadi angka kampanye lama dapat menyusut. Nomor yang masuk daftar berhenti dalam jendela yang sama dihitung opted_out, bukan replied.",
         "parameters": [
           {
             "name": "id",

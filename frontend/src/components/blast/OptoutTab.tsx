@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Plus, Trash2 } from 'lucide-react';
 import { api } from '../../services/api';
@@ -57,6 +57,10 @@ export const OptoutTab: React.FC<{ isViewer: boolean }> = ({ isViewer }) => {
   const items = query.data?.items || [];
   const total = query.data?.meta?.total ?? items.length;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  // Menghapus baris terakhir di halaman terakhir: mundur ke halaman yang masih ada, bukan menampilkan "kosong".
+  useEffect(() => {
+    if (query.data && page > totalPages) setPage(totalPages);
+  }, [query.data, page, totalPages]);
 
   return (
     <div className="space-y-4">
@@ -77,6 +81,7 @@ export const OptoutTab: React.FC<{ isViewer: boolean }> = ({ isViewer }) => {
             type="text"
             inputMode="tel"
             maxLength={32}
+            aria-label="Nomor yang akan ditambahkan ke daftar berhenti"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="Nomor, contoh 0812-3456-7890"

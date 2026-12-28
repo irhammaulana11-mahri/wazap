@@ -1,7 +1,7 @@
 import type { GatewayDb } from '../../database/gateway.js';
 import { AppError } from '../../http/errors.js';
 import { mediaLock } from '../media/media-lock.js';
-import { composeMessage, spintaxStats } from './blast.util.js';
+import { composeMessage, spintaxCanBeEmpty, spintaxStats } from './blast.util.js';
 import { auditBlast, ctxOf, notFound, UUID_RE, type BlastActor } from './blast.common.js';
 
 export const MAX_BODY = 4096;
@@ -21,11 +21,13 @@ function checkShape(t: { message_type: string; body: string | null; media_id: st
 
 export const MAX_SPINTAX_GROUPS = 20;
 export const MAX_SPINTAX_OPTIONS = 10;
-function checkSpintax(body: string | null) {
+function checkSpintax(body: string | null, type?: 'TEXT' | 'MEDIA') {
   if (!body) return;
   const s = spintaxStats(body);
   if (s.groups > MAX_SPINTAX_GROUPS || s.maxOptions > MAX_SPINTAX_OPTIONS)
     throw new AppError('SPINTAX_TOO_COMPLEX', 422, `Variasi {a|b} terlalu rumit: maksimal ${MAX_SPINTAX_GROUPS} grup dan ${MAX_SPINTAX_OPTIONS} pilihan per grup`);
+  if (type === 'TEXT' && s.groups > 0 && spintaxCanBeEmpty(body))
+    throw new AppError('SPINTAX_EMPTY', 422, 'Variasi ini bisa menghasilkan pesan kosong; beri teks tetap di luar kurung kurawal');
 }
 
 async function assertOwnMedia(c: any, tenantId: string, mediaId: string) {
@@ -46,7 +48,7 @@ export function createTemplateService(db: GatewayDb) {
 
     /** Tiga contoh hasil render acak (variabel dan spintax) tanpa menyimpan apa pun. */
     preview(i: { body: string; name?: string | null; phone?: string | null }, rnd: (n: number) => number): { samples: string[] } {
-      checkSpintax(i.body);
+      checkSpintax(i.body, 'TEXT');
       const rec = { contact_name: i.name?.trim() || 'Budi', phone: i.phone?.trim() || '6281234567890' };
       return { samples: [0, 1, 2].map(() => composeMessage({ body: i.body }, rec, { rnd })) };
     },
@@ -54,7 +56,7 @@ export function createTemplateService(db: GatewayDb) {
     async create(a: BlastActor, i: TemplateInput) {
       const t = { message_type: i.message_type, body: i.body?.trim() ? i.body : null, media_id: i.media_id ?? null };
       checkShape(t);
-      checkSpintax(t.body);
+      checkSpintax(t.body, t.message_type);
       return db.tx(ctxOf(a), async (c) => {
         if (t.media_id) { await mediaLock(c, a.tenantId); await assertOwnMedia(c, a.tenantId, t.media_id); }
         const r = (await c.query(
@@ -78,7 +80,7 @@ export function createTemplateService(db: GatewayDb) {
           is_active: p.is_active ?? cur.is_active,
         };
         checkShape({ message_type: cur.message_type, ...next });
-        checkSpintax(next.body);
+        checkSpintax(next.body, cur.message_type);
         if (next.media_id && next.media_id !== cur.media_id) await assertOwnMedia(c, a.tenantId, next.media_id);
         const r = (await c.query('UPDATE blast_templates SET name = $2, body = $3, media_id = $4, is_active = $5 WHERE id = $1 RETURNING *', [id, next.name, next.body, next.media_id, next.is_active])).rows[0];
         await auditBlast(c, a, 'blast.template_updated', 'blast_template', id, { name: r.name, is_active: r.is_active });
@@ -93,7 +95,7 @@ export function createTemplateService(db: GatewayDb) {
         const cur = (await c.query('SELECT name FROM blast_templates WHERE id = $1 AND tenant_id = $2 FOR UPDATE', [id, a.tenantId])).rows[0];
         if (!cur) throw notFound('Template');
         const used = (await c.query(`SELECT 1 FROM blast_campaigns WHERE tenant_id = $1 AND status IN ('SCHEDULED','RUNNING','PAUSED') AND $2::uuid = ANY(template_ids) LIMIT 1`, [a.tenantId, id])).rows[0];
-        if (used) throw new AppError('TEMPLATE_IN_USE', 409, 'Template dipakai kampanye yang sedang berjalan atau dijeda; batalkan atau tunggu kampanye selesai');
+        if (used) throw new AppError('TEMPLATE_IN_USE', 409, 'Template dipakai kampanye yang terjadwal, sedang berjalan, atau dijeda; batalkan atau tunggu kampanye selesai');
         await c.query('UPDATE blast_settings SET template_ids = array_remove(template_ids, $2::uuid) WHERE tenant_id = $1 AND $2::uuid = ANY(template_ids)', [a.tenantId, id]);
         await c.query('DELETE FROM blast_templates WHERE id = $1 AND tenant_id = $2', [id, a.tenantId]);
         await auditBlast(c, a, 'blast.template_deleted', 'blast_template', id, { name: cur.name });

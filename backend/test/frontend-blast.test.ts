@@ -187,3 +187,22 @@ test('warm-up, statistik balasan, dan bobot template ada di UI (Task 7-9, ADR-07
   assert.match(read('services/api.ts'), /\/blast\/campaigns\/\$\{encodeURIComponent\(id\)\}\/stats/);
   assert.match(read('types/index.ts'), /template_weights: Record<string, number>/);
 });
+
+test('temuan Minor ulasan akhir di UI: bobot, warm-up, grup, statistik, ringkasan, aksesibilitas (M10-M16)', () => {
+  const p = read('pages/BlastPage.tsx');
+  assert.match(p, /name: templateById\.get\(id\)\?\.name/); // M10
+  assert.match(p, /const safeWarmup = /); // M11
+  assert.match(p, /Warm-up: pesan hari pertama harus bilangan bulat/);
+  assert.match(p, /Promise\.allSettled/); // M12
+  assert.match(p, /wizGroupIds\.length >= 50/);
+  assert.match(p, /refetchInterval: \(\) => \(detailQuery\.data\?\.meta\?\.campaign\?\.status === 'RUNNING'/); // M14
+  assert.match(p, /eligible\.length >= 2 && top && top\.reply_rate > 0/);
+  assert.match(p, /Filter Penerima/); // M16
+  assert.match(p, /Bobot Template/);
+  assert.match(p, /aria-label="Kata kunci berhenti, dipisah koma"/); // M15
+  assert.match(read('components/blast/OptoutTab.tsx'), /if \(query\.data && page > totalPages\) setPage\(totalPages\)/); // M13
+  for (const f of ['ScheduleModal', 'TestSendModal']) {
+    const m = read(`components/blast/${f}.tsx`);
+    assert.match(m, /role="dialog"/); assert.match(m, /aria-modal="true"/); assert.match(m, /e\.key === 'Escape'/);
+  }
+});

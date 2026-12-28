@@ -211,7 +211,7 @@ test('dispatcher: jam operasional menahan pengiriman tanpa mengubah status, lalu
   clock = new Date('2026-12-21T03:00:00Z');
 });
 
-test('dispatcher: batas harian per nomor menjeda kampanye (DAILY_LIMIT_REACHED) dan hari baru melanjutkannya lewat start', { skip }, async () => {
+test('dispatcher: batas harian per nomor menahan kampanye (tetap RUNNING) dan hari berikutnya melanjutkannya otomatis', { skip }, async () => {
   await reset();
   const a = await tenant(); const s1 = await session(a); const tp = await tpl(a, 'Halo');
   clock = new Date('2026-12-21T03:00:00Z');
@@ -219,12 +219,11 @@ test('dispatcher: batas harian per nomor menjeda kampanye (DAILY_LIMIT_REACHED) 
   await start(a, c.id);
   assert.equal(await dispatcher.runOnce(), 1); advance(11);
   assert.equal(await dispatcher.runOnce(), 1); advance(11);
-  assert.equal(await dispatcher.runOnce(), 1, 'putaran ini menjeda kampanye');
+  assert.equal(await dispatcher.runOnce(), 0, 'batas tercapai: tidak ada yang dikirim');
   let v = (await campaign(a, c.id)).meta.campaign;
-  assert.deepEqual([v.status, v.pause_reason, v.queued_count], ['PAUSED', 'DAILY_LIMIT_REACHED', 2]);
-  assert.equal(await dispatcher.runOnce(), 0, 'dijeda: tidak dikirim');
-  advance(24 * 3600); // hari berikutnya
-  assert.equal((await start(a, c.id)).json().data.status, 'RUNNING');
+  assert.deepEqual([v.status, v.pause_reason, v.queued_count], ['RUNNING', null, 2]);
+  assert.equal(await dispatcher.runOnce(), 0, 'masih hari yang sama');
+  advance(24 * 3600); // hari berikutnya: lanjut sendiri tanpa start
   assert.equal(await dispatcher.runOnce(), 1);
   v = (await campaign(a, c.id)).meta.campaign;
   assert.equal(v.queued_count, 3);
@@ -571,6 +570,7 @@ test('penerima berfilter: sumber, keaktifan, dan grup pilihan (Task 6)', { skip 
   const a = await tenant(); const b = await tenant(); const sid = await session(a); const tp = await tpl(a, 'Halo');
   const old = new Date(Date.now() - 30 * 86400_000).toISOString();
   await plat(`INSERT INTO wa_chats (tenant_id, session_id, remote_jid, contact_phone, display_name, last_message_at) VALUES ($1,$2,'6281000000051@s.whatsapp.net','6281000000051','Baru',now())`, [a.tenantId, sid]);
+  await plat(`INSERT INTO wa_messages (tenant_id, session_id, chat_id, direction, message_type, body, status, occurred_at) SELECT tenant_id, session_id, id, 'IN', 'text', 'hai', 'RECEIVED', now() FROM wa_chats WHERE contact_phone = '6281000000051' AND tenant_id = $1`, [a.tenantId]); // aktif = pernah membalas
   await plat(`INSERT INTO wa_chats (tenant_id, session_id, remote_jid, contact_phone, display_name, last_message_at) VALUES ($1,$2,'6281000000052@s.whatsapp.net','6281000000052','Lama',$3)`, [a.tenantId, sid, old]);
   const g1 = (await plat(`INSERT INTO wa_groups (tenant_id, session_id, group_jid, subject, enabled) VALUES ($1,$2,'1@g.us','Tim A',true) RETURNING id`, [a.tenantId, sid]))[0].id;
   const g2 = (await plat(`INSERT INTO wa_groups (tenant_id, session_id, group_jid, subject, enabled) VALUES ($1,$2,'2@g.us','Tim B (mati)',false) RETURNING id`, [a.tenantId, sid]))[0].id;

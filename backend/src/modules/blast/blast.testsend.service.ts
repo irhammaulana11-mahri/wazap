@@ -26,10 +26,13 @@ export function createTestSendService(db: GatewayDb, o: { messages: Pick<Message
         const s = (await c.query(`SELECT status, desired_state FROM wa_sessions WHERE id = $1 AND tenant_id = $2 AND status <> 'DELETED'`, [i.sessionId, a.tenantId])).rows[0];
         if (!s) throw notFound('Sesi');
         if (s.status !== 'CONNECTED' || s.desired_state !== 'CONNECTED') throw new AppError('NO_CONNECTED_SESSION', 409, 'Nomor pengirim yang dipilih sedang tidak tersambung');
+        // Kunci per workspace: permintaan serentak diperiksa satu per satu dan jejak audit dicatat sebelum kirim, jadi batas tidak bisa ditembus.
+        await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`blast-test:${a.tenantId}`]);
         const used = (await c.query(
           `SELECT count(*)::int n FROM audit_logs WHERE tenant_id = $1 AND action = 'blast.test_sent' AND created_at > now() - make_interval(mins => $2)`, [a.tenantId, TEST_SEND_WINDOW_MIN])).rows[0].n as number;
         if (used >= TEST_SEND_LIMIT) throw new AppError('RATE_LIMITED', 429, `Kirim uji dibatasi ${TEST_SEND_LIMIT} kali per ${TEST_SEND_WINDOW_MIN} menit; coba lagi nanti`, [], { 'Retry-After': '60' });
         const h = (await c.query('SELECT optout_hint FROM blast_settings WHERE tenant_id = $1', [a.tenantId])).rows[0]?.optout_hint ?? null;
+        await auditBlast(c, a, 'blast.test_sent', 'blast_template', templateId, { phone_tail: phone.slice(-4), session_id: i.sessionId });
         return { tpl: t, hint: h as string | null };
       });
 
@@ -41,7 +44,6 @@ export function createTestSendService(db: GatewayDb, o: { messages: Pick<Message
       const r = tpl.message_type === 'MEDIA'
         ? await o.messages.sendMedia(p, { sessionId: i.sessionId, to: phone, type: tpl.media_kind, mediaId: tpl.media_id, caption: text || undefined, priority: BLAST_PRIORITY, idempotencyKey: key })
         : await o.messages.send(p, { sessionId: i.sessionId, to: phone, text, priority: BLAST_PRIORITY, idempotencyKey: key });
-      await db.tx(ctxOf(a), (c) => auditBlast(c, a, 'blast.test_sent', 'blast_template', templateId, { phone_tail: phone.slice(-4), session_id: i.sessionId }));
       return { job_id: r.job_id as string, preview: text };
     },
   };

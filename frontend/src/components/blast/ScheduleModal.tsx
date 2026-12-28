@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CalendarClock, X } from 'lucide-react';
 
 interface Props {
@@ -18,6 +18,11 @@ const toLocalInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-$
 export const ScheduleModal: React.FC<Props> = ({ campaignName, quietHours, busy, onClose, onSubmit }) => {
   const [value, setValue] = useState(() => toLocalInput(new Date(Date.now() + 3600_000)));
   const [error, setError] = useState('');
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,11 +39,14 @@ export const ScheduleModal: React.FC<Props> = ({ campaignName, quietHours, busy,
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
       <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs" onClick={onClose} />
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="schedule-title"
         onSubmit={submit}
         className="relative z-10 w-full max-w-md max-h-[calc(100dvh-2rem)] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden"
       >
         <div className="shrink-0 p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
-          <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 min-w-0">
+          <h3 id="schedule-title" className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 min-w-0">
             <CalendarClock className="w-5 h-5 text-emerald-600 shrink-0" />
             <span className="truncate">Jadwalkan &ldquo;{campaignName}&rdquo;</span>
           </h3>

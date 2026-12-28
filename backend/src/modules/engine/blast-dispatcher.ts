@@ -148,7 +148,8 @@ export function createBlastDispatcher(o: BlastDispatcherOpts) {
         // Tanpa penerima PENDING, batas harian tidak menahan apa pun: biarkan RUNNING agar hasil antrean menutup kampanye (COMPLETED).
         const pending = (await c.query(`SELECT 1 FROM blast_recipients WHERE campaign_id = $1 AND status = 'PENDING' LIMIT 1`, [id])).rows[0];
         if (!pending) { if (changed) await recountCampaign(c, id); if (await completeIfDone(c, id)) changed++; return changed; }
-        await pause(c, id, 'DAILY_LIMIT_REACHED'); log.info({ campaignId: id }, 'blast: kampanye dijeda (batas harian)'); return 1;
+        // Masih ada penerima: tetap RUNNING dan menunggu hari kalender berikutnya (zona kampanye); batas harian dan warm-up dihitung ulang sendiri, tanpa dilanjutkan manual.
+        return changed;
       }
 
       const ready = (camp.session_ids as string[]).filter((sid) => underLimit.includes(sid) && (!state.sessions![sid]!.next_send_at || new Date(state.sessions![sid]!.next_send_at!) <= at));

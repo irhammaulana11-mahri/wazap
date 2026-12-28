@@ -20,7 +20,7 @@ export function inSendWindow(now: Date, o: { quiet_hours_enabled: boolean; send_
 
 /** Nomor ke digit internasional tanpa "+": "0812-3456-7890" -> "6281234567890"; "8123..." -> "62 8123..."; null bila bukan nomor (8-15 digit). */
 export function normalizePhone(raw: string): string | null {
-  const s = raw.trim();
+  const s = raw.trim().replace(/^(\+?\d[\d\s\-()]*)\.0+$/, '$1'); // nomor tersimpan sebagai angka di spreadsheet: 6281...0.0
   if (!/^[+\d][\d\s\-().]*$/.test(s)) return null;
   let d = s.replace(/\D/g, '');
   if (d.startsWith('00')) d = d.slice(2);
@@ -127,11 +127,13 @@ export function csvFilenameSlug(name: string): string {
   return name.normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'kampanye';
 }
 
-const CSV_PHONE_HEADERS = ['phone', 'nomor', 'no_hp', 'nohp', 'hp', 'telepon', 'telp', 'whatsapp', 'wa', 'no_wa', 'nomor_hp', 'nomor_telepon'];
-const CSV_NAME_HEADERS = ['name', 'nama', 'nama_kontak', 'contact_name'];
+// Nama kolom dibandingkan tanpa huruf besar dan tanda baca ("No. HP" = nohp).
+const csvKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+const CSV_PHONE_HEADERS = ['phone', 'nomor', 'nohp', 'hp', 'telepon', 'telp', 'whatsapp', 'wa', 'nowa', 'nomorhp', 'nomortelepon', 'phonenumber', 'nomorwhatsapp', 'nowhatsapp', 'whatsappnumber', 'nomorponsel', 'handphone', 'mobile', 'msisdn'];
+const CSV_NAME_HEADERS = ['name', 'nama', 'namakontak', 'contactname', 'namalengkap', 'fullname'];
 
 /** Pecah teks CSV menjadi baris-baris sel (RFC 4180: kutipan, "" sebagai kutip, baris baru di dalam kutipan). */
-function csvRecords(text: string, delimiter: string): string[][] {
+function csvRecords(text: string, delimiter: string): { records: string[][]; broken: boolean } {
   const records: string[][] = []; let row: string[] = []; let cell = ''; let quoted = false;
   const endCell = () => { row.push(cell); cell = ''; };
   const endRow = () => { endCell(); if (row.some((x) => x.trim() !== '')) records.push(row); row = []; };
@@ -142,10 +144,12 @@ function csvRecords(text: string, delimiter: string): string[][] {
     } else if (ch === '"' && cell === '') quoted = true;
     else if (ch === delimiter) endCell();
     else if (ch === '\n') endRow();
-    else if (ch !== '\r') cell += ch;
+    else if (ch === '\r') { if (text[i + 1] !== '\n') endRow(); } // CR saja (Mac lama) juga akhir baris
+    else cell += ch;
   }
+  if (quoted) return { records, broken: true }; // kutip tak ditutup: sisa berkas bukan data yang bisa dipercaya
   if (cell !== '' || row.length) endRow();
-  return records;
+  return { records, broken: false };
 }
 
 /**
@@ -155,16 +159,16 @@ function csvRecords(text: string, delimiter: string): string[][] {
  */
 export function parseCsv(text: string): { items: ParsedRecipient[]; invalid: number; delimiter: ',' | ';' | '\t' } {
   const src = text.replace(/^\uFEFF/, '');
-  const first = src.split(/\r?\n/).find((l) => l.trim() !== '') ?? '';
+  const first = src.split(/\r\n|\r|\n/).find((l) => l.trim() !== '') ?? '';
   const count = (d: string) => { let n = 0, q = false; for (const ch of first) { if (ch === '"') q = !q; else if (!q && ch === d) n++; } return n; };
   const delimiter = ([',', ';', '\t'] as const).reduce((best, d) => (count(d) > count(best) ? d : best), ',' as ',' | ';' | '\t');
-  const records = csvRecords(src, delimiter);
-  const norm = (s: string) => s.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const { records, broken } = csvRecords(src, delimiter);
+  const norm = csvKey;
   let phoneIdx = 0, nameIdx = 1;
   const head = records[0]?.map(norm) ?? [];
   const hp = head.findIndex((h) => CSV_PHONE_HEADERS.includes(h));
   if (hp >= 0) { phoneIdx = hp; nameIdx = head.findIndex((h) => CSV_NAME_HEADERS.includes(h)); records.shift(); }
-  const items: ParsedRecipient[] = []; let invalid = 0;
+  const items: ParsedRecipient[] = []; let invalid = broken ? 1 : 0;
   for (const r of records) {
     const phone = normalizePhone(r[phoneIdx] ?? '');
     if (!phone) { invalid++; continue; }
@@ -193,4 +197,11 @@ export function pickWeighted(ids: string[], weights: Record<string, number>, rnd
   let r = rnd(total);
   for (let i = 0; i < ids.length; i++) { if (r < w[i]!) return ids[i]!; r -= w[i]!; }
   return ids[ids.length - 1]!;
+}
+
+/** Benarkah template teks ini dapat menghasilkan pesan kosong (semua grup variasi memilih alternatif terpendek dan variabel kosong)? */
+export function spintaxCanBeEmpty(body: string): boolean {
+  const { text, restore } = protectVars(body);
+  const shortest = text.replace(SPINTAX, (_m, inner: string) => (inner.split('|') as string[]).reduce((a, b) => (b.length < a.length ? b : a)));
+  return renderTemplate(restore(shortest), { name: null, phone: '' }).trim() === '';
 }

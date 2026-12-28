@@ -25,5 +25,6 @@ export async function auditBlast(c: pg.PoolClient, a: BlastActor, action: AuditE
 
 /** Nama zona waktu IANA yang dikenali runtime. */
 export function validTimezone(tz: string): boolean {
+  if (/^(utc|gmt)?\s*[+-]\d/i.test(tz)) return false; // offset (+07:00) dibaca terbalik oleh PostgreSQL; hanya nama IANA
   try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch { return false; }
 }

@@ -70,8 +70,10 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
   /** Kunci bobot harus template yang dipilih kampanye; hasilnya hanya memuat kunci itu. */
   const checkWeights = (w: Record<string, number> | undefined, ids: string[]) => {
     const out: Record<string, number> = {};
-    for (const [k, v] of Object.entries(w ?? {})) {
-      if (!ids.includes(k)) throw new AppError('INVALID_TEMPLATE_WEIGHT', 422, 'Bobot hanya boleh untuk template yang dipilih kampanye');
+    const known = ids.map((x) => x.toLowerCase());
+    for (const [raw, v] of Object.entries(w ?? {})) {
+      const k = raw.toLowerCase();
+      if (!known.includes(k)) throw new AppError('INVALID_TEMPLATE_WEIGHT', 422, 'Bobot hanya boleh untuk template yang dipilih kampanye');
       out[k] = v;
     }
     return out;
@@ -107,7 +109,13 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
           const args: unknown[] = [a.tenantId]; const where: string[] = [];
           const f = r.filter;
           if (f?.source) { args.push(f.source); where.push(`source IN ($${args.length}, 'both')`); }
-          if (f?.active_within_days) { args.push(f.active_within_days); where.push(`last_message_at >= now() - make_interval(days => $${args.length}::int)`); }
+          if (f?.active_within_days) {
+            // "Aktif" = pernah membalas (pesan masuk 1:1) dalam N hari; kiriman keluar, termasuk blasting, tidak dihitung.
+            args.push(f.active_within_days);
+            where.push(`EXISTS (SELECT 1 FROM wa_messages wm JOIN wa_chats wc ON wc.tenant_id = wm.tenant_id AND wc.id = wm.chat_id
+                                 WHERE wm.tenant_id = $1 AND wc.group_id IS NULL AND wc.contact_phone = ct.phone AND wm.direction = 'IN'
+                                   AND wm.occurred_at >= now() - make_interval(days => $${args.length}::int))`);
+          }
           const rows = (await c.query(`${contactsCte('$1')} SELECT phone, name FROM ct ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY last_message_at DESC NULLS LAST, k`, args)).rows;
           for (const x of rows) { if (x.phone) add(x.phone, x.name); else imp.skipped_lid_only++; }
         }
@@ -212,7 +220,7 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
         const rows = (await c.query(
           `WITH x AS (
              SELECT r.assigned_template_id AS tid, r.assigned_session_id AS sid,
-                    EXISTS (SELECT 1 FROM blast_optouts o WHERE o.tenant_id = r.tenant_id AND o.phone = r.phone AND o.created_at >= r.processed_at) AS opted,
+                    EXISTS (SELECT 1 FROM blast_optouts o WHERE o.tenant_id = r.tenant_id AND o.phone = r.phone AND o.created_at >= r.processed_at AND o.created_at <= r.processed_at + make_interval(hours => $3::int)) AS opted,
                     EXISTS (SELECT 1 FROM wa_messages m JOIN wa_chats ch ON ch.tenant_id = m.tenant_id AND ch.id = m.chat_id
                              WHERE m.tenant_id = r.tenant_id AND m.direction = 'IN' AND ch.group_id IS NULL AND ch.contact_phone = r.phone
                                AND m.occurred_at > r.processed_at AND m.occurred_at <= r.processed_at + make_interval(hours => $3::int)) AS got

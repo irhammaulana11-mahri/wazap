@@ -145,7 +145,7 @@ const RECIPIENT_STATUS_META: Record<
 const mapBlastError = (err: any, fallback: string): string => {
   const code = err?.code;
   if (code === 'TEMPLATE_IN_USE') {
-    return 'Template masih dipakai kampanye yang sedang berjalan atau dijeda. Selesaikan atau batalkan kampanye terlebih dahulu.';
+    return 'Template masih dipakai kampanye yang terjadwal, sedang berjalan, atau dijeda. Selesaikan atau batalkan kampanye terlebih dahulu.';
   }
   if (code === 'SESSION_NOT_FOUND') {
     return 'Salah satu nomor pengirim yang dipilih tidak ditemukan di workspace ini.';
@@ -243,8 +243,21 @@ const validateSettingsForm = (form: PutBlastSettingsBody): string | null => {
   if (!form.timezone.trim()) {
     return 'Zona waktu IANA wajib diisi (mis. Asia/Jakarta).';
   }
+  if (form.warmup_enabled) {
+    const st = form.warmup_start_per_day;
+    const sp = form.warmup_step_per_day;
+    if (!Number.isInteger(st) || st! < 1 || st! > 1000) return 'Warm-up: pesan hari pertama harus bilangan bulat 1 sampai 1000.';
+    if (!Number.isInteger(sp) || sp! < 1 || sp! > 500) return 'Warm-up: tambahan per hari harus bilangan bulat 1 sampai 500.';
+  }
   return null;
 };
+
+/** Isian warm-up yang aman dikirim: bila saklar mati, nilai yang tidak valid diganti bawaan agar server tidak menolak isian tersembunyi. */
+const safeWarmup = (enabled: boolean, start: number | undefined, step: number | undefined) => ({
+  warmup_enabled: enabled,
+  warmup_start_per_day: Number.isInteger(start) && start! >= 1 && start! <= 1000 ? start! : 20,
+  warmup_step_per_day: Number.isInteger(step) && step! >= 1 && step! <= 500 ? step! : 10,
+});
 
 export const BlastPage: React.FC = () => {
   usePageMeta(
@@ -395,14 +408,17 @@ export const BlastPage: React.FC = () => {
   const groupsQuery = useQuery({
     queryKey: ['blast-wizard-groups', (sessionsQuery.data || []).map((s) => s.id).join(',')],
     queryFn: async () => {
-      const lists = await Promise.all(
+      const all = await Promise.allSettled(
         (sessionsQuery.data || []).map((s) =>
           api.getSessionGroups(s.id, 1, 100).then((r) =>
             r.data.filter((g) => g.enabled && !g.left).map((g) => ({ ...g, sessionName: s.session_name }))
           )
         )
       );
-      return lists.flat();
+      const ok = all.flatMap((x) => (x.status === 'fulfilled' ? [x.value] : []));
+      const failed = all.length - ok.length;
+      if (all.length > 0 && ok.length === 0) throw new Error('Gagal memuat daftar grup.');
+      return { groups: ok.flat(), failed };
     },
     enabled: wizardOpen && !editingCampaign && (sessionsQuery.data || []).length > 0,
   });
@@ -411,7 +427,10 @@ export const BlastPage: React.FC = () => {
     queryKey: ['blast-campaign-stats', detailCampaignId],
     queryFn: () => api.getBlastCampaignStats(detailCampaignId!),
     enabled: !!detailCampaignId,
+    refetchInterval: () => (detailQuery.data?.meta?.campaign?.status === 'RUNNING' ? 15000 : false),
   });
+
+  const wizGroups = groupsQuery.data?.groups ?? [];
 
   const detailQuery = useQuery({
     queryKey: ['blast-campaign-detail', detailCampaignId, detailPage, detailStatusFilter],
@@ -885,7 +904,11 @@ export const BlastPage: React.FC = () => {
       setSettingsError('Kata kunci berhenti: isi 1 sampai 10 kata (dipisah koma), masing-masing paling banyak 32 karakter.');
       return;
     }
-    saveSettingsMutation.mutate({ ...settingsForm, optout_keywords: keywords });
+    saveSettingsMutation.mutate({
+      ...settingsForm,
+      ...safeWarmup(!!settingsForm.warmup_enabled, settingsForm.warmup_start_per_day, settingsForm.warmup_step_per_day),
+      optout_keywords: keywords,
+    });
   };
 
   const openCampaignWizard = () => {
@@ -967,7 +990,7 @@ export const BlastPage: React.FC = () => {
       ? contactsTotal
       : wizSelectedPhones.length;
     const manualPart = countManualLines(wizManualText);
-    const groupPart = (groupsQuery.data || []).filter((g) => wizGroupIds.includes(g.id)).reduce((n, g) => n + g.participant_count, 0);
+    const groupPart = wizGroups.filter((g) => wizGroupIds.includes(g.id)).reduce((n, g) => n + g.participant_count, 0);
     return Math.min(wizMaxSendLimit, contactPart + manualPart + countCsvRows(wizCsvText) + groupPart);
   }, [
     editingCampaign,
@@ -977,7 +1000,7 @@ export const BlastPage: React.FC = () => {
     wizManualText,
     wizCsvText,
     wizGroupIds,
-    groupsQuery.data,
+    wizGroups,
     wizMaxSendLimit,
   ]);
 
@@ -1027,6 +1050,9 @@ export const BlastPage: React.FC = () => {
       send_window_start: wizWindowStart,
       send_window_end: wizWindowEnd,
       timezone: wizTimezone,
+      warmup_enabled: wizWarmup,
+      warmup_start_per_day: wizWarmStart,
+      warmup_step_per_day: wizWarmStep,
     });
     if (check) {
       setWizError(check);
@@ -1068,9 +1094,7 @@ export const BlastPage: React.FC = () => {
           send_window_end: wizWindowEnd,
           timezone: wizTimezone.trim(),
           optout_hint: wizOptoutHint.trim() || null,
-          warmup_enabled: wizWarmup,
-          warmup_start_per_day: wizWarmStart,
-          warmup_step_per_day: wizWarmStep,
+          ...safeWarmup(wizWarmup, wizWarmStart, wizWarmStep),
           template_weights: weightsPayload(),
         },
       });
@@ -1108,9 +1132,7 @@ export const BlastPage: React.FC = () => {
       send_window_end: wizWindowEnd,
       timezone: wizTimezone.trim(),
       optout_hint: wizOptoutHint.trim() || null,
-      warmup_enabled: wizWarmup,
-      warmup_start_per_day: wizWarmStart,
-      warmup_step_per_day: wizWarmStep,
+      ...safeWarmup(wizWarmup, wizWarmStart, wizWarmStep),
       template_weights: weightsPayload(),
     };
     createCampaignMutation.mutate(body);
@@ -1921,6 +1943,7 @@ export const BlastPage: React.FC = () => {
                   <input
                     type="text"
                     disabled={isViewer}
+                    aria-label="Kata kunci berhenti, dipisah koma"
                     value={settingsKeywords}
                     onChange={(e) => setSettingsKeywords(e.target.value)}
                     placeholder="STOP, BERHENTI, UNSUBSCRIBE"
@@ -1938,6 +1961,7 @@ export const BlastPage: React.FC = () => {
                     type="text"
                     maxLength={200}
                     disabled={isViewer}
+                    aria-label="Catatan di akhir setiap pesan"
                     value={settingsForm.optout_hint ?? ''}
                     onChange={(e) =>
                       setSettingsForm((prev) => ({ ...prev, optout_hint: e.target.value || null }))
@@ -2295,9 +2319,10 @@ export const BlastPage: React.FC = () => {
                     Balasan = pesan masuk di chat pribadi dalam {statsQuery.data.window_hours} jam setelah kiriman.
                   </p>
                   {statsQuery.data.by_template.length > 0 && (() => {
-                    const best = statsQuery.data.by_template
-                      .filter((t) => t.sent >= 30)
-                      .reduce<(typeof statsQuery.data.by_template)[number] | null>((b, t) => (!b || t.reply_rate > b.reply_rate ? t : b), null);
+                    const eligible = statsQuery.data.by_template.filter((t) => t.sent >= 30);
+                    const top = eligible.reduce<(typeof eligible)[number] | null>((b, t) => (!b || t.reply_rate > b.reply_rate ? t : b), null);
+                    // Lencana hanya bermakna bila ada pembanding (>= 2 template layak) dan pemenangnya benar-benar dibalas.
+                    const best = eligible.length >= 2 && top && top.reply_rate > 0 ? top : null;
                     return (
                       <div className="overflow-x-auto">
                         <table className="w-full text-[11px]">
@@ -2328,6 +2353,30 @@ export const BlastPage: React.FC = () => {
                       </div>
                     );
                   })()}
+                  {statsQuery.data.by_session.length > 1 && (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-[11px]">
+                        <thead>
+                          <tr className="text-left text-slate-500 dark:text-slate-400">
+                            <th className="py-1 pr-2 font-semibold">Nomor pengirim</th>
+                            <th className="py-1 pr-2 font-semibold">Terkirim</th>
+                            <th className="py-1 pr-2 font-semibold">Membalas</th>
+                            <th className="py-1 font-semibold">Persen</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {statsQuery.data.by_session.map((s) => (
+                            <tr key={s.session_id ?? 'x'} className="border-t border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200">
+                              <td className="py-1 pr-2">{s.phone_number || s.session_name || '(dihapus)'}</td>
+                              <td className="py-1 pr-2">{s.sent}</td>
+                              <td className="py-1 pr-2">{s.replied}</td>
+                              <td className="py-1">{s.reply_rate}%</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               )}
               {detailQuery.isLoading ? (
@@ -2760,6 +2809,7 @@ export const BlastPage: React.FC = () => {
                   <input
                     type="text"
                     maxLength={200}
+                    aria-label="Catatan di akhir pesan"
                     value={wizOptoutHint}
                     onChange={(e) => setWizOptoutHint(e.target.value)}
                     placeholder="Balas STOP untuk berhenti menerima pesan"
@@ -2779,7 +2829,7 @@ export const BlastPage: React.FC = () => {
                   {(() => {
                     const rows = wizTemplateIds.map((id) => ({
                       id,
-                      name: templates.find((t) => t.id === id)?.name || id.slice(0, 8),
+                      name: templateById.get(id)?.name || id.slice(0, 8),
                       w: Math.max(0, wizWeights[id] ?? 1),
                     }));
                     const total = rows.reduce((n, r) => n + r.w, 0);
@@ -2888,7 +2938,7 @@ export const BlastPage: React.FC = () => {
                           </select>
                         </div>
                         <div className="space-y-1">
-                          <label htmlFor="wiz-active-days" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Aktif dalam N hari terakhir</label>
+                          <label htmlFor="wiz-active-days" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Pernah membalas dalam N hari terakhir</label>
                           <input
                             id="wiz-active-days"
                             type="number"
@@ -3003,19 +3053,33 @@ export const BlastPage: React.FC = () => {
                   {/* Sumber 1b: Anggota Grup Pilihan */}
                   <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2">
                     <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block">1b. Anggota Grup Pilihan (Opsional)</span>
+                    {(groupsQuery.data?.failed ?? 0) > 0 && (
+                      <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                        {groupsQuery.data!.failed} nomor pengirim gagal dimuat grupnya; daftar di bawah belum lengkap.
+                      </p>
+                    )}
+                    {wizGroupIds.length >= 50 && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Maksimal 50 grup per kampanye.</p>
+                    )}
                     {groupsQuery.isLoading ? (
                       <p className="text-xs text-slate-400">Memuat grup...</p>
-                    ) : (groupsQuery.data || []).length === 0 ? (
+                    ) : groupsQuery.isError ? (
+                      <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                        Gagal memuat daftar grup.{' '}
+                        <button type="button" onClick={() => groupsQuery.refetch()} className="underline font-semibold cursor-pointer">Coba lagi</button>
+                      </p>
+                    ) : wizGroups.length === 0 ? (
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
                         Belum ada grup yang diaktifkan. Aktifkan grup di menu Koneksi &amp; API, tombol Grup WhatsApp pada kartu sesi.
                       </p>
                     ) : (
                       <div className="max-h-36 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
-                        {(groupsQuery.data || []).map((g) => (
+                        {wizGroups.map((g) => (
                           <label key={g.id} className="flex items-center gap-2 px-3 py-2 text-xs cursor-pointer">
                             <input
                               type="checkbox"
                               checked={wizGroupIds.includes(g.id)}
+                              disabled={!wizGroupIds.includes(g.id) && wizGroupIds.length >= 50}
                               onChange={() => setWizGroupIds((prev) => toggleIdInList(prev, g.id))}
                               className="rounded border-slate-300 text-emerald-600"
                             />
@@ -3144,10 +3208,39 @@ export const BlastPage: React.FC = () => {
                         {wizOptoutHint.trim() || 'Tidak ada'}
                       </span>
                     </div>
+                    {!editingCampaign && (wizAllContacts || wizGroupIds.length > 0) && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500 dark:text-slate-400">Filter Penerima</span>
+                        <span className="font-bold text-slate-900 dark:text-white text-right break-words min-w-0">
+                          {[
+                            wizAllContacts
+                              ? `Semua kontak${wizFilterSource ? (wizFilterSource === 'chat' ? ' (dari chat)' : ' (dari anggota grup)') : ''}${Number(wizActiveDays) > 0 ? `, membalas ${Number(wizActiveDays)} hari terakhir` : ''}`
+                              : null,
+                            wizGroupIds.length > 0 ? `${wizGroupIds.length} grup pilihan` : null,
+                          ].filter(Boolean).join(' + ')}
+                          {' '}(jumlah pasti diketahui setelah kampanye dibuat)
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">Warm-up</span>
+                      <span className="font-bold text-slate-900 dark:text-white text-right">
+                        {wizWarmup ? `Aktif: ${wizWarmStart}/hari, naik ${wizWarmStep}/hari` : 'Nonaktif'}
+                      </span>
+                    </div>
+                    {wizTemplateIds.length > 1 && Object.keys(weightsPayload()).length > 0 && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500 dark:text-slate-400">Bobot Template</span>
+                        <span className="font-bold text-slate-900 dark:text-white text-right break-words min-w-0">
+                          {wizTemplateIds.map((id) => `${templateById.get(id)?.name || id.slice(0, 6)}: ${weightsPayload()[id] ?? 1}`).join(' • ')}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-500 dark:text-slate-400">Estimasi Durasi Kirim</span>
                       <span className="font-bold text-emerald-700 dark:text-emerald-400 text-right">
                         {formatDurationEstimate(estimatedDurationSec)}
+                        {wizWarmup ? ' (lebih lama dengan warm-up)' : ''}
                       </span>
                     </div>
                   </div>

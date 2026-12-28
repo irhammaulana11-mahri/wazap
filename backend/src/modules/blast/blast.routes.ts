@@ -25,6 +25,8 @@ const CampaignCreate = z.strictObject({
 });
 const CampaignPatchSchema = z.strictObject({ name: Name.optional(), ...Cfg })
   .refine((v) => Object.keys(v).length > 0, 'Minimal satu field harus diisi');
+const RetryBody = z.strictObject({ include_uncertain: z.boolean().optional() });
+const DuplicateBody = z.strictObject({ name: Name.optional() });
 const DetailQuery = PageSchema.extend({ status: z.enum(['PENDING', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED']).optional() });
 const TemplateCreate = z.strictObject({ name: Name, message_type: z.enum(['TEXT', 'MEDIA']), body: Body.nullish(), media_id: z.string().max(64).nullish(), is_active: z.boolean().optional() });
 const TemplatePatch = z.strictObject({ name: Name.optional(), body: Body.nullable().optional(), media_id: z.string().max(64).nullable().optional(), is_active: z.boolean().optional() })
@@ -73,6 +75,14 @@ export async function blastRoutes(app: FastifyInstance, { blast, authenticate }:
     ok(await blast.campaigns.update(actorOf(req.auth!, req), IdParam.parse(req.params).id, CampaignPatchSchema.parse(req.body))));
   app.delete('/blast/campaigns/:id', { preHandler: write }, async (req) =>
     ok(await blast.campaigns.remove(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
+  app.post('/blast/campaigns/:id/retry-failed', { preHandler: write }, async (req) => {
+    const b = RetryBody.parse(req.body ?? {});
+    return ok(await blast.campaigns.retryFailed(actorOf(req.auth!, req), IdParam.parse(req.params).id, { includeUncertain: b.include_uncertain }));
+  });
+  app.post('/blast/campaigns/:id/duplicate', { preHandler: write }, async (req, reply) => {
+    const b = DuplicateBody.parse(req.body ?? {});
+    return reply.code(201).send(ok(await blast.campaigns.duplicate(actorOf(req.auth!, req), IdParam.parse(req.params).id, { name: b.name })));
+  });
   app.post('/blast/campaigns/:id/start', { preHandler: write }, async (req) => ok(await blast.campaigns.start(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
   app.post('/blast/campaigns/:id/pause', { preHandler: write }, async (req) => ok(await blast.campaigns.pause(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
   app.post('/blast/campaigns/:id/cancel', { preHandler: write }, async (req) => ok(await blast.campaigns.cancel(actorOf(req.auth!, req), IdParam.parse(req.params).id)));
@@ -92,6 +102,8 @@ export const routeContracts: Record<string, RouteContract> = {
   'GET /blast/campaigns/:id': { params: IdParam, query: DetailQuery },
   'PATCH /blast/campaigns/:id': { params: IdParam, body: CampaignPatchSchema },
   'DELETE /blast/campaigns/:id': { params: IdParam },
+  'POST /blast/campaigns/:id/retry-failed': { params: IdParam, body: RetryBody },
+  'POST /blast/campaigns/:id/duplicate': { params: IdParam, body: DuplicateBody },
   'POST /blast/campaigns/:id/start': { params: IdParam },
   'POST /blast/campaigns/:id/pause': { params: IdParam },
   'POST /blast/campaigns/:id/cancel': { params: IdParam },

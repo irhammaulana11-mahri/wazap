@@ -417,3 +417,93 @@ test('hapus kampanye (DELETE): RUNNING ditolak; penerima ikut terhapus; job PEND
   assert.equal((await del(a.tok, d2.id)).statusCode, 200);
   assert.equal((await plat(`SELECT count(*)::int n FROM audit_logs WHERE tenant_id = $1 AND action = 'blast.campaign_deleted'`, [a.tenantId]))[0].n, 3);
 });
+
+test('kirim ulang yang gagal: FAILED/SKIPPED kembali PENDING dengan job baru; SENT tidak diulang; permanen dan tidak-pasti dikecualikan; hasil PAUSED', { skip }, async () => {
+  await reset();
+  const a = await tenant(); const b = await tenant();
+  const s1 = await session(a), s2 = await session(a), s3 = await session(a); const t1 = await tpl(a, 'Halo');
+  const c = await create(a, [s1, s2, s3], [t1], manual(['081111111111', '082222222222', '083333333333', '084444444444', '085555555555']));
+  const retry = (tok: string, id: string, body?: object) => call('POST', `/blast/campaigns/${id}/retry-failed`, tok, body);
+  assert.equal((await retry(a.tok, c.id)).json().error.code, 'INVALID_STATE', 'DRAFT ditolak');
+  await start(a, c.id); pick = () => 0;
+  assert.equal(await dispatcher.runOnce(), 3); advance(11); assert.equal(await dispatcher.runOnce(), 2);
+  assert.equal((await retry(a.tok, c.id)).json().error.code, 'INVALID_STATE', 'RUNNING ditolak');
+  const q = await queue(c.id);
+  const set = (id: string, st: string, code: string | null) => plat(`UPDATE message_queue SET status = $2, last_error_code = $3, processing_expires_at = NULL WHERE id = $1`, [id, st, code]);
+  await set(q[0].id, 'SENT', null); await set(q[1].id, 'DELIVERED', null);
+  await set(q[2].id, 'FAILED', 'SEND_FAILED'); await set(q[3].id, 'FAILED', 'RECIPIENT_NOT_ON_WHATSAPP'); await set(q[4].id, 'UNKNOWN', null);
+  await dispatcher.runOnce();
+  let d = (await campaign(a, c.id)).meta.campaign;
+  assert.deepEqual([d.status, d.sent_count, d.failed_count], ['COMPLETED', 2, 3]);
+  // tenant lain 404
+  assert.equal((await retry(b.tok, c.id)).statusCode, 404);
+  // tanpa konfirmasi: hanya SEND_FAILED yang diulang
+  let r = await retry(a.tok, c.id);
+  assert.equal(r.statusCode, 200, r.body);
+  assert.deepEqual(r.json().data.retry, { reset: 1, excluded_uncertain: 1, excluded_permanent: 1 });
+  assert.deepEqual([r.json().data.status, r.json().data.pause_reason, r.json().data.completed_at, r.json().data.sent_count, r.json().data.failed_count], ['PAUSED', 'USER', null, 2, 2]);
+  assert.equal((await retry(a.tok, c.id)).json().error.code, 'NOTHING_TO_RETRY', 'tidak ada lagi yang dapat diulang');
+  // lanjutkan: job BARU (kunci dengan :a1), pesan lain tidak terkirim ulang
+  await start(a, c.id); advance(30);
+  assert.equal(await dispatcher.runOnce(), 1);
+  const q2 = await queue(c.id);
+  assert.equal(q2.length, 5);
+  const fresh = await plat(`SELECT q.id, q.idempotency_key, r.phone, r.attempt FROM blast_recipients r JOIN message_queue q ON q.id = r.queue_job_id WHERE r.campaign_id = $1 AND r.attempt > 0`, [c.id]);
+  assert.equal(fresh.length, 1); assert.equal(fresh[0].phone, '6283333333333'); assert.match(fresh[0].idempotency_key, /:a1$/);
+  assert.notEqual(fresh[0].id, q[2].id);
+  assert.equal((await plat(`SELECT count(*)::int n FROM message_queue WHERE tenant_id = $1`, [a.tenantId]))[0].n, 6, 'tepat satu job tambahan');
+  await set(fresh[0].id, 'SENT', null); await dispatcher.runOnce();
+  d = (await campaign(a, c.id)).meta.campaign;
+  assert.deepEqual([d.status, d.sent_count, d.failed_count], ['COMPLETED', 3, 2]);
+  // konfirmasi risiko duplikat: hasil tidak pasti ikut diulang, nomor non-WhatsApp tetap tidak
+  r = await retry(a.tok, c.id, { include_uncertain: true });
+  assert.deepEqual(r.json().data.retry, { reset: 1, excluded_uncertain: 0, excluded_permanent: 1 });
+  assert.equal((await retry(a.tok, c.id, { bogus: 1 })).statusCode, 400);
+  // kampanye CANCELLED: penerima SKIPPED ikut diulang
+  const c2 = await create(a, [s1], [t1], manual(['086666666666', '087777777777']));
+  await start(a, c2.id); assert.equal(await dispatcher.runOnce(), 1);
+  await call('POST', `/blast/campaigns/${c2.id}/cancel`, a.tok);
+  r = await retry(a.tok, c2.id);
+  assert.deepEqual([r.json().data.retry.reset, r.json().data.status, r.json().data.skipped_count], [2, 'PAUSED', 0], 'job PENDING yang dibatalkan oleh cancel dan penerima yang belum diproses sama-sama diulang');
+  // VIEWER ditolak; audit tercatat
+  await db.tx({ tenantId: a.tenantId }, (cx: any) => cx.query(`UPDATE tenant_memberships SET role = 'VIEWER' WHERE tenant_id = $1`, [a.tenantId]));
+  assert.equal((await retry(a.tok, c.id)).statusCode, 403);
+  assert.equal((await plat(`SELECT count(*)::int n FROM audit_logs WHERE tenant_id = $1 AND action = 'blast.campaign_retried'`, [a.tenantId]))[0].n, 3);
+});
+
+test('duplikat kampanye: DRAFT baru dengan pengaturan sama dan semua penerima PENDING; sumber utuh; sesi terhapus dibuang', { skip }, async () => {
+  await reset();
+  const a = await tenant(); const b = await tenant();
+  const s1 = await session(a), s2 = await session(a); const t1 = await tpl(a, 'Halo {{name}}');
+  const src = await create(a, [s1, s2], [t1], manual(['081111111111,Ani', '082222222222']), { name: 'Promo Desember', delay_min_sec: 20, delay_max_sec: 40, sender_strategy: 'RANDOM', max_per_session_per_day: 7 });
+  await start(a, src.id); pick = () => 0;
+  assert.equal(await dispatcher.runOnce(), 2);
+  await finish(src.id, 'SENT'); await dispatcher.runOnce();
+  assert.equal((await campaign(a, src.id)).meta.campaign.status, 'COMPLETED');
+  const dup = (tok: string, id: string, body?: object) => call('POST', `/blast/campaigns/${id}/duplicate`, tok, body);
+  assert.equal((await dup(b.tok, src.id)).statusCode, 404);
+  let r = await dup(a.tok, src.id);
+  assert.equal(r.statusCode, 201, r.body);
+  const n1 = r.json().data;
+  assert.deepEqual([n1.status, n1.name, n1.total_recipients, n1.sent_count, n1.session_ids, n1.template_ids, n1.delay_min_sec, n1.delay_max_sec, n1.sender_strategy, n1.max_per_session_per_day],
+    ['DRAFT', 'Promo Desember (salinan)', 2, 0, [s1, s2], [t1], 20, 40, 'RANDOM', 7]);
+  const rec = (await campaign(a, n1.id)).data;
+  assert.deepEqual(rec.map((x: any) => [x.phone, x.name, x.status]), [['6281111111111', 'Ani', 'PENDING'], ['6282222222222', null, 'PENDING']]);
+  const old = (await campaign(a, src.id)).meta.campaign;
+  assert.deepEqual([old.status, old.sent_count, old.total_recipients], ['COMPLETED', 2, 2]);
+  // salinan dapat dijalankan dan mengirim ke semua penerima lagi (job baru)
+  await start(a, n1.id); advance(60); assert.equal(await dispatcher.runOnce(), 2);
+  // nama kustom; key asing ditolak; nama kosong ditolak
+  assert.equal((await dup(a.tok, src.id, { name: 'Gelombang 2' })).json().data.name, 'Gelombang 2');
+  assert.equal((await dup(a.tok, src.id, { x: 1 })).statusCode, 400);
+  assert.equal((await dup(a.tok, src.id, { name: '  ' })).statusCode, 400);
+  // sesi terhapus dibuang; semua terhapus -> 422
+  await plat(`UPDATE wa_sessions SET status = 'DELETED', deleted_at = now() WHERE id = $1`, [s2]);
+  assert.deepEqual((await dup(a.tok, src.id)).json().data.session_ids, [s1]);
+  await plat(`UPDATE wa_sessions SET status = 'DELETED', deleted_at = now() WHERE id = $1`, [s1]);
+  assert.equal((await dup(a.tok, src.id)).json().error.code, 'NO_SENDER_SESSION');
+  // VIEWER ditolak; audit
+  await db.tx({ tenantId: a.tenantId }, (cx: any) => cx.query(`UPDATE tenant_memberships SET role = 'VIEWER' WHERE tenant_id = $1`, [a.tenantId]));
+  assert.equal((await dup(a.tok, src.id)).statusCode, 403);
+  assert.equal((await plat(`SELECT count(*)::int n FROM audit_logs WHERE tenant_id = $1 AND action = 'blast.campaign_duplicated'`, [a.tenantId]))[0].n, 3);
+});

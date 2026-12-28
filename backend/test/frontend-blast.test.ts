@@ -78,3 +78,20 @@ test('peran VIEWER dibatasi, polling berhenti saat tab tersembunyi, dan tidak ad
   assert.match(p, /refetchIntervalInBackground:\s*false/);
   assert.doesNotMatch(p, /console\.(log|info|warn|error|debug)\(/);
 });
+
+test('kirim ulang yang gagal dan duplikat kampanye: klien API, tombol berizin, konfirmasi risiko, label audit', () => {
+  const api = read('services/api.ts');
+  assert.match(api, /\/api\/v1\/blast\/campaigns\/\$\{[^}]+\}\/retry-failed/);
+  assert.match(api, /\/api\/v1\/blast\/campaigns\/\$\{[^}]+\}\/duplicate/);
+  assert.match(api, /include_uncertain:\s*true/);
+  const p = read('pages/BlastPage.tsx');
+  assert.match(p, /handleRetryFailed/);
+  assert.match(p, /handleDuplicateCampaign/);
+  assert.match(p, /canRetry\s*=\s*[\s\S]{0,200}!isViewer[\s\S]{0,200}COMPLETED/);
+  assert.match(p, /canDuplicate\s*=\s*!isViewer/);
+  assert.match(p, /NOTHING_TO_RETRY/);
+  assert.match(p, /pesan ganda/);
+  assert.match(p, /diblokir WhatsApp/);
+  const audit = read('pages/AuditLogsPage.tsx');
+  for (const a of ['blast.campaign_retried', 'blast.campaign_duplicated']) assert.ok(audit.includes(a), a);
+});

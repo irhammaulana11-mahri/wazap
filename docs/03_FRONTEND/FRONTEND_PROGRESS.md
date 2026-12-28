@@ -98,3 +98,8 @@
 - **Known limitations:** Belum dirilis ke produksi.
 - **Blockers:** Tidak ada.
 - **Next recommended task:** Commit & rilis (migrasi 0028 & 0029 + build frontend/backend).
+
+### 2026-12-28 — Blasting: Kirim Ulang yang Gagal dan Duplikat Kampanye (dikerjakan Claude Code atas izin pemilik produk)
+- **Status:** `REVIEW` (otomatis hijau; pemeriksaan tampilan peramban dan uji kirim nyata menunggu pemilik produk).
+- **Perubahan:** `BlastPage.tsx` (tombol "Kirim Ulang Gagal" untuk COMPLETED/PAUSED/CANCELLED yang punya penerima Gagal/Dilewati; "Duplikat"; konfirmasi risiko duplikat bertahap untuk hasil tidak pasti), `services/api.ts`, `types/index.ts`, `AuditLogsPage.tsx` (2 label aksi), tes `frontend-blast.test.ts`.
+- **Perilaku:** VIEWER tidak melihat tombol; setelah kirim ulang kampanye berstatus Dijeda dan dilanjutkan manual lewat Lanjutkan.

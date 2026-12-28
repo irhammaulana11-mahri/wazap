@@ -56,6 +56,7 @@ import {
   CreateBlastCampaignBody,
   CreateBlastCampaignResult,
   UpdateBlastCampaignBody,
+  BlastCampaignWithRetry,
   BlastRecipientItem,
   BlastRecipientStatus,
   BlastPaginationMeta,
@@ -1280,6 +1281,28 @@ export const api = {
     const res = await request<ApiResponse<BlastCampaignItem>>(
       `/api/v1/blast/campaigns/${encodeURIComponent(id)}/cancel`,
       { method: 'POST' }
+    );
+    return res.data;
+  },
+
+  retryFailedBlastCampaign: async (
+    id: string,
+    includeUncertain = false
+  ): Promise<BlastCampaignWithRetry> => {
+    const res = await request<ApiResponse<BlastCampaignWithRetry>>(
+      `/api/v1/blast/campaigns/${encodeURIComponent(id)}/retry-failed`,
+      {
+        method: 'POST',
+        body: JSON.stringify(includeUncertain ? { include_uncertain: true } : {}),
+      }
+    );
+    return res.data;
+  },
+
+  duplicateBlastCampaign: async (id: string): Promise<BlastCampaignItem> => {
+    const res = await request<ApiResponse<BlastCampaignItem>>(
+      `/api/v1/blast/campaigns/${encodeURIComponent(id)}/duplicate`,
+      { method: 'POST', body: JSON.stringify({}) }
     );
     return res.data;
   },

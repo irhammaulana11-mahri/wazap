@@ -7776,6 +7776,215 @@
         }
       }
     },
+    "/api/v1/blast/campaigns/{id}/retry-failed": {
+      "post": {
+        "operationId": "post_blast_campaigns_id_retry_failed",
+        "tags": [
+          "Blasting"
+        ],
+        "summary": "Kirim ulang penerima FAILED/SKIPPED (COMPLETED/PAUSED/CANCELLED -> PAUSED; lanjutkan lewat start)",
+        "description": "SENT dan QUEUED tidak disentuh. Dikecualikan: RECIPIENT_NOT_ON_WHATSAPP dan hasil tidak pasti (UNKNOWN/RECONCILIATION_REQUIRED) kecuali include_uncertain=true (menerima risiko duplikat). Respons memuat `retry` {reset, excluded_uncertain, excluded_permanent}. 409 INVALID_STATE; 422 NOTHING_TO_RETRY.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:send"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER"
+        ],
+        "x-required-scope": "messages:send",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "include_uncertain": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BlastCampaign"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/blast/campaigns/{id}/duplicate": {
+      "post": {
+        "operationId": "post_blast_campaigns_id_duplicate",
+        "tags": [
+          "Blasting"
+        ],
+        "summary": "Salin kampanye menjadi DRAFT baru (pengaturan sama, semua penerima PENDING)",
+        "description": "name opsional (bawaan \"<nama> (salinan)\"). Sesi/template yang sudah dihapus dibuang; 422 NO_SENDER_SESSION / NO_TEMPLATE bila tidak tersisa.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": [
+              "messages:send"
+            ]
+          }
+        ],
+        "x-roles": [
+          "OWNER",
+          "MEMBER"
+        ],
+        "x-required-scope": "messages:send",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Dibuat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BlastCampaign"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/api/v1/blast/campaigns/{id}/start": {
       "post": {
         "operationId": "post_blast_campaigns_id_start",

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased --- Blasting: kirim ulang yang gagal dan duplikat kampanye (2026-12-28)
+
+-   Backend: `POST /blast/campaigns/:id/retry-failed` (FAILED/SKIPPED kembali PENDING pada COMPLETED/PAUSED/CANCELLED; SENT dan QUEUED tidak disentuh; nomor non-WhatsApp dan hasil tidak pasti dikecualikan kecuali `include_uncertain`; kampanye menjadi PAUSED) dan `POST /blast/campaigns/:id/duplicate` (DRAFT baru, pengaturan dan penerima sama; sesi/template terhapus dibuang). Migrasi 0030: `blast_recipients.attempt`; kunci idempotensi dispatcher memuat `:a<attempt>` agar job baru dibuat. Aksi audit `blast.campaign_retried` dan `blast.campaign_duplicated`.
+-   Frontend: tombol "Kirim Ulang Gagal" (konfirmasi; konfirmasi risiko duplikat terpisah untuk hasil tidak pasti) dan "Duplikat" (peringatan risiko spam) pada kartu kampanye, label audit baru. Tes: `blast-campaigns.test.ts`, `frontend-blast.test.ts`.
+
 ## Unreleased --- Blasting: ubah dan hapus kampanye (2026-12-24)
 
 -   Backend: `PATCH /blast/campaigns/:id` (nama dan pengaturan saat DRAFT/PAUSED; validasi sama dengan pembuatan; sesi/template tenant lain ditolak) dan `DELETE /blast/campaigns/:id` (selain RUNNING; penerima ikut terhapus dan job antrean PENDING dibatalkan agar tidak terkirim). Aksi audit `blast.campaign_updated` dan `blast.campaign_deleted`. Tes: `blast-campaigns.test.ts`.

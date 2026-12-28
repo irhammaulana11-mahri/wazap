@@ -48,6 +48,8 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'blast.campaign_started': 'Kampanye blasting dimulai',
   'blast.campaign_paused': 'Kampanye blasting dijeda',
   'blast.campaign_cancelled': 'Kampanye blasting dibatalkan',
+  'blast.campaign_retried': 'Kampanye blasting dikirim ulang (yang gagal)',
+  'blast.campaign_duplicated': 'Kampanye blasting diduplikat',
   'blast.campaign_deleted': 'Kampanye blasting dihapus',
 };
 
@@ -200,6 +202,8 @@ export const AuditLogsPage: React.FC = () => {
               <option value="blast.campaign_updated">Kampanye Blasting Diubah</option>
               <option value="blast.campaign_started">Kampanye Blasting Dimulai</option>
               <option value="blast.campaign_paused">Kampanye Blasting Dijeda</option>
+              <option value="blast.campaign_retried">Kampanye Blasting Dikirim Ulang</option>
+              <option value="blast.campaign_duplicated">Kampanye Blasting Diduplikat</option>
               <option value="blast.campaign_cancelled">Kampanye Blasting Dibatalkan</option>
               <option value="blast.campaign_deleted">Kampanye Blasting Dihapus</option>
             </select>

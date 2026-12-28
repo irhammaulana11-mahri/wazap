@@ -34,6 +34,8 @@ import {
   AlertTriangle,
   Trash2,
   Pencil,
+  RotateCcw,
+  Copy,
   Image as ImageIcon,
   ChevronLeft,
   ChevronRight,
@@ -151,6 +153,9 @@ const mapBlastError = (err: any, fallback: string): string => {
   }
   if (code === 'NO_CONNECTED_SESSION') {
     return 'Tidak ada nomor pengirim yang sedang terhubung (CONNECTED). Hubungkan minimal 1 sesi WhatsApp terlebih dahulu.';
+  }
+  if (code === 'NOTHING_TO_RETRY') {
+    return 'Tidak ada penerima yang dapat dikirim ulang (yang tersisa bukan pengguna WhatsApp atau hasilnya tidak pasti).';
   }
   if (code === 'INVALID_STATE') {
     return 'Status kampanye sudah berubah atau tidak mengizinkan tindakan ini. Daftar diperbarui.';
@@ -471,6 +476,8 @@ export const BlastPage: React.FC = () => {
     },
   });
 
+  const [retryBusyId, setRetryBusyId] = useState<string | null>(null);
+
   const deleteCampaignMutation = useMutation({
     mutationFn: (id: string) => api.deleteBlastCampaign(id),
     onSuccess: () => {
@@ -593,6 +600,73 @@ export const BlastPage: React.FC = () => {
     });
     if (!ok) return;
     cancelMutation.mutate(c.id);
+  };
+
+  const handleRetryFailed = async (c: BlastCampaignItem) => {
+    if (isViewer || retryBusyId) return;
+    const ok = await confirm({
+      title: `Kirim ulang yang gagal: "${c.name}"?`,
+      message:
+        `Penerima berstatus Gagal dan Dilewati (${c.failed_count + c.skipped_count}) dikembalikan ke antrean pada kampanye ini. ` +
+        'Penerima yang sudah terkirim tidak dikirimi lagi. Nomor yang bukan pengguna WhatsApp dan hasil yang tidak pasti tidak ikut. ' +
+        'Kampanye akan berstatus Dijeda; tekan Lanjutkan untuk mengirim.',
+      confirmLabel: 'Kirim Ulang',
+      cancelLabel: 'Batal',
+      variant: 'warning',
+    });
+    if (!ok) return;
+    setRetryBusyId(c.id);
+    try {
+      const res = await api.retryFailedBlastCampaign(c.id);
+      showToast('success', `${res.retry.reset} penerima dikembalikan ke antrean. Tekan Lanjutkan untuk mengirim.`);
+      invalidateBlast();
+      if (res.retry.excluded_uncertain > 0) {
+        const again = await confirm({
+          title: 'Sertakan penerima dengan hasil tidak pasti?',
+          message:
+            `${res.retry.excluded_uncertain} penerima berstatus tidak pasti: pesannya MUNGKIN sudah terkirim. ` +
+            'Mengirim ulang dapat menyebabkan pesan ganda ke penerima tersebut. Lanjutkan hanya bila Anda menerima risiko itu.',
+          confirmLabel: 'Kirim Ulang Juga',
+          cancelLabel: 'Jangan',
+          variant: 'danger',
+        });
+        if (again) {
+          const res2 = await api.retryFailedBlastCampaign(c.id, true);
+          showToast('info', `${res2.retry.reset} penerima dengan hasil tidak pasti ikut dikembalikan ke antrean.`);
+          invalidateBlast();
+        }
+      }
+    } catch (err: any) {
+      showToast('error', mapBlastError(err, 'Gagal mengirim ulang penerima yang gagal.'));
+      if (err?.code === 'INVALID_STATE') invalidateBlast();
+    } finally {
+      setRetryBusyId(null);
+    }
+  };
+
+  const handleDuplicateCampaign = async (c: BlastCampaignItem) => {
+    if (isViewer || retryBusyId) return;
+    const ok = await confirm({
+      title: `Duplikat kampanye "${c.name}"?`,
+      message:
+        `Dibuat kampanye baru berstatus Draf dengan pengaturan yang sama dan ${c.total_recipients} penerima yang sama. ` +
+        'Penerima yang sudah menerima pesan akan menerimanya lagi bila kampanye dijalankan. ' +
+        'Mengirim pesan yang sama berulang ke nomor yang sama meningkatkan risiko dilaporkan sebagai spam atau diblokir WhatsApp.',
+      confirmLabel: 'Buat Duplikat',
+      cancelLabel: 'Batal',
+      variant: 'warning',
+    });
+    if (!ok) return;
+    setRetryBusyId(c.id);
+    try {
+      const n = await api.duplicateBlastCampaign(c.id);
+      showToast('success', `Kampanye "${n.name}" dibuat sebagai Draf.`);
+      invalidateBlast();
+    } catch (err: any) {
+      showToast('error', mapBlastError(err, 'Gagal menduplikat kampanye.'));
+    } finally {
+      setRetryBusyId(null);
+    }
   };
 
   const handleDeleteCampaign = async (c: BlastCampaignItem) => {
@@ -1012,6 +1086,11 @@ export const BlastPage: React.FC = () => {
                 const outsideWindow = c.status === 'RUNNING' && !c.in_send_window;
                 const canEdit = !isViewer && (c.status === 'DRAFT' || c.status === 'PAUSED');
                 const canDelete = !isViewer && c.status !== 'RUNNING';
+                const canRetry =
+                  !isViewer &&
+                  (c.status === 'COMPLETED' || c.status === 'PAUSED' || c.status === 'CANCELLED') &&
+                  c.failed_count + c.skipped_count > 0;
+                const canDuplicate = !isViewer && c.total_recipients > 0;
 
                 return (
                   <div
@@ -1121,6 +1200,30 @@ export const BlastPage: React.FC = () => {
                           >
                             <Pencil className="w-3.5 h-3.5" />
                             <span>Edit</span>
+                          </button>
+                        )}
+                        {canRetry && (
+                          <button
+                            type="button"
+                            disabled={retryBusyId === c.id}
+                            onClick={() => handleRetryFailed(c)}
+                            title="Kembalikan penerima yang gagal atau dilewati ke antrean"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 rounded-xl text-xs font-semibold disabled:opacity-50 transition cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Kirim Ulang Gagal</span>
+                          </button>
+                        )}
+                        {canDuplicate && (
+                          <button
+                            type="button"
+                            disabled={retryBusyId === c.id}
+                            onClick={() => handleDuplicateCampaign(c)}
+                            title="Buat kampanye baru (Draf) dari kampanye ini"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold disabled:opacity-50 transition cursor-pointer"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Duplikat</span>
                           </button>
                         )}
                         {canDelete && (

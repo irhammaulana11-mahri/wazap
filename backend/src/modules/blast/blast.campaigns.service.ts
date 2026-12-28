@@ -217,6 +217,63 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
     },
 
     /**
+     * Kirim ulang penerima yang belum terkirim pada kampanye COMPLETED/PAUSED/CANCELLED: FAILED dan SKIPPED kembali PENDING (percobaan + 1);
+     * SENT dan QUEUED tidak disentuh, jadi tidak ada pesan ganda. Dikecualikan: nomor yang bukan pengguna WhatsApp (permanen) dan hasil tidak pasti
+     * (UNKNOWN/RECONCILIATION_REQUIRED, pesan MUNGKIN sudah terkirim) kecuali `includeUncertain` (konfirmasi risiko duplikat).
+     * Kampanye menjadi PAUSED (dilanjutkan manual lewat `start`, supaya jam operasional dan pengirim diperiksa dahulu).
+     */
+    async retryFailed(a: BlastActor, id: string, o: { includeUncertain?: boolean } = {}) {
+      return db.tx(ctxOf(a), async (c) => {
+        const r = await lockCampaign(c, a.tenantId, id);
+        if (!['COMPLETED', 'PAUSED', 'CANCELLED'].includes(r.status)) throw invalidState(r, 'dikirim ulang');
+        const uncertain = ['UNKNOWN', 'RECONCILIATION_REQUIRED'];
+        const permanent = ['RECIPIENT_NOT_ON_WHATSAPP'];
+        const excluded = (await c.query(
+          `SELECT count(*) FILTER (WHERE error_code = ANY($2::text[]))::int AS uncertain, count(*) FILTER (WHERE error_code = ANY($3::text[]))::int AS permanent
+             FROM blast_recipients WHERE campaign_id = $1 AND status = 'FAILED'`, [id, uncertain, permanent])).rows[0];
+        const reset = (await c.query(
+          `UPDATE blast_recipients SET status = 'PENDING', error_code = NULL, queue_job_id = NULL, assigned_session_id = NULL, assigned_template_id = NULL,
+                  processed_at = NULL, attempt = attempt + 1
+            WHERE campaign_id = $1 AND tenant_id = $2
+              AND (status = 'SKIPPED' OR (status = 'FAILED' AND COALESCE(error_code, '') <> ALL($3::text[]) AND ($4 OR COALESCE(error_code, '') <> ALL($5::text[]))))`,
+          [id, a.tenantId, permanent, o.includeUncertain === true, uncertain])).rowCount ?? 0;
+        if (reset === 0) throw new AppError('NOTHING_TO_RETRY', 422, 'Tidak ada penerima yang dapat dikirim ulang', [{ excluded_uncertain: excluded.uncertain, excluded_permanent: excluded.permanent }]);
+        await recountCampaign(c, id);
+        const u = (await c.query(`UPDATE blast_campaigns SET status = 'PAUSED', pause_reason = 'USER', completed_at = NULL WHERE id = $1 RETURNING *`, [id])).rows[0];
+        const retry = { reset, excluded_uncertain: o.includeUncertain ? 0 : excluded.uncertain, excluded_permanent: excluded.permanent };
+        await auditBlast(c, a, 'blast.campaign_retried', 'blast_campaign', id, { name: r.name, ...retry, include_uncertain: o.includeUncertain === true });
+        return { ...campaignView(u, now()), retry };
+      });
+    },
+
+    /** Salin kampanye apa pun (sumber tidak berubah) menjadi DRAFT baru: pengaturan sama dan seluruh penerima PENDING. Sesi/template yang sudah dihapus dibuang. */
+    async duplicate(a: BlastActor, id: string, o: { name?: string } = {}) {
+      return db.tx(ctxOf(a), async (c) => {
+        const r = await lockCampaign(c, a.tenantId, id);
+        // urutan asli dipertahankan (rotasi ROUND_ROBIN bergantung padanya); hanya yang masih ada yang dipakai
+        const aliveS = new Set((await c.query(`SELECT id FROM wa_sessions WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND status <> 'DELETED'`, [a.tenantId, r.session_ids])).rows.map((x) => x.id as string));
+        const aliveT = new Set((await c.query('SELECT id FROM blast_templates WHERE tenant_id = $1 AND id = ANY($2::uuid[])', [a.tenantId, r.template_ids])).rows.map((x) => x.id as string));
+        const sessionIds = (r.session_ids as string[]).filter((x) => aliveS.has(x));
+        const templateIds = (r.template_ids as string[]).filter((x) => aliveT.has(x));
+        if (sessionIds.length === 0) throw new AppError('NO_SENDER_SESSION', 422, 'Semua nomor pengirim kampanye ini sudah dihapus; pilih nomor lain lewat kampanye baru');
+        if (templateIds.length === 0) throw new AppError('NO_TEMPLATE', 422, 'Semua template kampanye ini sudah dihapus; pilih template lain lewat kampanye baru');
+        const name = (o.name ?? `${r.name} (salinan)`).slice(0, 120);
+        const camp = (await c.query(
+          `INSERT INTO blast_campaigns (tenant_id, name, session_ids, template_ids, sender_strategy, delay_min_sec, delay_max_sec, max_per_session_per_day, max_send_limit,
+             quiet_hours_enabled, send_window_start, send_window_end, timezone, total_recipients, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14) RETURNING *`,
+          [a.tenantId, name, sessionIds, templateIds, r.sender_strategy, r.delay_min_sec, r.delay_max_sec, r.max_per_session_per_day, r.max_send_limit,
+           r.quiet_hours_enabled, r.send_window_start, r.send_window_end, r.timezone, a.userId ?? null])).rows[0];
+        await c.query(
+          `INSERT INTO blast_recipients (tenant_id, campaign_id, phone, contact_name)
+           SELECT tenant_id, $2, phone, contact_name FROM blast_recipients WHERE campaign_id = $1 AND tenant_id = $3 ORDER BY seq`, [id, camp.id, a.tenantId]);
+        const total = (await c.query('UPDATE blast_campaigns SET total_recipients = (SELECT count(*)::int FROM blast_recipients WHERE campaign_id = $1) WHERE id = $1 RETURNING *', [camp.id])).rows[0];
+        await auditBlast(c, a, 'blast.campaign_duplicated', 'blast_campaign', camp.id, { name, source_campaign_id: id, recipients: total.total_recipients });
+        return campaignView(total, now());
+      });
+    },
+
+    /**
      * Hapus kampanye (kecuali RUNNING). Penerima terhapus cascade. Job antrean yang masih PENDING dibatalkan lebih dulu (seperti `cancel`)
      * agar kampanye PAUSED yang punya penerima QUEUED tidak tetap mengirim setelah dihapus; job yang sudah diklaim engine tidak bisa ditarik.
      */

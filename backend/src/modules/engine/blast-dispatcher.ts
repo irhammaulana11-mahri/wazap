@@ -69,7 +69,8 @@ export function createBlastDispatcher(o: BlastDispatcherOpts) {
 
   /** Pengantrean satu pesan; galat izin/antrean dipetakan ke hasil, bukan dilempar. */
   async function enqueue(p: Principal, camp: any, rec: any, sessionId: string, tpl: any): Promise<{ jobId: string } | { skipSession: true } | { stop: true } | { fail: string }> {
-    const key = `blast:${camp.id}:${rec.id}`;
+    // percobaan > 0 (kirim ulang yang gagal) memakai kunci berbeda agar job baru dibuat, bukan job lama yang gagal
+    const key = rec.attempt > 0 ? `blast:${camp.id}:${rec.id}:a${rec.attempt}` : `blast:${camp.id}:${rec.id}`;
     const text = tpl.body ? renderTemplate(tpl.body, { name: rec.contact_name, phone: rec.phone }) : '';
     try {
       const r = tpl.message_type === 'MEDIA'

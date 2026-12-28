@@ -209,3 +209,7 @@ Tabel `wa_group_members` (RLS ENABLE+FORCE; tenant SELECT/DELETE, tulis hanya pl
 ## 0029_blasting (2026-12-20, ADR-069)
 
 Tabel `blast_templates` (teks atau media; FK komposit ke `media_files` dengan `ON DELETE RESTRICT`), `blast_settings` (satu baris per tenant), `blast_campaigns` (snapshot pengaturan, status, penghitung, `session_state` jsonb) dan `blast_recipients` (kolom urutan `seq` identity = urutan kirim; unik `(campaign_id, phone)`, cascade dari kampanye, `queue_job_id` ke `message_queue` `SET NULL`). RLS ENABLE+FORCE dengan kebijakan tenant (platform/engine juga boleh, untuk dispatcher). Batas di basis data: jeda minimal 10 detik, maks >= min dan <= 3600, jendela `HH:MM`, batas harian 1-1000, batas kampanye 1-2000. Jenis target audit `blast_template`, `blast_settings`, `blast_campaign`. Hanya menambah: aman untuk data yang ada; mundur ke kode sebelumnya membiarkan tabel tak terpakai.
+
+## 0030_blast_retry (2026-12-28, ADR-069)
+
+`blast_recipients.attempt integer NOT NULL DEFAULT 0 CHECK (attempt >= 0)`. Dipakai fitur kirim ulang penerima gagal: kunci idempotensi dispatcher menjadi `blast:<kampanye>:<penerima>:a<attempt>` bila `attempt > 0` (percobaan pertama tetap memakai kunci lama), agar job baru dibuat dan job lama yang gagal tidak dipakai ulang. Aditif dan aman diulang; tanpa perubahan kebijakan RLS.

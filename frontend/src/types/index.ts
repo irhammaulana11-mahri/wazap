@@ -751,6 +751,14 @@ export interface CreateBlastCampaignResult extends BlastCampaignItem {
   import: BlastImportSummary;
 }
 
+export interface BlastRetryInfo {
+  reset: number;
+  excluded_uncertain: number;
+  excluded_permanent: number;
+}
+
+export type BlastCampaignWithRetry = BlastCampaignItem & { retry: BlastRetryInfo };
+
 export type UpdateBlastCampaignBody = Partial<Omit<CreateBlastCampaignBody, 'recipients'>>;
 
 export interface BlastRecipientItem {

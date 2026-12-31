@@ -92,6 +92,8 @@ export function createMediaService(db: GatewayDb, o: MediaServiceOptions) {
         if (ref) throw new AppError('MEDIA_IN_USE', 409, 'Media masih dipakai pesan yang belum terkirim; tunggu selesai atau batalkan pesannya');
         const tpl = (await c.query('SELECT 1 FROM blast_templates WHERE tenant_id = $1 AND media_id = $2 LIMIT 1', [p.tenantId, id])).rows[0];
         if (tpl) throw new AppError('MEDIA_IN_USE', 409, 'Media dipakai template blasting; hapus atau ganti templatenya lebih dulu');
+        const camp = (await c.query(`SELECT 1 FROM blast_campaigns WHERE tenant_id = $1 AND media_id = $2 AND status IN ('DRAFT','SCHEDULED','RUNNING','PAUSED') LIMIT 1`, [p.tenantId, id])).rows[0];
+        if (camp) throw new AppError('MEDIA_IN_USE', 409, 'Media dipakai kampanye blasting yang belum selesai; selesaikan, batalkan, atau hapus kampanyenya lebih dulu');
         await c.query('DELETE FROM media_files WHERE id = $1 AND tenant_id = $2', [id, p.tenantId]);
       });
       await o.storage.remove(p.tenantId, id).catch(() => {});   // sisa (bila gagal) dibersihkan penyapu yatim

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased --- Blasting: mode CSV tanpa template (2026-12-31, ADR-070)
+
+-   Migrasi 0036 (`blast_campaigns.own_content`, `media_id`, `fallback_body`; batas minimal satu template dicabut untuk mode ini). `POST /blast/campaigns` menerima `content {media_id?, body?}` sebagai pengganti `template_ids`: media opsional dari Pustaka Media (satu untuk semua penerima), teks cadangan untuk baris CSV tanpa `pesan`; tanpa keduanya setiap penerima wajib punya teks sendiri (422 `EMPTY_CONTENT`); bersama `template_ids` 422 `CONTENT_CONFLICT`. Template pengaturan tersimpan tidak ikut. Start, jadwal, duplikat, dan ubah pengaturan bekerja seperti biasa (template tidak bisa ditambahkan ke kampanye mode CSV); media yang dipakai kampanye belum selesai tidak dapat dihapus (409 `MEDIA_IN_USE`). Wizard: pilihan sumber "Template + penerima" atau "Dari CSV" yang melewati langkah template dan penerima. Rilis: `backup-run.sh` sebelum `release.sh`. Tes: `blast-campaigns`.
+
 ## Unreleased --- Blasting: teks berbeda per penerima dari CSV (2026-12-31, ADR-070)
 
 -   Migrasi 0035 (`blast_recipients.message_body`, NULL = teks template). CSV boleh memuat kolom `pesan` (juga `message`, `teks`, `isi`, `caption`, `keterangan`): teks itu dikirim ke penerima barisnya, menggantikan teks template; media tetap satu untuk semua dari template kampanye (template MEDIA dari Pustaka Media), dan semua pengaturan kampanye berlaku sama. Sel kosong = pakai teks template; spintax `{a|b}` dan `{{name}}` tetap bekerja; pesan lebih dari 4096 karakter = baris tidak valid; ikut tersalin saat kampanye diduplikat. Wizard menerangkan kolom ini. Rilis: `backup-run.sh` sebelum `release.sh`. Tes: `blast-campaigns`.

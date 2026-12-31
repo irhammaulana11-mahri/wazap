@@ -731,6 +731,10 @@ export interface BlastCampaignItem {
   status: BlastCampaignStatus;
   session_ids: string[];
   template_ids: string[];
+  /** Mode CSV: isi pesan dari kampanye sendiri (template_ids kosong). */
+  own_content: boolean;
+  media_id: string | null;
+  fallback_body: string | null;
   sender_strategy: BlastSenderStrategy;
   delay_min_sec: number;
   delay_max_sec: number;
@@ -771,6 +775,7 @@ export interface CreateBlastCampaignBody {
   };
   session_ids?: string[];
   template_ids?: string[];
+  content?: { media_id?: string | null; body?: string | null };
   sender_strategy?: BlastSenderStrategy;
   delay_min_sec?: number;
   delay_max_sec?: number;

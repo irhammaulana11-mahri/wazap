@@ -213,3 +213,15 @@ test('BlastPage: query yang bergantung pada query lain dideklarasikan sesudahnya
   const stats = page.indexOf('const statsQuery = useQuery');
   assert.ok(detail > 0 && stats > detail, 'statsQuery memakai detailQuery, jadi harus ditulis sesudahnya');
 });
+
+test('wizard mode CSV: pilihan sumber, langkah CSV dan media opsional melewati template dan penerima, kirim content tanpa template', () => {
+  const page = read('pages/BlastPage.tsx');
+  const types = read('types/index.ts');
+  assert.match(page, /name="wiz-mode"/);
+  assert.match(page, /Berkas CSV & Media/);
+  assert.match(page, /content: \{ media_id: wizMediaId \|\| null, body: wizFallbackBody\.trim\(\) \|\| null \}/);
+  assert.match(page, /setWizardStep\(editingCampaign \|\| wizMode === 'csv' \? 4 : 3\)/);
+  assert.match(page, /wizardStep === 2 && wizMode === 'template'/);
+  assert.match(types, /own_content: boolean/);
+  assert.match(types, /content\?: \{ media_id\?: string \| null; body\?: string \| null \}/);
+});

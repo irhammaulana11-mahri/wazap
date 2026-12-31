@@ -631,3 +631,41 @@ test('CSV dengan kolom pesan: teks berbeda per penerima, media satu untuk semua 
   assert.equal(d.statusCode, 201, d.body);
   assert.deepEqual((await plat('SELECT message_body FROM blast_recipients WHERE campaign_id = $1 ORDER BY seq', [d.json().data.id])).map((r: any) => r.message_body), ['Halo {{name}}, tagihan Rp 100', null, '{Selamat pagi|Hai} {{name}}']);
 });
+
+test('kampanye mode CSV: tanpa template, media opsional dan teks cadangan langsung di kampanye; start, duplikat, patch, statistik, dan media terlindungi', { skip }, async () => {
+  await reset();
+  const a = await tenant(); const s1 = await session(a);
+  const mediaId = (await app.inject({ method: 'POST', url: `/api/v1/media?filename=brosur.png`, headers: { authorization: `Bearer ${a.tok}`, 'content-type': 'application/octet-stream' }, payload: PNG })).json().data.id;
+  const post = (o: Record<string, unknown>, rec: object = { csv: 'nomor,nama,pesan\n081111111111,Ani,"Halo {{name}}, tagihan 100"\n082222222222,Budi,\n' }) =>
+    call('POST', '/blast/campaigns', a.tok, { name: 'Mode CSV', session_ids: [s1], delay_min_sec: 10, delay_max_sec: 10, quiet_hours_enabled: false, recipients: rec, ...o });
+
+  // pengaturan tersimpan berisi template: mode CSV tidak boleh ikut memakainya
+  const tp = await tpl(a, 'Template pengaturan'); await call('PUT', '/blast/settings', a.tok, { session_ids: [s1], template_ids: [tp], sender_strategy: 'ROUND_ROBIN', delay_min_sec: 10, delay_max_sec: 10, max_per_session_per_day: 100, max_recipients_per_campaign: 1000, quiet_hours_enabled: false, send_window_start: '08:00', send_window_end: '20:00', timezone: 'Asia/Jakarta' });
+  assert.equal((await post({ content: { body: 'x' }, template_ids: [tp] })).json().error.code, 'CONTENT_CONFLICT');
+  assert.equal((await post({ content: {} }, { manual: '081111111111' })).json().error.code, 'EMPTY_CONTENT', 'ada penerima tanpa pesan, tanpa media, tanpa teks cadangan');
+  assert.equal((await post({ content: { media_id: '11111111-1111-4111-8111-111111111111' } })).statusCode, 422, 'media bukan milik workspace');
+
+  const r = await post({ content: { media_id: mediaId, body: 'Teks cadangan' } });
+  assert.equal(r.statusCode, 201, r.body);
+  const c = r.json().data;
+  assert.deepEqual([c.own_content, c.media_id, c.fallback_body, c.template_ids], [true, mediaId, 'Teks cadangan', []]);
+  assert.equal((await call('DELETE', `/media/${mediaId}`, a.tok)).json().error.code, 'MEDIA_IN_USE');
+  assert.equal((await call('PATCH', `/blast/campaigns/${c.id}`, a.tok, { name: 'Ganti nama' })).statusCode, 200);
+  assert.equal((await call('PATCH', `/blast/campaigns/${c.id}`, a.tok, { template_ids: [tp] })).statusCode, 422, 'kampanye mode CSV tidak memakai template');
+  const dup = await call('POST', `/blast/campaigns/${c.id}/duplicate`, a.tok);
+  assert.equal(dup.statusCode, 201, dup.body);
+  assert.deepEqual([dup.json().data.own_content, dup.json().data.media_id, dup.json().data.fallback_body], [true, mediaId, 'Teks cadangan']);
+
+  assert.equal((await start(a, c.id)).json().data.status, 'RUNNING');
+  for (let i = 0; i < 2; i++) { assert.equal(await dispatcher.runOnce(), 1); clock = new Date(clock.getTime() + 11_000); }
+  const q = await queue(c.id);
+  assert.deepEqual(q.map((x: any) => [x.message_type, x.payload.media_id, x.payload.caption]), [['image', mediaId, 'Halo Ani, tagihan 100'], ['image', mediaId, 'Teks cadangan']]);
+  assert.equal((await call('GET', `/blast/campaigns/${c.id}/stats`, a.tok)).statusCode, 200);
+  await reset();
+
+  // tanpa media: pesan teks biasa
+  const t = (await post({ content: { body: 'Cadangan teks' } })).json().data;
+  await start(a, t.id);
+  for (let i = 0; i < 2; i++) { assert.equal(await dispatcher.runOnce(), 1); clock = new Date(clock.getTime() + 11_000); }
+  assert.deepEqual((await queue(t.id)).map((x: any) => [x.message_type, x.payload.text]), [['text', 'Halo Ani, tagihan 100'], ['text', 'Cadangan teks']]);
+});

@@ -154,14 +154,18 @@ export function createBlastDispatcher(o: BlastDispatcherOpts) {
 
       const ready = (camp.session_ids as string[]).filter((sid) => underLimit.includes(sid) && (!state.sessions![sid]!.next_send_at || new Date(state.sessions![sid]!.next_send_at!) <= at));
       if (ready.length) {
-        const tpls = (await c.query(
+        // Mode CSV (own_content): satu "template" sintetis dari media dan teks cadangan kampanye; tanpa bobot dan tanpa jeda NO_ACTIVE_TEMPLATE.
+        const tpls = camp.own_content
+          ? [{ id: null, message_type: camp.media_id ? 'MEDIA' : 'TEXT', body: camp.fallback_body ?? null, media_id: camp.media_id ?? null,
+               media_kind: camp.media_id ? ((await c.query('SELECT kind FROM media_files WHERE id = $1 AND tenant_id = $2', [camp.media_id, camp.tenant_id])).rows[0]?.kind ?? null) : null }]
+          : (await c.query(
           `SELECT t.id, t.message_type, t.body, t.media_id, m.kind AS media_kind FROM blast_templates t LEFT JOIN media_files m ON m.id = t.media_id AND m.tenant_id = t.tenant_id
             WHERE t.tenant_id = $1 AND t.id = ANY($2::uuid[]) AND t.is_active ORDER BY t.created_at, t.id`, [camp.tenant_id, camp.template_ids])).rows;
         if (tpls.length === 0) { await pause(c, id, 'NO_ACTIVE_TEMPLATE'); return 1; }
         // Template berbobot 0 berarti "tidak dipakai": bila semua yang aktif berbobot 0 padahal ada yang berbobot lebih dari 0 (nonaktif/dihapus), jeda, jangan jatuh ke merata.
         const tw = (camp.template_weights ?? {}) as Record<string, number>;
         const wOf = (tid: string) => tw[tid] ?? 1;
-        if (tpls.every((t) => wOf(t.id as string) === 0) && (camp.template_ids as string[]).some((tid) => wOf(tid) > 0)) { await pause(c, id, 'NO_ACTIVE_TEMPLATE'); return 1; }
+        if (!camp.own_content && tpls.every((t) => wOf(t.id as string) === 0) && (camp.template_ids as string[]).some((tid) => wOf(tid) > 0)) { await pause(c, id, 'NO_ACTIVE_TEMPLATE'); return 1; }
 
         // urutan nomor pengirim: ROUND_ROBIN mulai dari rr_index, RANDOM diacak
         const order = [...ready];
@@ -174,7 +178,7 @@ export function createBlastDispatcher(o: BlastDispatcherOpts) {
         for (const sid of order) {
           const rec = (await c.query(`SELECT * FROM blast_recipients WHERE campaign_id = $1 AND status = 'PENDING' ORDER BY seq LIMIT 1 FOR UPDATE SKIP LOCKED`, [id])).rows[0];
           if (!rec) break;
-          const tpl = tpls.find((t) => t.id === pickWeighted(tpls.map((x) => x.id as string), (camp.template_weights ?? {}) as Record<string, number>, rnd))!;
+          const tpl = camp.own_content ? tpls[0]! : tpls.find((t) => t.id === pickWeighted(tpls.map((x) => x.id as string), (camp.template_weights ?? {}) as Record<string, number>, rnd))!;
           const r = await enqueue(principal, camp, rec, sid, tpl);
           if ('stop' in r) break;
           if ('skipSession' in r) continue;

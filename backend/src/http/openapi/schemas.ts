@@ -76,7 +76,7 @@ export const BlastTemplatePreview = named('BlastTemplatePreview', z.looseObject(
 export const BlastTestSend = named('BlastTestSend', z.looseObject({ job_id: Uuid, preview: str }));
 export const BlastOptout = named('BlastOptout', z.looseObject({ id: Uuid, phone: str, source: z.enum(['KEYWORD', 'MANUAL']), keyword: nl(str), created_at: Dt }));
 export const BlastCampaign = named('BlastCampaign', z.looseObject({
-  id: Uuid, name: str, status: z.enum(['DRAFT', 'SCHEDULED', 'RUNNING', 'PAUSED', 'COMPLETED', 'CANCELLED', 'FAILED']), session_ids: z.array(Uuid), template_ids: z.array(Uuid), template_weights: z.record(z.string(), int),
+  id: Uuid, name: str, status: z.enum(['DRAFT', 'SCHEDULED', 'RUNNING', 'PAUSED', 'COMPLETED', 'CANCELLED', 'FAILED']), session_ids: z.array(Uuid), template_ids: z.array(Uuid), own_content: z.boolean(), media_id: Uuid.nullable(), fallback_body: z.string().nullable(), template_weights: z.record(z.string(), int),
   sender_strategy: z.enum(['ROUND_ROBIN', 'RANDOM']), delay_min_sec: int, delay_max_sec: int, max_per_session_per_day: int, max_send_limit: int,
   quiet_hours_enabled: bool, send_window_start: str, send_window_end: str, timezone: str, total_recipients: int, queued_count: int, sent_count: int, failed_count: int, skipped_count: int,
   pause_reason: nl(str), scheduled_at: nl(Dt), optout_hint: nl(str), warmup_enabled: bool, warmup_start_per_day: int, warmup_step_per_day: int, in_send_window: bool, started_at: nl(Dt), completed_at: nl(Dt), created_at: Dt, updated_at: Dt,

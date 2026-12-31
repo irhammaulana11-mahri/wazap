@@ -357,6 +357,10 @@ export const BlastPage: React.FC = () => {
   const [wizWarmStep, setWizWarmStep] = useState(10);
   const [wizWeights, setWizWeights] = useState<Record<string, number>>({});
   const [wizError, setWizError] = useState('');
+  // Sumber isi pesan: template (bawaan) atau CSV (teks per penerima, media opsional langsung di kampanye)
+  const [wizMode, setWizMode] = useState<'template' | 'csv'>('template');
+  const [wizMediaId, setWizMediaId] = useState('');
+  const [wizFallbackBody, setWizFallbackBody] = useState('');
 
   // ==========================================
   // QUERIES
@@ -396,7 +400,7 @@ export const BlastPage: React.FC = () => {
   const mediaQuery = useQuery({
     queryKey: ['media-library', 1, 100],
     queryFn: () => api.listMedia(1, 100),
-    enabled: activeTab === 'templates' || templateModalOpen,
+    enabled: activeTab === 'templates' || templateModalOpen || (wizardOpen && wizMode === 'csv'),
   });
 
   const contactsQuery = useQuery({
@@ -942,6 +946,9 @@ export const BlastPage: React.FC = () => {
     setWizWarmStart(s?.warmup_start_per_day ?? 20);
     setWizWarmStep(s?.warmup_step_per_day ?? 10);
     setWizWeights({});
+    setWizMode('template');
+    setWizMediaId('');
+    setWizFallbackBody('');
     setWizError('');
     setWizardStep(1);
     setWizardOpen(true);
@@ -976,6 +983,9 @@ export const BlastPage: React.FC = () => {
     setWizWarmStart(c.warmup_start_per_day);
     setWizWarmStep(c.warmup_step_per_day);
     setWizWeights(c.template_weights ?? {});
+    setWizMode(c.own_content ? 'csv' : 'template');
+    setWizMediaId(c.media_id ?? '');
+    setWizFallbackBody(c.fallback_body ?? '');
     setWizError('');
     setWizardStep(1);
     setWizardOpen(true);
@@ -1011,6 +1021,24 @@ export const BlastPage: React.FC = () => {
     return Math.round((estimatedRecipientCount * avgDelay) / senderCount);
   }, [estimatedRecipientCount, wizDelayMin, wizDelayMax, wizSessionIds.length]);
 
+  const readCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    if (f.size > CSV_MAX_BYTES) {
+      setWizError('Berkas CSV terlalu besar (maksimal 700 KB).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setWizError('');
+      setWizCsvText(String(reader.result ?? ''));
+      setWizCsvName(f.name);
+    };
+    reader.onerror = () => setWizError('Berkas CSV tidak dapat dibaca.');
+    reader.readAsText(f);
+  };
+
   const goToStep2FromStep1 = () => {
     setWizError('');
     if (!wizName.trim() || wizName.trim().length > 120) {
@@ -1034,8 +1062,12 @@ export const BlastPage: React.FC = () => {
 
   const goToStep3FromStep2 = () => {
     setWizError('');
-    if (wizTemplateIds.length === 0) {
+    if (wizMode === 'template' && wizTemplateIds.length === 0) {
       setWizError('Pilih minimal 1 template pesan yang akan digunakan.');
+      return;
+    }
+    if (wizMode === 'csv' && !editingCampaign && !wizCsvText.trim()) {
+      setWizError('Pilih berkas CSV yang berisi nomor dan pesan.');
       return;
     }
     const check = validateSettingsForm({
@@ -1059,7 +1091,7 @@ export const BlastPage: React.FC = () => {
       return;
     }
     // Mode edit: penerima tidak diubah, langsung ke ringkasan (step 4)
-    setWizardStep(editingCampaign ? 4 : 3);
+    setWizardStep(editingCampaign || wizMode === 'csv' ? 4 : 3);
   };
 
   const goToStep4FromStep3 = () => {
@@ -1083,7 +1115,7 @@ export const BlastPage: React.FC = () => {
         body: {
           name: wizName.trim(),
           session_ids: wizSessionIds,
-          template_ids: wizTemplateIds,
+          ...(wizMode === 'template' ? { template_ids: wizTemplateIds, template_weights: weightsPayload() } : {}),
           sender_strategy: wizStrategy,
           delay_min_sec: wizDelayMin,
           delay_max_sec: wizDelayMax,
@@ -1095,7 +1127,6 @@ export const BlastPage: React.FC = () => {
           timezone: wizTimezone.trim(),
           optout_hint: wizOptoutHint.trim() || null,
           ...safeWarmup(wizWarmup, wizWarmStart, wizWarmStep),
-          template_weights: weightsPayload(),
         },
       });
       return;
@@ -1103,7 +1134,7 @@ export const BlastPage: React.FC = () => {
 
     const body: CreateBlastCampaignBody = {
       name: wizName.trim(),
-      recipients: {
+      recipients: wizMode === 'csv' ? { csv: wizCsvText.trim() } : {
         all_contacts: wizAllContacts || undefined,
         contacts:
           !wizAllContacts && wizSelectedPhones.length > 0
@@ -1121,7 +1152,9 @@ export const BlastPage: React.FC = () => {
         group_ids: wizGroupIds.length > 0 ? wizGroupIds : undefined,
       },
       session_ids: wizSessionIds,
-      template_ids: wizTemplateIds,
+      ...(wizMode === 'template'
+        ? { template_ids: wizTemplateIds, template_weights: weightsPayload() }
+        : { content: { media_id: wizMediaId || null, body: wizFallbackBody.trim() || null } }),
       sender_strategy: wizStrategy,
       delay_min_sec: wizDelayMin,
       delay_max_sec: wizDelayMax,
@@ -1133,7 +1166,6 @@ export const BlastPage: React.FC = () => {
       timezone: wizTimezone.trim(),
       optout_hint: wizOptoutHint.trim() || null,
       ...safeWarmup(wizWarmup, wizWarmStart, wizWarmStep),
-      template_weights: weightsPayload(),
     };
     createCampaignMutation.mutate(body);
   };
@@ -1153,7 +1185,13 @@ export const BlastPage: React.FC = () => {
   const wizardStepsMeta = editingCampaign
     ? [
         { step: 1 as const, label: 'Nama & Pengirim' },
-        { step: 2 as const, label: 'Template Pesan' },
+        { step: 2 as const, label: wizMode === 'csv' ? 'Berkas CSV & Media' : 'Template Pesan' },
+        { step: 4 as const, label: 'Ringkasan' },
+      ]
+    : wizMode === 'csv'
+    ? [
+        { step: 1 as const, label: 'Nama & Pengirim' },
+        { step: 2 as const, label: 'Berkas CSV & Media' },
         { step: 4 as const, label: 'Ringkasan' },
       ]
     : [
@@ -2494,7 +2532,9 @@ export const BlastPage: React.FC = () => {
                     {wizardStep === 1
                       ? 'Tentukan nama kampanye dan nomor pengirim'
                       : wizardStep === 2
-                      ? 'Pilih template pesan yang akan dikirim secara acak'
+                      ? wizMode === 'csv'
+                        ? 'Unggah CSV berisi nomor dan pesan, lalu pilih media bila perlu'
+                        : 'Pilih template pesan yang akan dikirim secara acak'
                       : wizardStep === 3
                       ? 'Pilih kontak WAZAP dan/atau tempel nomor manual'
                       : 'Tinjau ringkasan kampanye sebelum disimpan'}
@@ -2587,6 +2627,37 @@ export const BlastPage: React.FC = () => {
                     />
                   </div>
 
+                  {!editingCampaign && (
+                    <fieldset className="space-y-1.5">
+                      <legend className="text-xs font-bold text-slate-800 dark:text-slate-100 mb-1">Sumber isi pesan</legend>
+                      {([
+                        ['template', 'Template + penerima', 'Pilih template pesan, lalu kontak, grup, atau daftar nomor.'],
+                        ['csv', 'Dari CSV', 'Satu berkas CSV berisi nomor dan teks tiap penerima. Media opsional untuk semua.'],
+                      ] as const).map(([val, title, desc]) => (
+                        <label
+                          key={val}
+                          className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer text-xs ${
+                            wizMode === val
+                              ? 'border-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30 dark:border-emerald-700'
+                              : 'border-slate-200 dark:border-slate-800'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="wiz-mode"
+                            checked={wizMode === val}
+                            onChange={() => setWizMode(val)}
+                            className="mt-0.5 text-emerald-600"
+                          />
+                          <span className="min-w-0">
+                            <span className="font-bold text-slate-900 dark:text-white block">{title}</span>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">{desc}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
+
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-xs font-bold text-slate-800 dark:text-slate-100">
@@ -2669,7 +2740,7 @@ export const BlastPage: React.FC = () => {
               )}
 
               {/* LANGKAH 2: HANYA PILIH TEMPLATE PESAN (DENGAN SEARCH & CTA TAMBAH TEMPLATE) */}
-              {wizardStep === 2 && (
+              {wizardStep === 2 && wizMode === 'template' && (
                 <div className="space-y-3">
                   {activeTemplates.length === 0 ? (
                     <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/50 text-center space-y-3">
@@ -2801,6 +2872,84 @@ export const BlastPage: React.FC = () => {
                 </div>
               )}
 
+              {wizardStep === 2 && wizMode === 'csv' && (
+                <div className="space-y-4">
+                  {!editingCampaign ? (
+                    <div className="space-y-1.5">
+                      <label htmlFor="wiz-csv-main" className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
+                        Berkas CSV (nomor, nama, pesan)
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          id="wiz-csv-main"
+                          type="file"
+                          accept=".csv,text/csv,text/plain"
+                          onChange={readCsvFile}
+                          className="text-xs text-slate-700 dark:text-slate-300 file:mr-2 file:px-3 file:py-1.5 file:rounded-lg file:border file:border-slate-200 dark:file:border-slate-700 file:bg-white dark:file:bg-slate-900 file:text-xs file:font-semibold"
+                        />
+                        {wizCsvName && (
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            {wizCsvName} (±{countCsvRows(wizCsvText)} baris)
+                            <button
+                              type="button"
+                              aria-label="Hapus berkas CSV"
+                              onClick={() => { setWizCsvText(''); setWizCsvName(''); }}
+                              className="p-0.5 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Kolom <code className="font-mono">nomor</code>, <code className="font-mono">nama</code> (opsional), dan <code className="font-mono">pesan</code> (teks untuk penerima di baris itu). Header dan pemisah dikenali otomatis. Variasi <code className="font-mono">{'{a|b}'}</code> dan <code className="font-mono">{'{{name}}'}</code> tetap berlaku di dalam pesan.
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                      Kampanye mode CSV: penerima dan teks per penerima tidak dapat diubah. Buat kampanye baru atau duplikat untuk mengganti isi.
+                    </p>
+                  )}
+                  <div className="space-y-1">
+                    <label htmlFor="wiz-media" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Media untuk semua penerima (opsional)
+                    </label>
+                    <select
+                      id="wiz-media"
+                      value={wizMediaId}
+                      disabled={!!editingCampaign}
+                      onChange={(e) => setWizMediaId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white disabled:opacity-60"
+                    >
+                      <option value="">Tanpa media (hanya teks)</option>
+                      {mediaItems.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          [{m.kind}] {m.filename}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Media dikirim ke semua penerima, dan teks dari kolom pesan menjadi keterangannya. Berkas dipilih dari Pustaka Media.
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="wiz-fallback" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Teks cadangan (opsional)
+                    </label>
+                    <textarea
+                      id="wiz-fallback"
+                      rows={3}
+                      maxLength={4096}
+                      value={wizFallbackBody}
+                      disabled={!!editingCampaign}
+                      onChange={(e) => setWizFallbackBody(e.target.value)}
+                      placeholder="Dipakai untuk baris yang kolom pesannya kosong"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white disabled:opacity-60"
+                    />
+                  </div>
+                </div>
+              )}
+
               {wizardStep === 2 && (
                 <div className="space-y-1 mt-4">
                   <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -2818,7 +2967,7 @@ export const BlastPage: React.FC = () => {
                 </div>
               )}
 
-              {wizardStep === 2 && wizTemplateIds.length > 1 && (
+              {wizardStep === 2 && wizMode === 'template' && wizTemplateIds.length > 1 && (
                 <div className="space-y-2 mt-4 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
                   <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
                     Bobot template (uji A/B, opsional)
@@ -3118,23 +3267,7 @@ export const BlastPage: React.FC = () => {
                         id="wiz-csv"
                         type="file"
                         accept=".csv,text/csv,text/plain"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          e.target.value = '';
-                          if (!f) return;
-                          if (f.size > CSV_MAX_BYTES) {
-                            setWizError('Berkas CSV terlalu besar (maksimal 700 KB).');
-                            return;
-                          }
-                          const reader = new FileReader();
-                          reader.onload = () => {
-                            setWizError('');
-                            setWizCsvText(String(reader.result ?? ''));
-                            setWizCsvName(f.name);
-                          };
-                          reader.onerror = () => setWizError('Berkas CSV tidak dapat dibaca.');
-                          reader.readAsText(f);
-                        }}
+                        onChange={readCsvFile}
                         className="text-xs text-slate-700 dark:text-slate-300 file:mr-2 file:px-3 file:py-1.5 file:rounded-lg file:border file:border-slate-200 dark:file:border-slate-700 file:bg-white dark:file:bg-slate-900 file:text-xs file:font-semibold"
                       />
                       {wizCsvName && (
@@ -3175,9 +3308,11 @@ export const BlastPage: React.FC = () => {
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500 dark:text-slate-400">Template Acak</span>
-                      <span className="font-bold text-slate-900 dark:text-white text-right">
-                        {wizTemplateIds.length} template
+                      <span className="text-slate-500 dark:text-slate-400">{wizMode === 'csv' ? 'Isi Pesan' : 'Template Acak'}</span>
+                      <span className="font-bold text-slate-900 dark:text-white text-right break-words min-w-0">
+                        {wizMode === 'csv'
+                          ? `CSV per penerima • ${wizMediaId ? `media: ${mediaItems.find((m) => m.id === wizMediaId)?.filename ?? 'terpilih'}` : 'tanpa media'}`
+                          : `${wizTemplateIds.length} template`}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
@@ -3266,7 +3401,7 @@ export const BlastPage: React.FC = () => {
                   type="button"
                   onClick={() =>
                     setWizardStep((s) =>
-                      s === 4 ? (editingCampaign ? 2 : 3) : s === 3 ? 2 : 1
+                      s === 4 ? (editingCampaign || wizMode === 'csv' ? 2 : 3) : s === 3 ? 2 : 1
                     )
                   }
                   className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer"

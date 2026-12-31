@@ -233,3 +233,7 @@ Tabel `blast_sender_days (tenant_id, session_id, day date, sent int)`, PRIMARY K
 ## 0035_blast_recipient_message (2026-12-31, ADR-070)
 
 Kolom `blast_recipients.message_body text` (NULL, CHECK 1-4096 karakter): teks pesan khusus penerima dari kolom `pesan` pada impor CSV. NULL = dispatcher memakai teks template; media selalu dari template kampanye. Aman pada data yang ada (semua NULL). Rilis: jalankan `backup-run.sh` sebelum `release.sh`.
+
+## 0036_blast_own_content (2026-12-31, ADR-070)
+
+`blast_campaigns`: cek `template_ids` minimal satu dicabut; kolom baru `own_content boolean NOT NULL DEFAULT false`, `media_id uuid` (FK `media_files` ON DELETE SET NULL), `fallback_body text` (1-4096). CHECK baru: mode CSV (`own_content`) = `template_ids` kosong; mode template = minimal satu template tanpa `media_id`/`fallback_body`. Data lama semuanya `own_content = false`, jadi aman. Rilis: jalankan `backup-run.sh` sebelum `release.sh`.

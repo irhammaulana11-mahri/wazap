@@ -7520,7 +7520,7 @@
           "Blasting"
         ],
         "summary": "Buat kampanye (DRAFT) dengan penerima dari kontak tersimpan dan/atau nomor tempel; pengaturan tersimpan menjadi snapshot",
-        "description": "recipients: all_contacts (opsional `filter` {source: chat|group, active_within_days 1-365: pernah membalas}), contacts (nomor), manual (satu per baris: \"nomor\" atau \"nomor,nama\"), csv (string maks 800.000 karakter; header dan pemisah dikenali; kolom opsional `pesan`/`message`/`teks`/`caption` = teks khusus penerima, maks 4096 karakter, menggantikan teks template sementara media tetap dari template kampanye; sel kosong = pakai teks template; spintax dan {{name}} tetap berlaku), group_ids (maks 50 grup aktif). Hasil impor di `import` (accepted, duplicates, invalid, skipped_lid_only, over_limit, opted_out, groups_skipped). Opsional: warmup_*, template_weights (id template ke 0-100), optout_hint. 422 NO_RECIPIENTS / NO_SENDER_SESSION / NO_TEMPLATE / SESSION_NOT_FOUND / TEMPLATE_NOT_FOUND / INVALID_TEMPLATE_WEIGHT.",
+        "description": "recipients: all_contacts (opsional `filter` {source: chat|group, active_within_days 1-365: pernah membalas}), contacts (nomor), manual (satu per baris: \"nomor\" atau \"nomor,nama\"), csv (string maks 800.000 karakter; header dan pemisah dikenali; kolom opsional `pesan`/`message`/`teks`/`caption` = teks khusus penerima, maks 4096 karakter, menggantikan teks template sementara media tetap dari template kampanye; sel kosong = pakai teks template; spintax dan {{name}} tetap berlaku), group_ids (maks 50 grup aktif). Hasil impor di `import` (accepted, duplicates, invalid, skipped_lid_only, over_limit, opted_out, groups_skipped). Mode CSV: kirim `content` {media_id?, body?} sebagai pengganti template_ids (bersama keduanya 422 CONTENT_CONFLICT); media opsional dari Pustaka Media, body = teks cadangan untuk penerima tanpa teks sendiri; tanpa media dan tanpa teks cadangan, setiap penerima wajib punya teks sendiri (422 EMPTY_CONTENT); 422 MEDIA_NOT_FOUND. Kampanye mode CSV: own_content true, template_ids kosong. Opsional: warmup_*, template_weights (id template ke 0-100), optout_hint. 422 NO_RECIPIENTS / NO_SENDER_SESSION / NO_TEMPLATE / SESSION_NOT_FOUND / TEMPLATE_NOT_FOUND / INVALID_TEMPLATE_WEIGHT.",
         "security": [
           {
             "bearerAuth": []
@@ -7595,6 +7595,34 @@
                           "type": "string",
                           "format": "uuid"
                         }
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "content": {
+                    "type": "object",
+                    "properties": {
+                      "media_id": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "body": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 4096
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -7751,6 +7779,26 @@
                             "type": "string",
                             "format": "uuid"
                           }
+                        },
+                        "own_content": {
+                          "type": "boolean"
+                        },
+                        "media_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "fallback_body": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "template_weights": {
                           "type": "object",
@@ -7953,6 +8001,9 @@
                         "status",
                         "session_ids",
                         "template_ids",
+                        "own_content",
+                        "media_id",
+                        "fallback_body",
                         "template_weights",
                         "sender_strategy",
                         "delay_min_sec",
@@ -18703,6 +18754,26 @@
               "format": "uuid"
             }
           },
+          "own_content": {
+            "type": "boolean"
+          },
+          "media_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fallback_body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "template_weights": {
             "type": "object",
             "propertyNames": {
@@ -18854,6 +18925,9 @@
           "status",
           "session_ids",
           "template_ids",
+          "own_content",
+          "media_id",
+          "fallback_body",
           "template_weights",
           "sender_strategy",
           "delay_min_sec",

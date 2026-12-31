@@ -29,6 +29,7 @@ const CampaignCreate = z.strictObject({
     filter: z.strictObject({ source: z.enum(['chat', 'group']).optional(), active_within_days: z.number().int().min(1).max(365).optional() }).optional(),
     group_ids: z.array(z.uuid()).max(50).optional(),
   }).refine((v) => !v.filter || v.all_contacts === true, { message: 'filter hanya berlaku bersama all_contacts', path: ['filter'] }),
+  content: z.strictObject({ media_id: z.uuid().nullish(), body: z.string().max(4096).nullish() }).optional(),
   ...Cfg,
 });
 const CampaignPatchSchema = z.strictObject({ name: Name.optional(), ...Cfg })

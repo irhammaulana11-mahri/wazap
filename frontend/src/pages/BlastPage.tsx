@@ -49,6 +49,8 @@ import {
   Send,
   Download,
 } from 'lucide-react';
+import { CsvContentStep } from '../components/blast/CsvContentStep';
+import { previewCsv } from '../utils/csvPreview';
 import { OptoutTab } from '../components/blast/OptoutTab';
 import { ScheduleModal } from '../components/blast/ScheduleModal';
 import { TestSendModal } from '../components/blast/TestSendModal';
@@ -1039,10 +1041,7 @@ export const BlastPage: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  const readCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = '';
-    if (!f) return;
+  const loadCsvFile = (f: File) => {
     if (f.size > CSV_MAX_BYTES) {
       setWizError('Berkas CSV terlalu besar (maksimal 700 KB).');
       return;
@@ -1056,6 +1055,22 @@ export const BlastPage: React.FC = () => {
     reader.onerror = () => setWizError('Berkas CSV tidak dapat dibaca.');
     reader.readAsText(f);
   };
+
+  const readCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (f) loadCsvFile(f);
+  };
+
+  const csvPreview = useMemo(() => previewCsv(wizCsvText), [wizCsvText]);
+  const csvBlocker: string | null =
+    wizMode !== 'csv' || editingCampaign || !wizCsvText.trim()
+      ? null
+      : csvPreview.valid === 0
+      ? 'Tidak ada nomor yang sah di berkas ini. Periksa kolom nomor (mis. 081234567890) dan coba lagi.'
+      : csvPreview.noMessage > 0 && !wizMediaId && !wizFallbackBody.trim()
+      ? `${csvPreview.noMessage} baris belum punya pesan. Isi teks cadangan, pilih media, atau lengkapi kolom pesan di CSV.`
+      : null;
 
   const goToStep2FromStep1 = () => {
     setWizError('');
@@ -1086,6 +1101,10 @@ export const BlastPage: React.FC = () => {
     }
     if (wizMode === 'csv' && !editingCampaign && !wizCsvText.trim()) {
       setWizError('Pilih berkas CSV yang berisi nomor dan pesan.');
+      return;
+    }
+    if (csvBlocker) {
+      setWizError(csvBlocker);
       return;
     }
     const check = validateSettingsForm({
@@ -1218,6 +1237,65 @@ export const BlastPage: React.FC = () => {
         { step: 3 as const, label: 'Penerima' },
         { step: 4 as const, label: 'Ringkasan' },
       ];
+
+  const noteBlock = (
+<div className="space-y-1 mt-4">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Catatan di akhir pesan (opsional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={200}
+                    aria-label="Catatan di akhir pesan"
+                    value={wizOptoutHint}
+                    onChange={(e) => setWizOptoutHint(e.target.value)}
+                    placeholder="Balas STOP untuk berhenti menerima pesan"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                  />
+                </div>
+  );
+
+  const warmBlock = (
+<div className="space-y-2 mt-4 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={wizWarmup}
+                      onChange={(e) => setWizWarmup(e.target.checked)}
+                      className="rounded border-slate-300 text-emerald-600"
+                    />
+                    Pemanasan nomor pengirim (warm-up)
+                  </label>
+                  {wizWarmup && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label htmlFor="wiz-warm-start" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Pesan hari pertama</label>
+                        <input
+                          id="wiz-warm-start"
+                          type="number"
+                          min={1}
+                          max={1000}
+                          value={wizWarmStart}
+                          onChange={(e) => setWizWarmStart(Number(e.target.value))}
+                          className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="wiz-warm-step" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Tambah per hari</label>
+                        <input
+                          id="wiz-warm-step"
+                          type="number"
+                          min={1}
+                          max={500}
+                          value={wizWarmStep}
+                          onChange={(e) => setWizWarmStep(Number(e.target.value))}
+                          className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -2891,107 +2969,30 @@ export const BlastPage: React.FC = () => {
               )}
 
               {wizardStep === 2 && wizMode === 'csv' && (
-                <div className="space-y-4">
-                  {!editingCampaign ? (
-                    <div className="space-y-1.5">
-                      <label htmlFor="wiz-csv-main" className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
-                        Berkas CSV (nomor, nama, pesan)
-                      </label>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          id="wiz-csv-main"
-                          type="file"
-                          accept=".csv,text/csv,text/plain"
-                          onChange={readCsvFile}
-                          className="text-xs text-slate-700 dark:text-slate-300 file:mr-2 file:px-3 file:py-1.5 file:rounded-lg file:border file:border-slate-200 dark:file:border-slate-700 file:bg-white dark:file:bg-slate-900 file:text-xs file:font-semibold"
-                        />
-                        {wizCsvName && (
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                            {wizCsvName} (±{countCsvRows(wizCsvText)} baris)
-                            <button
-                              type="button"
-                              aria-label="Hapus berkas CSV"
-                              onClick={() => { setWizCsvText(''); setWizCsvName(''); }}
-                              className="p-0.5 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={downloadCsvTemplate}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 underline cursor-pointer"
-                      >
-                        <Download className="w-3 h-3" />
-                        Unduh contoh CSV
-                      </button>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Kolom <code className="font-mono">nomor</code>, <code className="font-mono">nama</code> (opsional), dan <code className="font-mono">pesan</code> (teks untuk penerima di baris itu). Header dan pemisah dikenali otomatis. Variasi <code className="font-mono">{'{a|b}'}</code> dan <code className="font-mono">{'{{name}}'}</code> tetap berlaku di dalam pesan.
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-                      Kampanye mode CSV: penerima dan teks per penerima tidak dapat diubah. Buat kampanye baru atau duplikat untuk mengganti isi.
-                    </p>
-                  )}
-                  <div className="space-y-1">
-                    <label htmlFor="wiz-media" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Media untuk semua penerima (opsional)
-                    </label>
-                    <select
-                      id="wiz-media"
-                      value={wizMediaId}
-                      disabled={!!editingCampaign}
-                      onChange={(e) => setWizMediaId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white disabled:opacity-60"
-                    >
-                      <option value="">Tanpa media (hanya teks)</option>
-                      {mediaItems.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          [{m.kind}] {m.filename}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Media dikirim ke semua penerima, dan teks dari kolom pesan menjadi keterangannya. Berkas dipilih dari Pustaka Media.
-                    </p>
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="wiz-fallback" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Teks cadangan (opsional)
-                    </label>
-                    <textarea
-                      id="wiz-fallback"
-                      rows={3}
-                      maxLength={4096}
-                      value={wizFallbackBody}
-                      disabled={!!editingCampaign}
-                      onChange={(e) => setWizFallbackBody(e.target.value)}
-                      placeholder="Dipakai untuk baris yang kolom pesannya kosong"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white disabled:opacity-60"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {wizardStep === 2 && (
-                <div className="space-y-1 mt-4">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Catatan di akhir pesan (opsional)
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={200}
-                    aria-label="Catatan di akhir pesan"
-                    value={wizOptoutHint}
-                    onChange={(e) => setWizOptoutHint(e.target.value)}
-                    placeholder="Balas STOP untuk berhenti menerima pesan"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                <div className="space-y-3">
+                  <CsvContentStep
+                    editing={!!editingCampaign}
+                    csvName={wizCsvName}
+                    csvText={wizCsvText}
+                    preview={csvPreview}
+                    onFile={loadCsvFile}
+                    onClear={() => { setWizCsvText(''); setWizCsvName(''); }}
+                    onDownloadTemplate={downloadCsvTemplate}
+                    mediaId={wizMediaId}
+                    onMediaId={setWizMediaId}
+                    mediaItems={mediaItems}
+                    fallbackBody={wizFallbackBody}
+                    onFallbackBody={setWizFallbackBody}
+                    blocker={csvBlocker}
                   />
+                  <details className="rounded-2xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5">
+                    <summary className="text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer">Pengaturan tambahan (catatan di akhir pesan, warm-up)</summary>
+                    {noteBlock}
+                    {warmBlock}
+                  </details>
                 </div>
               )}
+              {wizardStep === 2 && wizMode === 'template' && noteBlock}
 
               {wizardStep === 2 && wizMode === 'template' && wizTemplateIds.length > 1 && (
                 <div className="space-y-2 mt-4 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -3029,47 +3030,7 @@ export const BlastPage: React.FC = () => {
                 </div>
               )}
 
-              {wizardStep === 2 && (
-                <div className="space-y-2 mt-4 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={wizWarmup}
-                      onChange={(e) => setWizWarmup(e.target.checked)}
-                      className="rounded border-slate-300 text-emerald-600"
-                    />
-                    Pemanasan nomor pengirim (warm-up)
-                  </label>
-                  {wizWarmup && (
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="space-y-1">
-                        <label htmlFor="wiz-warm-start" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Pesan hari pertama</label>
-                        <input
-                          id="wiz-warm-start"
-                          type="number"
-                          min={1}
-                          max={1000}
-                          value={wizWarmStart}
-                          onChange={(e) => setWizWarmStart(Number(e.target.value))}
-                          className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label htmlFor="wiz-warm-step" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Tambah per hari</label>
-                        <input
-                          id="wiz-warm-step"
-                          type="number"
-                          min={1}
-                          max={500}
-                          value={wizWarmStep}
-                          onChange={(e) => setWizWarmStep(Number(e.target.value))}
-                          className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+              {wizardStep === 2 && wizMode === 'template' && warmBlock}
 
               {/* LANGKAH 3: PILIH PENERIMA (KONTAK WAZAP + NOMOR MANUAL) */}
               {wizardStep === 3 && !editingCampaign && (

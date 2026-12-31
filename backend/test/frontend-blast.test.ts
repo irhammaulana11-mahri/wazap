@@ -228,7 +228,19 @@ test('wizard mode CSV: pilihan sumber, langkah CSV dan media opsional melewati t
 
 test('wizard: tombol Unduh contoh CSV di langkah CSV dan di sumber CSV, berisi header nomor,nama,pesan', () => {
   const page = read('pages/BlastPage.tsx');
-  assert.equal((page.match(/Unduh contoh CSV/g) ?? []).length, 2);
+  assert.equal((page.match(/Unduh contoh CSV/g) ?? []).length + (read('components/blast/CsvContentStep.tsx').match(/Unduh contoh CSV/g) ?? []).length, 2);
   assert.match(page, /\['nomor', 'nama', 'pesan'\]/);
   assert.match(page, /contoh-blasting\.csv/);
+});
+
+test('langkah CSV: kartu bernomor, kotak unggah, pratinjau, peringatan penahan, pengaturan tambahan dilipat', () => {
+  const page = read('pages/BlastPage.tsx');
+  const step = read('components/blast/CsvContentStep.tsx');
+  assert.match(page, /<CsvContentStep/);
+  assert.match(page, /previewCsv\(wizCsvText\)/);
+  assert.match(page, /Pengaturan tambahan/);
+  assert.match(page, /if \(csvBlocker\) \{/);
+  for (const t of ['Data penerima', 'Media untuk semua penerima', 'Teks cadangan', 'Tarik berkas CSV ke sini', 'Unduh contoh CSV', 'Sisipkan', 'nomor sah']) assert.ok(step.includes(t), t);
+  assert.match(step, /onDrop=/);
+  assert.match(step, /role="alert"/);
 });

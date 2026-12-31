@@ -101,8 +101,10 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
         // ---- kumpulkan penerima (urutan = urutan kirim; yang pertama menang) ----
         const found = new Map<string, string | null>();
         const imp = { accepted: 0, duplicates: 0, invalid: 0, skipped_lid_only: 0, over_limit: 0, opted_out: 0, groups_skipped: 0 };
-        const add = (phone: string, name: string | null) => {
+        const messages = new Map<string, string>(); // teks per penerima dari kolom `pesan` CSV (yang pertama menang)
+        const add = (phone: string, name: string | null, message?: string | null) => {
           if (found.has(phone)) { imp.duplicates++; if (!found.get(phone) && name) found.set(phone, name); } else found.set(phone, name);
+          if (message && !messages.has(phone)) messages.set(phone, message);
         };
         const r = i.recipients;
         if (r.all_contacts) {
@@ -131,7 +133,7 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
           }
         }
         for (const raw of r.contacts ?? []) { const p = normalizePhone(raw); if (p) add(p, null); else imp.invalid++; }
-        if (r.csv) { const m = parseCsv(r.csv); imp.invalid += m.invalid; for (const x of m.items) add(x.phone, x.name); }
+        if (r.csv) { const m = parseCsv(r.csv); imp.invalid += m.invalid; for (const x of m.items) add(x.phone, x.name, x.message); }
         if (r.manual) { const m = parseManual(r.manual); imp.invalid += m.invalid; for (const x of m.items) add(x.phone, x.name); }
         // nama kontak tersimpan untuk nomor yang belum bernama
         const nameless = [...found].filter(([, n]) => !n).map(([p]) => p);
@@ -160,8 +162,8 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
           [a.tenantId, i.name, cfg.session_ids, cfg.template_ids, cfg.sender_strategy, cfg.delay_min_sec, cfg.delay_max_sec, cfg.max_per_session_per_day, cfg.max_send_limit,
            cfg.quiet_hours_enabled, cfg.send_window_start, cfg.send_window_end, cfg.timezone, imp.accepted, a.userId ?? null, optoutHint, wu.enabled, wu.start, wu.step, JSON.stringify(weights)])).rows[0];
         await c.query(
-          `INSERT INTO blast_recipients (tenant_id, campaign_id, phone, contact_name) SELECT $1, $2, t.p, t.n FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS t(p, n, o) ORDER BY t.o`,
-          [a.tenantId, camp.id, list.map(([p]) => p), list.map(([, n]) => (n ? n.slice(0, 120) : null))]);
+          `INSERT INTO blast_recipients (tenant_id, campaign_id, phone, contact_name, message_body) SELECT $1, $2, t.p, t.n, t.m FROM unnest($3::text[], $4::text[], $5::text[]) WITH ORDINALITY AS t(p, n, m, o) ORDER BY t.o`,
+          [a.tenantId, camp.id, list.map(([p]) => p), list.map(([, n]) => (n ? n.slice(0, 120) : null)), list.map(([p]) => messages.get(p) ?? null)]);
         await auditBlast(c, a, 'blast.campaign_created', 'blast_campaign', camp.id, { name: i.name, recipients: imp.accepted, sessions: cfg.session_ids.length, templates: cfg.template_ids.length });
         return { ...campaignView(camp, now()), import: imp };
       });
@@ -425,8 +427,8 @@ export function createCampaignService(db: GatewayDb, o: { now?: () => Date } = {
            r.quiet_hours_enabled, r.send_window_start, r.send_window_end, r.timezone, a.userId ?? null, r.optout_hint ?? null, r.warmup_enabled, r.warmup_start_per_day, r.warmup_step_per_day,
            JSON.stringify(Object.fromEntries(Object.entries((r.template_weights ?? {}) as Record<string, number>).filter(([k]) => templateIds.includes(k))))])).rows[0];
         await c.query(
-          `INSERT INTO blast_recipients (tenant_id, campaign_id, phone, contact_name)
-           SELECT tenant_id, $2, phone, contact_name FROM blast_recipients WHERE campaign_id = $1 AND tenant_id = $3 ORDER BY seq`, [id, camp.id, a.tenantId]);
+          `INSERT INTO blast_recipients (tenant_id, campaign_id, phone, contact_name, message_body)
+           SELECT tenant_id, $2, phone, contact_name, message_body FROM blast_recipients WHERE campaign_id = $1 AND tenant_id = $3 ORDER BY seq`, [id, camp.id, a.tenantId]);
         const total = (await c.query('UPDATE blast_campaigns SET total_recipients = (SELECT count(*)::int FROM blast_recipients WHERE campaign_id = $1) WHERE id = $1 RETURNING *', [camp.id])).rows[0];
         await auditBlast(c, a, 'blast.campaign_duplicated', 'blast_campaign', camp.id, { name, source_campaign_id: id, recipients: total.total_recipients });
         return campaignView(total, now());

@@ -7520,7 +7520,7 @@
           "Blasting"
         ],
         "summary": "Buat kampanye (DRAFT) dengan penerima dari kontak tersimpan dan/atau nomor tempel; pengaturan tersimpan menjadi snapshot",
-        "description": "recipients: all_contacts (opsional `filter` {source: chat|group, active_within_days 1-365: pernah membalas}), contacts (nomor), manual (satu per baris: \"nomor\" atau \"nomor,nama\"), csv (string maks 800.000 karakter; header dan pemisah dikenali), group_ids (maks 50 grup aktif). Hasil impor di `import` (accepted, duplicates, invalid, skipped_lid_only, over_limit, opted_out, groups_skipped). Opsional: warmup_*, template_weights (id template ke 0-100), optout_hint. 422 NO_RECIPIENTS / NO_SENDER_SESSION / NO_TEMPLATE / SESSION_NOT_FOUND / TEMPLATE_NOT_FOUND / INVALID_TEMPLATE_WEIGHT.",
+        "description": "recipients: all_contacts (opsional `filter` {source: chat|group, active_within_days 1-365: pernah membalas}), contacts (nomor), manual (satu per baris: \"nomor\" atau \"nomor,nama\"), csv (string maks 800.000 karakter; header dan pemisah dikenali; kolom opsional `pesan`/`message`/`teks`/`caption` = teks khusus penerima, maks 4096 karakter, menggantikan teks template sementara media tetap dari template kampanye; sel kosong = pakai teks template; spintax dan {{name}} tetap berlaku), group_ids (maks 50 grup aktif). Hasil impor di `import` (accepted, duplicates, invalid, skipped_lid_only, over_limit, opted_out, groups_skipped). Opsional: warmup_*, template_weights (id template ke 0-100), optout_hint. 422 NO_RECIPIENTS / NO_SENDER_SESSION / NO_TEMPLATE / SESSION_NOT_FOUND / TEMPLATE_NOT_FOUND / INVALID_TEMPLATE_WEIGHT.",
         "security": [
           {
             "bearerAuth": []

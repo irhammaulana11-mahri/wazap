@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased --- Blasting: teks berbeda per penerima dari CSV (2026-12-31, ADR-070)
+
+-   Migrasi 0035 (`blast_recipients.message_body`, NULL = teks template). CSV boleh memuat kolom `pesan` (juga `message`, `teks`, `isi`, `caption`, `keterangan`): teks itu dikirim ke penerima barisnya, menggantikan teks template; media tetap satu untuk semua dari template kampanye (template MEDIA dari Pustaka Media), dan semua pengaturan kampanye berlaku sama. Sel kosong = pakai teks template; spintax `{a|b}` dan `{{name}}` tetap bekerja; pesan lebih dari 4096 karakter = baris tidak valid; ikut tersalin saat kampanye diduplikat. Wizard menerangkan kolom ini. Rilis: `backup-run.sh` sebelum `release.sh`. Tes: `blast-campaigns`.
+
 ## Unreleased --- Blasting lanjutan, Rilis F: temuan Minor ulasan akhir M1-M19 (2026-12-28, ADR-070)
 
 -   Tanpa migrasi. Backend: kirim uji dikunci per workspace dan audit dicatat sebelum kirim (batas 5 per 10 menit tidak bisa ditembus serentak); statistik "berhenti" hanya dalam jendela 72 jam; filter "aktif N hari" = pernah membalas (kiriman keluar tidak dihitung); impor CSV mengenali header lokal ("Nomor WhatsApp", "No. HP", "Phone Number"), kutip tak ditutup dihitung tidak valid, baris CR saja dibaca, nomor `...0.0` dinormalkan; template teks yang bisa menghasilkan pesan kosong ditolak 422 `SPINTAX_EMPTY`; zona waktu berbentuk offset ditolak; kunci bobot UUID huruf besar dinormalkan.

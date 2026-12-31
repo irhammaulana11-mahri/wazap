@@ -229,3 +229,7 @@ Tabel `blast_optouts` (RLS ENABLE+FORCE; `tenant_id`, `phone`, `source` KEYWORD/
 ## 0034_blast_sender_days (2026-12-28, ADR-070)
 
 Tabel `blast_sender_days (tenant_id, session_id, day date, sent int)`, PRIMARY KEY `(tenant_id, session_id, day)`, FK komposit ke `wa_sessions` (ON DELETE CASCADE), RLS ENABLE+FORCE. Terisi dari `blast_recipients` yang berstatus QUEUED/SENT dikelompokkan per nomor pengirim dan hari kalender zona kampanye. Dispatcher menambah hitungan saat pesan diantre; warm-up membaca hari pertama dan hitungan hari ini dari sini, sehingga menghapus kampanye atau kirim ulang tidak mereset riwayat. Aman pada data yang ada. Rilis: jalankan `backup-run.sh` sebelum `release.sh`.
+
+## 0035_blast_recipient_message (2026-12-31, ADR-070)
+
+Kolom `blast_recipients.message_body text` (NULL, CHECK 1-4096 karakter): teks pesan khusus penerima dari kolom `pesan` pada impor CSV. NULL = dispatcher memakai teks template; media selalu dari template kampanye. Aman pada data yang ada (semua NULL). Rilis: jalankan `backup-run.sh` sebelum `release.sh`.

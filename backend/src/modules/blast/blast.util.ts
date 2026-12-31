@@ -29,7 +29,7 @@ export function normalizePhone(raw: string): string | null {
   return /^[1-9]\d{7,14}$/.test(d) ? d : null;
 }
 
-export interface ParsedRecipient { phone: string; name: string | null }
+export interface ParsedRecipient { phone: string; name: string | null; /** Teks pesan khusus penerima ini (kolom `pesan` CSV); null = pakai teks template. */ message?: string | null }
 
 /**
  * Teks tempel -> penerima. Satu penerima per baris: `nomor` atau `nomor,nama` (pemisah nama: koma, titik koma, tab). Baris berisi beberapa
@@ -93,9 +93,10 @@ export interface ComposeOpts {
 }
 
 /** Satu-satunya tempat isi pesan blasting disusun (dispatcher dan kirim uji memakai fungsi ini). */
-export function composeMessage(tpl: { body: string | null }, rec: { contact_name: string | null; phone: string }, o: ComposeOpts = {}): string {
-  if (!tpl.body) return '';
-  const body = o.rnd ? expandSpintax(tpl.body, o.rnd) : tpl.body;
+export function composeMessage(tpl: { body: string | null }, rec: { contact_name: string | null; phone: string; message_body?: string | null }, o: ComposeOpts = {}): string {
+  const src = rec.message_body?.trim() ? rec.message_body : tpl.body; // teks khusus penerima (CSV) menggantikan teks template; media tetap dari template
+  if (!src) return '';
+  const body = o.rnd ? expandSpintax(src, o.rnd) : src;
   const text = renderTemplate(body, { name: rec.contact_name, phone: rec.phone });
   const hint = o.optoutHint?.trim();
   return text && hint ? `${text}\n\n${hint}` : text;
@@ -131,6 +132,8 @@ export function csvFilenameSlug(name: string): string {
 const csvKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const CSV_PHONE_HEADERS = ['phone', 'nomor', 'nohp', 'hp', 'telepon', 'telp', 'whatsapp', 'wa', 'nowa', 'nomorhp', 'nomortelepon', 'phonenumber', 'nomorwhatsapp', 'nowhatsapp', 'whatsappnumber', 'nomorponsel', 'handphone', 'mobile', 'msisdn'];
 const CSV_NAME_HEADERS = ['name', 'nama', 'namakontak', 'contactname', 'namalengkap', 'fullname'];
+const CSV_MESSAGE_HEADERS = ['pesan', 'message', 'teks', 'text', 'isipesan', 'isi', 'caption', 'keterangan', 'pesanwa'];
+export const MESSAGE_MAX = 4096;
 
 /** Pecah teks CSV menjadi baris-baris sel (RFC 4180: kutipan, "" sebagai kutip, baris baru di dalam kutipan). */
 function csvRecords(text: string, delimiter: string): { records: string[][]; broken: boolean } {
@@ -164,16 +167,18 @@ export function parseCsv(text: string): { items: ParsedRecipient[]; invalid: num
   const delimiter = ([',', ';', '\t'] as const).reduce((best, d) => (count(d) > count(best) ? d : best), ',' as ',' | ';' | '\t');
   const { records, broken } = csvRecords(src, delimiter);
   const norm = csvKey;
-  let phoneIdx = 0, nameIdx = 1;
+  let phoneIdx = 0, nameIdx = 1, msgIdx = -1;
   const head = records[0]?.map(norm) ?? [];
   const hp = head.findIndex((h) => CSV_PHONE_HEADERS.includes(h));
-  if (hp >= 0) { phoneIdx = hp; nameIdx = head.findIndex((h) => CSV_NAME_HEADERS.includes(h)); records.shift(); }
+  if (hp >= 0) { phoneIdx = hp; nameIdx = head.findIndex((h) => CSV_NAME_HEADERS.includes(h)); msgIdx = head.findIndex((h) => CSV_MESSAGE_HEADERS.includes(h)); records.shift(); }
   const items: ParsedRecipient[] = []; let invalid = broken ? 1 : 0;
   for (const r of records) {
     const phone = normalizePhone(r[phoneIdx] ?? '');
     if (!phone) { invalid++; continue; }
     const name = nameIdx >= 0 ? (r[nameIdx] ?? '').trim().slice(0, 120) : '';
-    items.push({ phone, name: name || null });
+    const message = msgIdx >= 0 ? (r[msgIdx] ?? '').trim() : '';
+    if (message.length > MESSAGE_MAX) { invalid++; continue; }
+    items.push(msgIdx >= 0 ? { phone, name: name || null, message: message || null } : { phone, name: name || null });
   }
   return { items, invalid, delimiter };
 }

@@ -601,3 +601,33 @@ test('penerima berfilter: sumber, keaktifan, dan grup pilihan (Task 6)', { skip 
   assert.equal((await post({ all_contacts: true, filter: { source: 'x' } })).statusCode, 400);
   assert.equal((await post({ group_ids: ['bukan-uuid'] })).statusCode, 400);
 });
+
+test('CSV dengan kolom pesan: teks berbeda per penerima, media satu untuk semua dari template, cadangan ke teks template, spintax dan {{name}} tetap bekerja, ikut terduplikasi', { skip }, async () => {
+  const U = await import('../src/modules/blast/blast.util.js');
+  // parser: kolom pesan dikenali dengan beberapa nama header; pesan kosong = null; pesan terlalu panjang = tidak valid
+  const p = U.parseCsv('Nomor,Nama,Pesan\n081111111111,Ani,"Halo {{name}},\ntagihan Rp 100"\n082222222222,Budi,\n083333333333,Cici,' + 'x'.repeat(4097) + '\n');
+  assert.deepEqual(p.items.map((x: any) => [x.phone, x.name, x.message]), [['6281111111111', 'Ani', 'Halo {{name}},\ntagihan Rp 100'], ['6282222222222', 'Budi', null]]);
+  assert.equal(p.invalid, 1);
+  assert.equal(U.parseCsv('phone;caption\n081111111111;Isi A\n').items[0]!.message, 'Isi A');
+  assert.equal(U.parseCsv('081111111111,Ani\n').items[0]!.message ?? null, null, 'tanpa header: tidak ada kolom pesan');
+  assert.equal(U.composeMessage({ body: 'Template' }, { contact_name: 'Ani', phone: '62811', message_body: 'Hai {Pak|Bu} {{name}}' } as any, { rnd: () => 0 }), 'Hai Pak Ani');
+  assert.equal(U.composeMessage({ body: 'Template' }, { contact_name: 'Ani', phone: '62811', message_body: null } as any), 'Template');
+
+  await reset();
+  const a = await tenant(); const s1 = await session(a);
+  const mediaId = (await app.inject({ method: 'POST', url: `/api/v1/media?filename=brosur.png`, headers: { authorization: `Bearer ${a.tok}`, 'content-type': 'application/octet-stream' }, payload: PNG })).json().data.id;
+  const tm = (await call('POST', '/blast/templates', a.tok, { name: 'Gambar', message_type: 'MEDIA', media_id: mediaId, body: 'Teks cadangan' })).json().data.id;
+  const csv = 'nomor,nama,pesan\n081111111111,Ani,"Halo {{name}}, tagihan Rp 100"\n082222222222,Budi,\n083333333333,Cici,{Selamat pagi|Hai} {{name}}\n';
+  const c = await create(a, [s1], [tm], { csv });
+  const rows = await plat('SELECT phone, message_body FROM blast_recipients WHERE campaign_id = $1 ORDER BY seq', [c.id]);
+  assert.deepEqual(rows.map((r: any) => r.message_body), ['Halo {{name}}, tagihan Rp 100', null, '{Selamat pagi|Hai} {{name}}']);
+  await start(a, c.id);
+  pick = () => 0;
+  for (let i = 0; i < 3; i++) { assert.equal(await dispatcher.runOnce(), 1); clock = new Date(clock.getTime() + 11_000); }
+  const q = await queue(c.id);
+  assert.deepEqual(q.map((x: any) => [x.message_type, x.payload.media_id, x.payload.caption]), [
+    ['image', mediaId, 'Halo Ani, tagihan Rp 100'], ['image', mediaId, 'Teks cadangan'], ['image', mediaId, 'Selamat pagi Cici']]);
+  const d = await call('POST', `/blast/campaigns/${c.id}/duplicate`, a.tok);
+  assert.equal(d.statusCode, 201, d.body);
+  assert.deepEqual((await plat('SELECT message_body FROM blast_recipients WHERE campaign_id = $1 ORDER BY seq', [d.json().data.id])).map((r: any) => r.message_body), ['Halo {{name}}, tagihan Rp 100', null, '{Selamat pagi|Hai} {{name}}']);
+});

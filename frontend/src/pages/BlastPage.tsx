@@ -3152,7 +3152,7 @@ export const BlastPage: React.FC = () => {
                       )}
                     </div>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Kolom <code className="font-mono">nomor</code> dan (opsional) <code className="font-mono">nama</code>; header, pemisah koma, titik koma, atau tab dikenali otomatis. Hasil impor (sah, tidak valid, duplikat) tampil setelah kampanye dibuat.
+                      Kolom <code className="font-mono">nomor</code> dan (opsional) <code className="font-mono">nama</code>; header, pemisah koma, titik koma, atau tab dikenali otomatis. Tambahkan kolom <code className="font-mono">pesan</code> bila tiap penerima perlu teks berbeda: teks itu menggantikan isi template, sedangkan media tetap dari template yang dipilih (pakai template jenis Media bila ingin menyertakan gambar atau dokumen). Baris dengan <code className="font-mono">pesan</code> kosong memakai teks template. Variasi <code className="font-mono">{'{a|b}'}</code> dan <code className="font-mono">{'{{name}}'}</code> tetap berlaku. Hasil impor (sah, tidak valid, duplikat) tampil setelah kampanye dibuat.
                     </p>
                   </div>
                 </div>

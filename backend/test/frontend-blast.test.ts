@@ -225,3 +225,10 @@ test('wizard mode CSV: pilihan sumber, langkah CSV dan media opsional melewati t
   assert.match(types, /own_content: boolean/);
   assert.match(types, /content\?: \{ media_id\?: string \| null; body\?: string \| null \}/);
 });
+
+test('wizard: tombol Unduh contoh CSV di langkah CSV dan di sumber CSV, berisi header nomor,nama,pesan', () => {
+  const page = read('pages/BlastPage.tsx');
+  assert.equal((page.match(/Unduh contoh CSV/g) ?? []).length, 2);
+  assert.match(page, /\['nomor', 'nama', 'pesan'\]/);
+  assert.match(page, /contoh-blasting\.csv/);
+});

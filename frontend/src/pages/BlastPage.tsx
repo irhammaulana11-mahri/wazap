@@ -1021,6 +1021,24 @@ export const BlastPage: React.FC = () => {
     return Math.round((estimatedRecipientCount * avgDelay) / senderCount);
   }, [estimatedRecipientCount, wizDelayMin, wizDelayMax, wizSessionIds.length]);
 
+  /** Unduh contoh CSV (pemisah titik koma agar terbuka rapi di Excel berlokal Indonesia; impor mengenali koma, titik koma, dan tab). */
+  const downloadCsvTemplate = () => {
+    const rows = [
+      ['nomor', 'nama', 'pesan'],
+      ['081234567890', 'Ani', 'Halo {{name}}, tagihan Anda bulan ini Rp 150.000. Terima kasih.'],
+      ['081234567891', 'Budi', 'Halo {{name}}, pesanan Anda sudah siap diambil.'],
+      ['081234567892', 'Citra', ''],
+    ];
+    const q = (v: string) => (/[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const text = '\uFEFF' + rows.map((r) => r.map(q).join(';')).join('\r\n') + '\r\n';
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'contoh-blasting.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const readCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
@@ -2901,6 +2919,14 @@ export const BlastPage: React.FC = () => {
                           </span>
                         )}
                       </div>
+                      <button
+                        type="button"
+                        onClick={downloadCsvTemplate}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 underline cursor-pointer"
+                      >
+                        <Download className="w-3 h-3" />
+                        Unduh contoh CSV
+                      </button>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
                         Kolom <code className="font-mono">nomor</code>, <code className="font-mono">nama</code> (opsional), dan <code className="font-mono">pesan</code> (teks untuk penerima di baris itu). Header dan pemisah dikenali otomatis. Variasi <code className="font-mono">{'{a|b}'}</code> dan <code className="font-mono">{'{{name}}'}</code> tetap berlaku di dalam pesan.
                       </p>
@@ -3284,6 +3310,14 @@ export const BlastPage: React.FC = () => {
                         </span>
                       )}
                     </div>
+                    <button
+                      type="button"
+                      onClick={downloadCsvTemplate}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 underline cursor-pointer"
+                      >
+                      <Download className="w-3 h-3" />
+                      Unduh contoh CSV
+                    </button>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       Kolom <code className="font-mono">nomor</code> dan (opsional) <code className="font-mono">nama</code>; header, pemisah koma, titik koma, atau tab dikenali otomatis. Tambahkan kolom <code className="font-mono">pesan</code> bila tiap penerima perlu teks berbeda: teks itu menggantikan isi template, sedangkan media tetap dari template yang dipilih (pakai template jenis Media bila ingin menyertakan gambar atau dokumen). Baris dengan <code className="font-mono">pesan</code> kosong memakai teks template. Variasi <code className="font-mono">{'{a|b}'}</code> dan <code className="font-mono">{'{{name}}'}</code> tetap berlaku. Hasil impor (sah, tidak valid, duplikat) tampil setelah kampanye dibuat.
                     </p>
